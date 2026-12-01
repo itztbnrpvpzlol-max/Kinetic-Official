@@ -1280,7 +1280,95 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         if (target != null) selectKey(id, p.keys.indexOf(target), target.t)
     }
 
+    private fun replaceSpeedKey(layerId: String, index: Int, key: Keyframe, push: Boolean) {
+        val selectedLayer = layers.firstOrNull { it.id == layerId } ?: return
+        val owner = selectedLayer.linkedLayerId?.let { sourceId ->
+            layers.firstOrNull { it.id == sourceId }
+        } ?: selectedLayer
+        val keys = selectedLayer.p(PropId.SPEED).keys
+        if (index !in keys.indices) return
+        val editedSpeed = selectedLayer.p(PropId.SPEED).copy(
+            keys = keys.toMutableList().also { it[index] = key }.sortedBy { it.t }
+        )
+        val ownerEdited = owner.copy(props = owner.props + (PropId.SPEED to editedSpeed))
+        val oldSourceSpan = owner.sourceElapsedAt(owner.end)
+        val newSourceSpan = ownerEdited.sourceElapsedAt(owner.end)
+        if (!oldSourceSpan.isFinite() || !newSourceSpan.isFinite() ||
+            oldSourceSpan <= 0f || newSourceSpan <= 0f
+        ) return
+        val requestedTimeScale = oldSourceSpan / newSourceSpan
+        val byId = layers.associateBy { it.id }
+        val relatedIds = layers.filter { candidate ->
+            candidate.id == owner.id ||
+                isDescendantOf(candidate, owner.id, byId) ||
+                isDescendantOf(owner, candidate.id, byId)
+        }.mapTo(mutableSetOf()) { it.id }
+        layers.filter { candidate -> candidate.linkedLayerId?.let(relatedIds::contains) == true }
+            .forEach { relatedIds += it.id }
+        val minTimeScale = layers.filter { it.id in relatedIds }
+            .maxOfOrNull { frame / it.duration.coerceAtLeast(frame) } ?: 0.01f
+        val timeScale = requestedTimeScale.coerceIn(minTimeScale, 10f)
+        if (!timeScale.isFinite() || timeScale <= 0f ||
+            kotlin.math.abs(timeScale - 1f) < 0.0001f
+        ) return
+
+        val anchor = owner.start
+        fun mapTime(value: Float): Float = anchor + (value - anchor) * timeScale
+        val remappedSpeed = editedSpeed.copy(keys = editedSpeed.keys.map { it.copy(t = mapTime(it.t)) }.sortedBy { it.t })
+        live { currentLayers ->
+            currentLayers.map { current ->
+                if (current.id !in relatedIds) current else {
+                    val isSpeedOwner = current.id == owner.id || current.linkedLayerId == owner.id
+                    val nextProps = current.props.mapValues { (propId, prop) ->
+                        val isSpeed = propId == PropId.SPEED
+                        val isTextTiming = propId.name.endsWith("_DELAY") || propId.name.endsWith("_DURATION")
+                        when {
+                            isSpeed && isSpeedOwner -> remappedSpeed
+                            else -> prop.copy(
+                                base = when {
+                                    isSpeed -> prop.base / timeScale
+                                    isTextTiming -> prop.base * timeScale
+                                    else -> prop.base
+                                },
+                                keys = prop.keys.map { item ->
+                                    item.copy(
+                                        t = mapTime(item.t),
+                                        v = when {
+                                            isSpeed -> item.v / timeScale
+                                            isTextTiming -> item.v * timeScale
+                                            else -> item.v
+                                        }
+                                    )
+                                }.sortedBy { it.t }
+                            )
+                        }
+                    }
+                    val nextEffects = current.effectStack.map { effect ->
+                        effect.copy(parameterKeys = effect.parameterKeys.mapValues { (_, effectKeys) ->
+                            effectKeys.map { item -> item.copy(t = mapTime(item.t)) }.sortedBy { it.t }
+                        })
+                    }
+                    val nextStart = mapTime(current.start).coerceAtLeast(0f)
+                    val nextEnd = mapTime(current.end).coerceAtLeast(nextStart + frame)
+                    current.copy(
+                        start = nextStart,
+                        duration = (nextEnd - nextStart).coerceAtLeast(frame),
+                        speed = current.speed / timeScale,
+                        props = nextProps,
+                        effectStack = nextEffects
+                    )
+                }
+            }
+        }
+        if (time >= owner.start..owner.end) time = mapTime(time).coerceAtLeast(0f)
+        selectedKey = remappedSpeed.keys.indexOfFirst { kotlin.math.abs(it.t - mapTime(key.t)) <= frame / 2f }
+    }
+
     fun replaceKey(layerId: String, id: PropId, index: Int, key: Keyframe, push: Boolean) {
+        if (id == PropId.SPEED) {
+            replaceSpeedKey(layerId, index, key, push)
+            return
+        }
         updateLayer(layerId, push) { l ->
             val p = l.p(id)
             if (index !in p.keys.indices) l
@@ -1305,6 +1393,15 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
 
     /** Move a keyframe in time only; linked Scale dimensions move their paired key too. */
     fun moveKeyTime(layerId: String, id: PropId, index: Int, time: Float) {
+        if (id == PropId.SPEED) {
+            val current = layers.firstOrNull { it.id == layerId } ?: return
+            val keys = current.p(id).keys
+            if (index !in keys.indices) return
+            val previous = if (index > 0) keys[index - 1].t + frame else 0f
+            val nextTime = if (index < keys.lastIndex) keys[index + 1].t - frame else duration
+            replaceKey(layerId, id, index, keys[index].copy(t = time.coerceIn(previous, max(previous, nextTime))), push = false)
+            return
+        }
         val l = layers.firstOrNull { it.id == layerId } ?: return
         val keys = l.p(id).keys
         if (index !in keys.indices) return
