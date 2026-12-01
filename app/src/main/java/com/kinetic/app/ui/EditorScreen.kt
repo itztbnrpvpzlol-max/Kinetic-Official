@@ -1115,28 +1115,30 @@ private fun PreviewToolsBar(
     onPlay: () -> Unit,
     onPlayLongPress: () -> Unit = {}
 ) {
-    // Outer transport buttons jump between keyframes / clip edges / composition ends.
+    // Skip navigation searches the complete set of useful timeline targets.
+    // A selected layer contributes its keys and edges, but never hides beat markers
+    // or the composition boundaries.
     val selectedLayer = editor.selected
-    val selectedProp = editor.selectedProp
     val selectedKeyframes = selectedLayer?.let { layer ->
-        if (selectedProp != null) layer.p(selectedProp).keys.map { selectedProp to it }
-        else layer.props.flatMap { (id, prop) -> prop.keys.map { id to it } }
+        layer.props.flatMap { (id, prop) -> prop.keys.map { id to it } }
     }.orEmpty().sortedBy { it.second.t }
+    val selectedEffectKeyTimes = selectedLayer?.effectStack
+        ?.flatMap { effect -> effect.parameterKeys.values.flatten().map { it.t } }
+        .orEmpty()
     val tolerance = editor.frame / 2f
-    // A selected layer owns skip navigation: never let beat markers steal
-    // previous/next keyframe or layer-edge jumps.
-    val canSkipPrevious = if (selectedLayer != null) {
-        selectedKeyframes.any { it.second.t < editor.time - tolerance } ||
-            editor.time > selectedLayer.start + tolerance
-    } else {
-        editor.previousBeatMarker() != null || editor.time > tolerance
-    }
-    val canSkipNext = if (selectedLayer != null) {
-        selectedKeyframes.any { it.second.t > editor.time + tolerance } ||
-            editor.time < selectedLayer.end - tolerance
-    } else {
-        editor.nextBeatMarker() != null || editor.time < editor.duration - tolerance
-    }
+    val navigationTargets = buildList {
+        add(0f)
+        add(editor.duration)
+        selectedLayer?.let { add(it.start); add(it.end) }
+        addAll(selectedKeyframes.map { it.second.t })
+        addAll(selectedEffectKeyTimes)
+        addAll(editor.beatMarkers)
+    }.filter { it.isFinite() && it >= 0f && it <= editor.duration }
+        .distinct().sorted()
+    val previousTarget = navigationTargets.lastOrNull { it < editor.time - tolerance }
+    val nextTarget = navigationTargets.firstOrNull { it > editor.time + tolerance }
+    val canSkipPrevious = previousTarget != null
+    val canSkipNext = nextTarget != null
     val canStepBack = editor.time > tolerance
     val canStepForward = editor.time < editor.duration - tolerance
 
@@ -1156,16 +1158,14 @@ private fun PreviewToolsBar(
         ) {
             PreviewTool(IconKind.SKIP_START, canSkipPrevious) {
                 editor.playing = false
-                val previous = selectedKeyframes.lastOrNull { it.second.t < editor.time - tolerance }
-                when {
-                    selectedLayer != null && previous != null -> {
-                        val (id, key) = previous
-                        editor.selectProp(id)
-                        editor.selectKey(id, selectedLayer.p(id).keys.indexOf(key), key.t)
-                    }
-                    selectedLayer != null -> editor.seek(selectedLayer.start)
-                    editor.previousBeatMarker() != null -> editor.seek(editor.previousBeatMarker()!!)
-                    else -> editor.seek(0f)
+                val target = previousTarget ?: return@PreviewTool
+                val propertyKey = selectedKeyframes.firstOrNull { kotlin.math.abs(it.second.t - target) <= tolerance }
+                if (selectedLayer != null && propertyKey != null) {
+                    val (id, key) = propertyKey
+                    editor.selectProp(id)
+                    editor.selectKey(id, selectedLayer.p(id).keys.indexOf(key), key.t)
+                } else {
+                    editor.seek(target)
                 }
             }
             PreviewTool(IconKind.FRAME_BACK, canStepBack) {
@@ -1179,16 +1179,14 @@ private fun PreviewToolsBar(
             }
             PreviewTool(IconKind.SKIP_END, canSkipNext) {
                 editor.playing = false
-                val next = selectedKeyframes.firstOrNull { it.second.t > editor.time + tolerance }
-                when {
-                    selectedLayer != null && next != null -> {
-                        val (id, key) = next
-                        editor.selectProp(id)
-                        editor.selectKey(id, selectedLayer.p(id).keys.indexOf(key), key.t)
-                    }
-                    selectedLayer != null -> editor.seek(selectedLayer.end)
-                    editor.nextBeatMarker() != null -> editor.seek(editor.nextBeatMarker()!!)
-                    else -> editor.seek(editor.duration)
+                val target = nextTarget ?: return@PreviewTool
+                val propertyKey = selectedKeyframes.firstOrNull { kotlin.math.abs(it.second.t - target) <= tolerance }
+                if (selectedLayer != null && propertyKey != null) {
+                    val (id, key) = propertyKey
+                    editor.selectProp(id)
+                    editor.selectKey(id, selectedLayer.p(id).keys.indexOf(key), key.t)
+                } else {
+                    editor.seek(target)
                 }
             }
         }
