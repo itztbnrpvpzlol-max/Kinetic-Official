@@ -82,6 +82,7 @@ import com.kinetic.app.model.Layer
 import com.kinetic.app.model.LayerType
 import com.kinetic.app.model.PropId
 import com.kinetic.app.model.isDescendantOf
+import com.kinetic.app.model.sourceElapsedAt
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
