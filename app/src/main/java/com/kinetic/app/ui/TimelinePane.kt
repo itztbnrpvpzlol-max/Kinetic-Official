@@ -786,10 +786,10 @@ private fun Clip(editor: EditorState, layer: Layer, pps: Float, selected: Boolea
     var previewStart by remember(layer.id, layer.start, layer.duration) { mutableFloatStateOf(layer.start) }
     var previewDuration by remember(layer.id, layer.start, layer.duration) { mutableFloatStateOf(layer.duration) }
     var thumbnails by remember(
-        layer.uri, layer.type, layer.duration, layer.srcOffset, layer.speed
+        layer.uri, layer.type, layer.duration, layer.srcOffset, layer.p(PropId.SPEED)
     ) { mutableStateOf<List<Bitmap>>(emptyList()) }
     LaunchedEffect(
-        layer.uri, layer.type, layer.duration, layer.srcOffset, layer.speed, editor.playing
+        layer.uri, layer.type, layer.duration, layer.srcOffset, layer.p(PropId.SPEED), editor.playing
     ) {
         // Keep the last strip visible while playing; defer only new thumbnail
         // work until pause instead of clearing the timeline artwork.
@@ -808,7 +808,7 @@ private fun Clip(editor: EditorState, layer: Layer, pps: Float, selected: Boolea
             } else floatArrayOf(0f, 0.25f, 0.5f, 0.75f)
             buildList {
                 for (fraction in fractions) {
-                    var sourceTime = layer.srcOffset + layer.duration * fraction * layer.speed
+                    var sourceTime = layer.srcOffset + layer.sourceElapsedAt(layer.start + layer.duration * fraction)
                     if (layer.srcLength.isFinite()) {
                         sourceTime = sourceTime.coerceAtMost((layer.srcLength - 0.05f).coerceAtLeast(0f))
                     }
