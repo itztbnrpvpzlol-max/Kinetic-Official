@@ -1044,9 +1044,67 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     // ---------- properties / keyframes ----------
-    /** Live change (no snapshot). Call beginEdit() once at the start of a scrub. */
+    /**
+     * Retimes the selected layer as one timeline object. The source in-point stays
+     * fixed; duration, property keys and EffectCraft keys move together so speeding
+     * a trimmed segment cannot reveal footage that was cut away.
+     */
+    private fun setLayerSpeed(layerId: String, requestedSpeed: Float) {
+        val layer = layers.firstOrNull { it.id == layerId } ?: return
+        val targetSpeed = requestedSpeed.takeIf { it.isFinite() }?.coerceIn(0.1f, 4f) ?: return
+        val oldSpeed = layer.speedAt(time).coerceIn(0.1f, 4f)
+        val factor = targetSpeed / oldSpeed
+        if (!factor.isFinite() || factor <= 0f || abs(factor - 1f) < 0.0001f) return
+
+        val oldStart = layer.start
+        val oldEnd = layer.end
+        val oldDuration = layer.duration
+        val newDuration = (oldDuration / factor).coerceAtLeast(frame)
+        val actualFactor = oldDuration / newDuration
+        fun retimeTime(keyTime: Float): Float =
+            if (keyTime >= oldStart - frame / 2f && keyTime <= oldEnd + frame / 2f) {
+                oldStart + (keyTime - oldStart) / actualFactor
+            } else keyTime
+
+        updateLayer(layerId, push = false) { current ->
+            val nextProps = current.props.mapValues { (id, prop) ->
+                val isSpeed = id == PropId.SPEED
+                val isTextTiming = id.name.endsWith("_DELAY") || id.name.endsWith("_DURATION")
+                prop.copy(
+                    base = when {
+                        isSpeed -> prop.base * actualFactor
+                        isTextTiming -> prop.base / actualFactor
+                        else -> prop.base
+                    },
+                    keys = prop.keys.map { key ->
+                        key.copy(
+                            t = retimeTime(key.t),
+                            v = when {
+                                isSpeed -> key.v * actualFactor
+                                isTextTiming -> key.v / actualFactor
+                                else -> key.v
+                            }
+                        )
+                    }.sortedBy { it.t }
+                )
+            }
+            val nextEffects = current.effectStack.map { effect ->
+                effect.copy(parameterKeys = effect.parameterKeys.mapValues { (_, keys) ->
+                    keys.map { key -> key.copy(t = retimeTime(key.t)) }.sortedBy { it.t }
+                })
+            }
+            current.copy(duration = newDuration, props = nextProps, effectStack = nextEffects)
+        }
+        // Keep the playhead attached to the same point in the retimed layer.
+        if (time in oldStart..oldEnd) time = retimeTime(time).coerceAtLeast(oldStart)
+    }
+
     /** Live change (no snapshot). Call beginEdit() once at the start of a scrub. */
     fun setPropValue(layerId: String, id: PropId, value: Float) {
+        if (id == PropId.SPEED) {
+            setLayerSpeed(layerId, value)
+            return
+        }
         val v = when {
             id == PropId.OPACITY -> value.coerceIn(0f, 100f)
             id.isVectorPoint -> value.coerceIn(0f, 1f)
