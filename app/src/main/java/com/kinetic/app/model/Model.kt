@@ -549,6 +549,8 @@ data class Layer(
     val cameraTwoNode: Boolean = true,
     val motionBlur: Boolean = false,
     val parentId: String? = null,
+    /** Extracted audio follows the source layer's timeline retiming. */
+    val linkedLayerId: String? = null,
     val scaleLinked: Boolean = true,
     val positionLinked: Boolean = true,
     val text: String = "Text",
