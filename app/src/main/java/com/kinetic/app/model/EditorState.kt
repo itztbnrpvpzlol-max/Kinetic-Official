@@ -1360,7 +1360,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
                 }
             }
         }
-        if (time >= owner.start..owner.end) time = mapTime(time).coerceAtLeast(0f)
+        if (time in owner.start..owner.end) time = mapTime(time).coerceAtLeast(0f)
         selectedKey = remappedSpeed.keys.indexOfFirst { kotlin.math.abs(it.t - mapTime(key.t)) <= frame / 2f }
     }
 
