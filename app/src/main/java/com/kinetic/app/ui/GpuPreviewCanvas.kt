@@ -540,8 +540,7 @@ private fun GpuCompositionPreviewCanvas(
                                 )
                                 val currentTime = latestTimelineTime.value
                                 val currentSourceTime = (
-                                    (currentTime - layer.start).coerceAtLeast(0f) *
-                                        layer.speed + layer.srcOffset
+                                    layer.sourceElapsedAt(currentTime) + layer.srcOffset
                                 ).coerceAtLeast(0f)
                                 val currentBucket = (currentSourceTime * compositionFps).toInt()
                                 val acceptableLag = maxOf(3, compositionFps / 4)
@@ -981,7 +980,7 @@ private fun GpuVideoPlayerLayer(
 
     // Observe playhead updates inside one coroutine. Keying this effect by
     // editor.time recreated it on every frame for every video layer.
-    LaunchedEffect(editor.playing, layer.id, player, layer.start, layer.srcOffset, layer.speed) {
+    LaunchedEffect(editor.playing, layer.id, player, layer.start, layer.srcOffset, layer.p(PropId.SPEED)) {
         var previousTimelineTime = editor.time
         androidx.compose.runtime.snapshotFlow { editor.time }.collect { time ->
             val positionMs = (
