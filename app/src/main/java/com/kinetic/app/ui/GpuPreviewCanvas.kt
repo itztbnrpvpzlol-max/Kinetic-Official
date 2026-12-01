@@ -457,7 +457,7 @@ private fun GpuCompositionPreviewCanvas(
                 }
                 LaunchedEffect(
                     uri, layer.type, layer.start, layer.duration, layer.visible,
-                    layer.srcOffset, layer.speed, qualityScale, compositionFps
+                    layer.srcOffset, layer.p(PropId.SPEED), qualityScale, compositionFps
                 ) {
                     val source = Uri.parse(uri)
                     if (layer.type == LayerType.IMAGE) {
@@ -495,13 +495,13 @@ private fun GpuCompositionPreviewCanvas(
                             when {
                                 !layer.visible -> null
                                 layer.activeAt(now) -> PrefetchTarget(
-                                    (((now - layer.start).coerceAtLeast(0f) * layer.speed + layer.srcOffset)
-                                        .coerceAtLeast(0f) * compositionFps).toInt(),
-                                    latestPlaying.value, layer.speed, false
+                                    (((layer.sourceElapsedAt(now) + layer.srcOffset).coerceAtLeast(0f))
+                                        * compositionFps).toInt(),
+                                    latestPlaying.value, layer.speedAt(now), false
                                 )
                                 layer.start > now && layer.start - now < 1.5f -> PrefetchTarget(
                                     (layer.srcOffset.coerceAtLeast(0f) * compositionFps).toInt(),
-                                    latestPlaying.value, layer.speed, true
+                                    latestPlaying.value, layer.speedAt(layer.start), true
                                 )
                                 else -> null
                             }
