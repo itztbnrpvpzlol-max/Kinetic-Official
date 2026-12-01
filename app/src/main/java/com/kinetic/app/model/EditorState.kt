@@ -1308,9 +1308,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         val minTimeScale = layers.filter { it.id in relatedIds }
             .maxOfOrNull { frame / it.duration.coerceAtLeast(frame) } ?: 0.01f
         val timeScale = requestedTimeScale.coerceIn(minTimeScale, 10f)
-        if (!timeScale.isFinite() || timeScale <= 0f ||
-            kotlin.math.abs(timeScale - 1f) < 0.0001f
-        ) return
+        if (!timeScale.isFinite() || timeScale <= 0f) return
 
         val anchor = owner.start
         fun mapTime(value: Float): Float = anchor + (value - anchor) * timeScale
