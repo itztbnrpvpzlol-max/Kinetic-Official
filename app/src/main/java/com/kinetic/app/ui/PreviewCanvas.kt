@@ -42,6 +42,7 @@ import com.kinetic.app.model.LayerType
 import com.kinetic.app.model.PropId
 import com.kinetic.app.model.VectorPoint
 import com.kinetic.app.model.sourceElapsedAt
+import com.kinetic.app.model.speedAt
 import com.kinetic.app.model.layerMatrixInto
 import com.kinetic.app.engine.EffectStackRunner
 import kotlinx.coroutines.Dispatchers
@@ -141,11 +142,11 @@ fun CpuPreviewCanvas(
                     !videoLayer.visible -> null
                     videoLayer.activeAt(now) -> PrefetchTarget(
                         ((videoLayer.sourceElapsedAt(now) + videoLayer.srcOffset).coerceAtLeast(0f) * layerFps).toInt(),
-                        previewClock.playing, videoLayer.speed, false
+                        previewClock.playing, videoLayer.speedAt(now), false
                     )
                     videoLayer.start > now && videoLayer.start - now < 1.5f -> PrefetchTarget(
                         (videoLayer.srcOffset.coerceAtLeast(0f) * layerFps).toInt(),
-                        previewClock.playing, videoLayer.speed, true
+                        previewClock.playing, videoLayer.speedAt(videoLayer.start), true
                     )
                     else -> null
                 }
