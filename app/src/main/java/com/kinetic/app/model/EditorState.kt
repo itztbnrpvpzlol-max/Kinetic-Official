@@ -1151,7 +1151,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             }
         }
         // Keep the playhead attached to the same point in the retimed group.
-        if (time >= owner.start) time = retimeTime(time).coerceAtLeast(0f)
+        if (time in owner.start..owner.end) time = retimeTime(time).coerceAtLeast(0f)
     }
 
     /** Live change (no snapshot). Call beginEdit() once at the start of a scrub. */
