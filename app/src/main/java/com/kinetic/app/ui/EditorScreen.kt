@@ -48,6 +48,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -918,6 +919,7 @@ private fun ToolEditPanel(
 
 @Composable
 private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, displayTime: Float, onExtractAudio: () -> Unit, maskTool: String, onMaskToolChange: (String) -> Unit, rotoForeground: Boolean, onRotoForegroundChange: (Boolean) -> Unit, onOpenEffects: () -> Unit, onOpenMasking: () -> Unit, textTab: String) {
+    var speedGestureOpen by remember(layer.id) { mutableStateOf(false) }
     val textTool = tool == "Edit" || tool == "Animate"
     Column(
         Modifier.fillMaxSize().background(KColors.Surface).then(
@@ -928,10 +930,36 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
     ) {
         when (tool) {
             "Speed" -> {
-                PropertyLine("Speed", editor, layer, listOf(PropId.SPEED))
-                Text("Remaps source time for video and linked audio.", color = KColors.Muted, fontSize = 9.sp)
+                val speed = layer.p(PropId.SPEED).valueAt(displayTime).coerceIn(0.1f, 4f)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("TIME REMAPPING", color = KColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Text("Layer speed", color = KColors.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Text(String.format(java.util.Locale.US, "%.2f×", speed), color = KColors.Accent,
+                        fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = speed,
+                    onValueChange = { next ->
+                        if (!speedGestureOpen) {
+                            editor.beginEdit()
+                            speedGestureOpen = true
+                        }
+                        editor.setPropValue(layer.id, PropId.SPEED, next)
+                    },
+                    onValueChangeFinished = { speedGestureOpen = false },
+                    valueRange = 0.1f..4f
+                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("SLOWER", color = KColors.Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Text("FASTER", color = KColors.Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                }
                 ChoiceFloatUnitRow(listOf("0.25×" to .25f, "0.5×" to .5f, "1×" to 1f, "2×" to 2f, "4×" to 4f),
-                    layer.p(PropId.SPEED).valueAt(displayTime)) { editor.beginEdit(); editor.setPropValue(layer.id, PropId.SPEED, it) }
+                    speed) { editor.beginEdit(); editor.setPropValue(layer.id, PropId.SPEED, it) }
+                Text("Retimes the layer, its keyframes and effects while keeping the trimmed source range.",
+                    color = KColors.Muted, fontSize = 9.sp)
             }
             "Volume" -> {
                 PropertyLine("Volume", editor, layer, listOf(PropId.VOLUME))
