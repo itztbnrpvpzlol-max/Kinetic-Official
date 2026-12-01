@@ -1095,7 +1095,8 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
                 isDescendantOf(owner, candidate.id, byId)
         }.mapTo(mutableSetOf()) { it.id }
         // Include extracted audio attached to any member of the null/parent group.
-        layers.filter { it.linkedLayerId in relatedIds }.forEach { relatedIds += it.id }
+        layers.filter { candidate -> candidate.linkedLayerId?.let(relatedIds::contains) == true }
+            .forEach { relatedIds += it.id }
         layers.filter { it.id in relatedIds && it.linkedLayerId != null }
             .mapNotNull { it.linkedLayerId }.forEach { relatedIds += it }
 
