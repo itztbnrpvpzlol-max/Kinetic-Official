@@ -632,6 +632,8 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             source.duration, 0f, 0f, source.uri, source.srcLength).let { layer ->
             layer.copy(
                 srcOffset = source.srcOffset,
+                linkedLayerId = source.id,
+                speed = source.speed,
                 props = layer.props + mapOf(
                     PropId.SPEED to source.p(PropId.SPEED),
                     PropId.VOLUME to source.p(PropId.VOLUME)
@@ -1050,53 +1052,83 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
      * a trimmed segment cannot reveal footage that was cut away.
      */
     private fun setLayerSpeed(layerId: String, requestedSpeed: Float) {
-        val layer = layers.firstOrNull { it.id == layerId } ?: return
+        val selectedLayer = layers.firstOrNull { it.id == layerId } ?: return
+        // Extracted audio is explicitly linked to its video source, so either
+        // layer can drive the same retime operation.
+        val owner = selectedLayer.linkedLayerId?.let { sourceId ->
+            layers.firstOrNull { it.id == sourceId }
+        } ?: selectedLayer
         val targetSpeed = requestedSpeed.takeIf { it.isFinite() }?.coerceIn(0.1f, 4f) ?: return
-        val oldSpeed = layer.speedAt(time).coerceIn(0.1f, 4f)
-        val factor = targetSpeed / oldSpeed
-        if (!factor.isFinite() || factor <= 0f || abs(factor - 1f) < 0.0001f) return
+        val oldSpeed = owner.speedAt(time).coerceIn(0.1f, 4f)
+        val requestedFactor = targetSpeed / oldSpeed
+        if (!requestedFactor.isFinite() || requestedFactor <= 0f ||
+            abs(requestedFactor - 1f) < 0.0001f
+        ) return
 
-        val oldStart = layer.start
-        val oldEnd = layer.end
-        val oldDuration = layer.duration
-        val newDuration = (oldDuration / factor).coerceAtLeast(frame)
-        val actualFactor = oldDuration / newDuration
-        fun retimeTime(keyTime: Float): Float =
-            if (keyTime >= oldStart - frame / 2f && keyTime <= oldEnd + frame / 2f) {
-                oldStart + (keyTime - oldStart) / actualFactor
-            } else keyTime
+        val byId = layers.associateBy { it.id }
+        val relatedIds = layers.filter { candidate ->
+            candidate.id == owner.id ||
+                isDescendantOf(candidate, owner.id, byId) ||
+                isDescendantOf(owner, candidate.id, byId)
+        }.mapTo(mutableSetOf()) { it.id }
+        // Include extracted audio attached to any member of the null/parent group.
+        layers.filter { it.linkedLayerId in relatedIds }.forEach { relatedIds += it.id }
+        layers.filter { it.id in relatedIds && it.linkedLayerId != null }
+            .mapNotNull { it.linkedLayerId }.forEach { relatedIds += it }
 
-        updateLayer(layerId, push = false) { current ->
-            val nextProps = current.props.mapValues { (id, prop) ->
-                val isSpeed = id == PropId.SPEED
-                val isTextTiming = id.name.endsWith("_DELAY") || id.name.endsWith("_DURATION")
-                prop.copy(
-                    base = when {
-                        isSpeed -> prop.base * actualFactor
-                        isTextTiming -> prop.base / actualFactor
-                        else -> prop.base
-                    },
-                    keys = prop.keys.map { key ->
-                        key.copy(
-                            t = retimeTime(key.t),
-                            v = when {
-                                isSpeed -> key.v * actualFactor
-                                isTextTiming -> key.v / actualFactor
-                                else -> key.v
-                            }
+        val anchor = owner.start
+        val maxFactor = layers.filter { it.id in relatedIds }
+            .minOfOrNull { (it.duration / frame).coerceAtLeast(1f) } ?: 1f
+        val actualFactor = requestedFactor.coerceAtMost(maxFactor)
+        if (!actualFactor.isFinite() || actualFactor <= 0f ||
+            abs(actualFactor - 1f) < 0.0001f
+        ) return
+
+        fun retimeTime(keyTime: Float): Float = anchor + (keyTime - anchor) / actualFactor
+
+        live { currentLayers ->
+            currentLayers.map { current ->
+                if (current.id !in relatedIds) current else {
+                    val newStart = retimeTime(current.start).coerceAtLeast(0f)
+                    val newEnd = retimeTime(current.end).coerceAtLeast(newStart + frame)
+                    val nextProps = current.props.mapValues { (id, prop) ->
+                        val isSpeed = id == PropId.SPEED
+                        val isTextTiming = id.name.endsWith("_DELAY") || id.name.endsWith("_DURATION")
+                        prop.copy(
+                            base = when {
+                                isSpeed -> prop.base * actualFactor
+                                isTextTiming -> prop.base / actualFactor
+                                else -> prop.base
+                            },
+                            keys = prop.keys.map { key ->
+                                key.copy(
+                                    t = retimeTime(key.t),
+                                    v = when {
+                                        isSpeed -> key.v * actualFactor
+                                        isTextTiming -> key.v / actualFactor
+                                        else -> key.v
+                                    }
+                                )
+                            }.sortedBy { it.t }
                         )
-                    }.sortedBy { it.t }
-                )
+                    }
+                    val nextEffects = current.effectStack.map { effect ->
+                        effect.copy(parameterKeys = effect.parameterKeys.mapValues { (_, keys) ->
+                            keys.map { key -> key.copy(t = retimeTime(key.t)) }.sortedBy { it.t }
+                        })
+                    }
+                    current.copy(
+                        start = newStart,
+                        duration = (newEnd - newStart).coerceAtLeast(frame),
+                        speed = current.speed * actualFactor,
+                        props = nextProps,
+                        effectStack = nextEffects
+                    )
+                }
             }
-            val nextEffects = current.effectStack.map { effect ->
-                effect.copy(parameterKeys = effect.parameterKeys.mapValues { (_, keys) ->
-                    keys.map { key -> key.copy(t = retimeTime(key.t)) }.sortedBy { it.t }
-                })
-            }
-            current.copy(duration = newDuration, props = nextProps, effectStack = nextEffects)
         }
-        // Keep the playhead attached to the same point in the retimed layer.
-        if (time in oldStart..oldEnd) time = retimeTime(time).coerceAtLeast(oldStart)
+        // Keep the playhead attached to the same point in the retimed group.
+        if (time >= owner.start) time = retimeTime(time).coerceAtLeast(0f)
     }
 
     /** Live change (no snapshot). Call beginEdit() once at the start of a scrub. */
