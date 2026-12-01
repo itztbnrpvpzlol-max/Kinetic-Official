@@ -690,15 +690,38 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         val l = selected ?: return
         val t = time
         if (t <= l.start + frame || t >= l.end - frame) return
+        val rightId = UUID.randomUUID().toString()
         val a = l.copy(duration = t - l.start)
         // Source time is not necessarily equal to timeline time: a clip may
         // already be sped up, slowed down, or have animated speed keyframes.
-        // Advance the split segment by the actual integrated source elapsed time.
         val b = l.copy(
-            id = UUID.randomUUID().toString(), start = t,
+            id = rightId, start = t,
             duration = l.end - t, srcOffset = l.srcOffset + l.sourceElapsedAt(t)
         )
-        commit { ls -> ls.flatMap { if (it.id == l.id) listOf(b, a) else listOf(it) } }
+        val linkedAudio = if (l.type == LayerType.VIDEO) {
+            layers.filter { it.type == LayerType.AUDIO && it.linkedLayerId == l.id &&
+                t > it.start + frame && t < it.end - frame }
+        } else emptyList()
+        val audioSplits = linkedAudio.associate { audio ->
+            val left = audio.copy(duration = t - audio.start)
+            val right = audio.copy(
+                id = UUID.randomUUID().toString(),
+                linkedLayerId = rightId,
+                start = t,
+                duration = audio.end - t,
+                srcOffset = audio.srcOffset + audio.sourceElapsedAt(t)
+            )
+            audio.id to (right to left)
+        }
+        commit { ls ->
+            ls.flatMap { item ->
+                when {
+                    item.id == l.id -> listOf(b, a)
+                    item.id in audioSplits -> audioSplits[item.id]?.let { (right, left) -> listOf(right, left) } ?: listOf(item)
+                    else -> listOf(item)
+                }
+            }
+        }
         select(b.id)
     }
 
