@@ -149,7 +149,14 @@ internal fun DirectSurfaceVideoPreview(
 ) {
     val context = LocalContext.current
     val uri = Uri.parse(checkNotNull(layer.uri))
-    val player = remember(uri) { FfmpegVideoPlayer(context, uri) }
+    val initialSourcePositionMs = (
+        (layer.srcOffset + layer.sourceElapsedAt(editor.time)).coerceAtLeast(0f) * 1000f
+    ).toLong()
+    // Split segments share a URI but not a source-time origin. A distinct layer ID
+    // prevents a segment from inheriting the previous segment's decoder session.
+    val player = remember(uri, layer.id) {
+        FfmpegVideoPlayer(context, uri, initialSourcePositionMs)
+    }
     var hasSurfaceFrame by remember(player) { mutableStateOf(player.hasReceivedFrame()) }
     var fallbackFrame by remember(player) { mutableStateOf<Bitmap?>(null) }
     val textureView = remember(context, player) {
@@ -257,12 +264,14 @@ internal fun DirectSurfaceVideoPreview(
                     nowNs - lastSentNs > 100_000_000L
                 ) {
                     val anchorTime = (clock.positionUs / 1_000_000.0).toFloat()
-                    val mappedSourceOffsetUs = (
-                        (layer.srcOffset + layer.sourceElapsedAt(anchorTime)) * 1_000_000.0
-                    ).toLong().coerceAtLeast(0L)
+                    // Keep this mapping stable across clock heartbeats. Moving the
+                    // source offset with every anchor hid clip-boundary changes from the
+                    // decoder and made a split segment continue decoding the old segment.
                     player.syncMasterClock(
                         clock.positionUs, clock.monotonicNs, clock.speed, clock.playing,
-                        clock.positionUs, mappedSourceOffsetUs, layer.speedAt(anchorTime),
+                        (layer.start * 1_000_000.0).toLong(),
+                        (layer.srcOffset * 1_000_000.0).toLong().coerceAtLeast(0L),
+                        layer.speedAt(anchorTime),
                         clock.generation
                     )
                     lastGeneration = clock.generation
