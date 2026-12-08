@@ -155,7 +155,7 @@ internal fun DirectSurfaceVideoPreview(
     // Split segments share a URI but not a source-time origin. A distinct layer ID
     // prevents a segment from inheriting the previous segment's decoder session.
     val player = remember(uri, layer.id) {
-        FfmpegVideoPlayer(context, uri, initialSourcePositionMs)
+        FfmpegVideoPlayer(context, uri, initialSeekMs = initialSourcePositionMs)
     }
     var hasSurfaceFrame by remember(player) { mutableStateOf(player.hasReceivedFrame()) }
     var fallbackFrame by remember(player) { mutableStateOf<Bitmap?>(null) }
