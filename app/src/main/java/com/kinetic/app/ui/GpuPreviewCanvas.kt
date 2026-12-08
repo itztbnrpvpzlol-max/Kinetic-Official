@@ -945,8 +945,6 @@ private fun GpuVideoPlayerLayer(
     // Use the same integrated source-time mapping as the audio engine and
     // split/trim operations. This keeps video aligned when clip speed is
     // animated or a segment inherits a non-1x speed curve.
-    val sourceTime = (layer.sourceElapsedAt(editor.time) + layer.srcOffset).coerceAtLeast(0f)
-    val sourcePositionMs = (sourceTime * 1000f).toLong()
     // Retain mapping state while Compose swaps adjacent segments from this same
     // source. A continuous split must not flush/reseek the decoder at the cut.
     val lastClockAnchor = remember(player) { AtomicReference<VideoClockAnchor?>(null) }
@@ -1470,7 +1468,7 @@ private class CompositionGlRenderer(
     }
 
     private fun drawVideoLayer(layer: GpuLayer, scale: Float, ox: Float, oy: Float) {
-        val output = videoOutputs[layer.id]
+        val output = videoOutputs[layer.videoOutputId ?: layer.id]
         if (layer.opacity <= 0f) return
         if (output == null || !output.hasFrame || externalProgram == 0) {
             // Show the cached segment-start frame while FFmpeg opens the clip.
