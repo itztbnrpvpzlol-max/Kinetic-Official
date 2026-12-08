@@ -112,23 +112,31 @@ class AndroidVideoPlayer(
         generation: Long
     ) = synchronized(lock) {
         if (released) return@synchronized
+        val nextClipSpeed = clipSpeed.coerceIn(0.1f, 4f)
+        val nextSourceOffsetUs = sourceOffsetUs.coerceAtLeast(0L)
+        val mappingChanged = !hasMasterClock ||
+            masterGeneration != generation ||
+            this.clipStartUs != clipStartUs ||
+            this.sourceOffsetUs != nextSourceOffsetUs ||
+            abs(this.clipSpeed - nextClipSpeed) > 0.0001f
+
         this.hasMasterClock = true
         this.masterPositionUs = positionUs.coerceAtLeast(0L)
         this.masterAnchorNs = monotonicNs.coerceAtLeast(0L)
         this.masterSpeed = masterSpeed.coerceIn(0.1f, 4f)
         this.playing = playing
         this.clipStartUs = clipStartUs
-        this.sourceOffsetUs = sourceOffsetUs.coerceAtLeast(0L)
-        this.clipSpeed = clipSpeed.coerceIn(0.1f, 4f)
+        this.sourceOffsetUs = nextSourceOffsetUs
+        this.clipSpeed = nextClipSpeed
 
-        if (masterGeneration != generation) {
+        if (mappingChanged) {
             val expectedSourceUs = this.sourceOffsetUs +
                 (((this.masterPositionUs - this.clipStartUs).coerceAtLeast(0L)) *
                     this.clipSpeed).toLong()
-            if (lastOutputPtsUs >= 0L && abs(expectedSourceUs - lastOutputPtsUs) > 150_000L) {
-                pendingSeekUs = expectedSourceUs
-                stepFramePending = true
-            }
+            // The decoder may still be showing the prior segment (or may not have
+            // emitted its first frame yet). Always seek when the source mapping changes.
+            pendingSeekUs = expectedSourceUs
+            stepFramePending = true
             masterGeneration = generation
         }
         lock.notifyAll()
