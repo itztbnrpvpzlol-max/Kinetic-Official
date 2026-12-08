@@ -46,6 +46,8 @@ import android.opengl.GLES11Ext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.LinkedHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.collect
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
@@ -87,6 +89,13 @@ private data class GpuLayer(
     val isVideo: Boolean = false,
     val effectStack: List<EffectInstance> = emptyList(),
     val videoOutputId: String? = null
+)
+
+private data class VideoClockAnchor(
+    val timelineUs: Long,
+    val sourceUs: Long,
+    val clipSpeed: Float,
+    val transportGeneration: Long
 )
 
 private data class GpuScene(
@@ -938,6 +947,10 @@ private fun GpuVideoPlayerLayer(
     // animated or a segment inherits a non-1x speed curve.
     val sourceTime = (layer.sourceElapsedAt(editor.time) + layer.srcOffset).coerceAtLeast(0f)
     val sourcePositionMs = (sourceTime * 1000f).toLong()
+    // Retain mapping state while Compose swaps adjacent segments from this same
+    // source. A continuous split must not flush/reseek the decoder at the cut.
+    val lastClockAnchor = remember(player) { AtomicReference<VideoClockAnchor?>(null) }
+    val seekRevision = remember(player) { AtomicLong(0L) }
 
     DisposableEffect(player, surfaceView, outputId) {
         surfaceView.attachVideo(outputId, player)
@@ -978,13 +991,26 @@ private fun GpuVideoPlayerLayer(
                     (layer.srcOffset + layer.sourceElapsedAt(anchorTime)) * 1_000_000.0
                 ).toLong().coerceAtLeast(0L)
                 val mappedClipSpeed = layer.speedAt(anchorTime)
-                // Include stable layer/source identity in the generation. The
-                // source offset and clip start above are intentionally re-anchored each
-                // tick for animated speed, so they cannot themselves signal a seek.
-                val decoderGeneration = clock.generation xor
-                    (layer.id.hashCode().toLong() shl 32) xor
-                    layer.start.toBits().toLong() xor layer.srcOffset.toBits().toLong() xor
-                    layer.p(PropId.SPEED).hashCode().toLong()
+                // Only force a decoder seek when transport explicitly seeks or
+                // this segment's source mapping jumps. Adjacent split clips from
+                // one source remain continuous and can play through without flush.
+                val previousAnchor = lastClockAnchor.get()
+                if (previousAnchor != null &&
+                    previousAnchor.transportGeneration == clock.generation
+                ) {
+                    val timelineDeltaUs = clock.positionUs - previousAnchor.timelineUs
+                    if (timelineDeltaUs >= 0L) {
+                        val predictedSourceUs = previousAnchor.sourceUs +
+                            (timelineDeltaUs * previousAnchor.clipSpeed).toLong()
+                        if (kotlin.math.abs(mappedSourceOffsetUs - predictedSourceUs) > 250_000L) {
+                            seekRevision.incrementAndGet()
+                        }
+                    }
+                }
+                lastClockAnchor.set(
+                    VideoClockAnchor(clock.positionUs, mappedSourceOffsetUs, mappedClipSpeed, clock.generation)
+                )
+                val decoderGeneration = clock.generation xor (seekRevision.get() shl 32)
                 player.syncMasterClock(
                     clock.positionUs, clock.monotonicNs, clock.speed, clock.playing,
                     clock.positionUs, mappedSourceOffsetUs, mappedClipSpeed, decoderGeneration
@@ -994,14 +1020,9 @@ private fun GpuVideoPlayerLayer(
         }
     }
 
-    LaunchedEffect(layer.id, editor.playing, layer.p(PropId.SPEED), player) {
+    LaunchedEffect(editor.playing, layer.p(PropId.SPEED), player) {
         player.setSpeed(layer.speedAt(editor.time))
-        if (editor.playing) {
-            player.seekTo(sourcePositionMs)
-            player.play()
-        } else {
-            player.pause()
-        }
+        if (editor.playing) player.play() else player.pause()
     }
 
     // Observe playhead updates inside one coroutine. Keying this effect by
