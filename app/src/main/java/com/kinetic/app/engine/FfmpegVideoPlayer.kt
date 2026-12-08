@@ -20,7 +20,8 @@ class FfmpegVideoPlayer(
     context: Context,
     private val sourceUri: Uri,
     private val surfaceWidth: Int = 1280,
-    private val surfaceHeight: Int = 720
+    private val surfaceHeight: Int = 720,
+    initialSeekMs: Long = 0L
 ) {
     private val appContext = context.applicationContext
     private val decoderExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
@@ -35,7 +36,7 @@ class FfmpegVideoPlayer(
     @Volatile private var fallback: AndroidVideoPlayer? = null
     @Volatile private var released = false
     @Volatile private var state = 0
-    @Volatile private var pendingSeekMs = 0L
+    @Volatile private var pendingSeekMs = initialSeekMs.coerceAtLeast(0L)
     @Volatile private var speed = 1f
     @Volatile private var lastPlaying = false
     @Volatile private var receivedSurfaceFrame = false
@@ -98,12 +99,16 @@ class FfmpegVideoPlayer(
                 nativeHandle = handle
                 state = 0
                 NativeFfmpegDecoder.nativeSetSpeed(handle, speed)
-                // Always seek to the pending position on a fresh native session so
-                // the decoder pre-warms from the right keyframe before play() arrives.
-                NativeFfmpegDecoder.nativeSeek(handle, pendingSeekMs * 1_000L)
+                // Apply the segment's authoritative clock/source mapping before play().
+                // Starting first can expose frame zero while the split clip's seek is queued.
+                val initialClock = pendingClockSync.getAndSet(null)
+                if (initialClock != null) {
+                    applyClockSync(initialClock)
+                } else {
+                    NativeFfmpegDecoder.nativeSeek(handle, pendingSeekMs * 1_000L)
+                }
                 if (lastPlaying) NativeFfmpegDecoder.nativePlay(handle)
                 else NativeFfmpegDecoder.nativePause(handle)
-                pendingClockSync.getAndSet(null)?.let(::applyClockSync)
                 scheduleHealthCheck(next)
                 decoderExecutor.schedule({
                     if (!released && attachedSurface === next && !receivedSurfaceFrame && fallback == null) {
