@@ -959,9 +959,16 @@ private fun GpuVideoPlayerLayer(
                     (layer.srcOffset + layer.sourceElapsedAt(anchorTime)) * 1_000_000.0
                 ).toLong().coerceAtLeast(0L)
                 val mappedClipSpeed = layer.speedAt(anchorTime)
+                // Include stable layer/source identity in the generation. The
+                // source offset and clip start above are intentionally re-anchored each
+                // tick for animated speed, so they cannot themselves signal a seek.
+                val decoderGeneration = clock.generation xor
+                    (layer.id.hashCode().toLong() shl 32) xor
+                    layer.start.toBits().toLong() xor layer.srcOffset.toBits().toLong() xor
+                    layer.p(PropId.SPEED).hashCode().toLong()
                 player.syncMasterClock(
                     clock.positionUs, clock.monotonicNs, clock.speed, clock.playing,
-                    clock.positionUs, mappedSourceOffsetUs, mappedClipSpeed, clock.generation
+                    clock.positionUs, mappedSourceOffsetUs, mappedClipSpeed, decoderGeneration
                 )
                 kotlinx.coroutines.delay(16L)
             }
