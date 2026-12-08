@@ -59,8 +59,11 @@ struct DecoderSession {
     std::string error;
 
     bool playing = false;
-    bool stepPending = true;
-    bool seekPending = true;
+    // Wait for the owning player to provide the initial source position. Rendering an
+    // implicit frame-zero step here can flash the original clip's opening frame before
+    // a split segment's source offset arrives from the master clock.
+    bool stepPending = false;
+    bool seekPending = false;
     int64_t seekTargetUs = 0;
     uint64_t seekGeneration = 0;
     float manualSpeed = 1.0f;
@@ -781,20 +784,25 @@ Java_com_kinetic_app_engine_NativeFfmpegDecoder_nativeSetClock(
     next.clipSpeed = std::clamp(static_cast<double>(clipSpeed), 0.1, 4.0);
     next.generation = generation;
 
-    if (!session->clock.valid || session->clock.generation != generation) {
+    // A split segment can reuse the same decoder/player because its URI is
+    // unchanged. The transport generation may also be unchanged, so compare the
+    // stable clip-to-source mapping independently of the transport clock.
+    const bool mappingChanged = !session->clock.valid ||
+        session->clock.generation != generation ||
+        session->clock.clipStartUs != next.clipStartUs ||
+        std::llabs(session->clock.sourceOffsetUs - next.sourceOffsetUs) > 1000 ||
+        std::abs(session->clock.clipSpeed - next.clipSpeed) > 0.0001;
+    if (mappingChanged) {
         const int64_t elapsedUs = next.playing
             ? static_cast<int64_t>(std::max<int64_t>(0, now - next.monotonicNs) / 1000.0 * next.masterSpeed)
             : 0;
         const int64_t timelineUs = std::max<int64_t>(0, next.positionUs + elapsedUs);
         const int64_t target = std::max<int64_t>(0, next.sourceOffsetUs +
             static_cast<int64_t>(std::max<int64_t>(0, timelineUs - next.clipStartUs) * next.clipSpeed));
-        if (session->lastRenderedPtsUs < 0 ||
-            std::llabs(target - session->lastRenderedPtsUs) > 140000) {
-            session->seekTargetUs = target;
-            session->seekPending = true;
-            ++session->seekGeneration;
-            session->stepPending = !next.playing;
-        }
+        session->seekTargetUs = target;
+        session->seekPending = true;
+        ++session->seekGeneration;
+        session->stepPending = !next.playing;
     }
     session->clock = next;
     session->playing = next.playing;
