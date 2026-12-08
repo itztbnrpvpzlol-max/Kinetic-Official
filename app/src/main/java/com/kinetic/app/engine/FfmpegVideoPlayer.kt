@@ -60,11 +60,12 @@ class FfmpegVideoPlayer(
                 // never tear down and recreate the native decoder. This is the
                 // normal play/pause path and must not trigger a cold start.
                 val handle = nativeHandle
+                if (handle != 0L) NativeFfmpegDecoder.nativeSetSpeed(handle, speed)
+                // Consume a queued segment/clock change before resuming either decoder.
+                pendingClockSync.getAndSet(null)?.let(::applyClockSync)
                 if (handle != 0L) {
-                    NativeFfmpegDecoder.nativeSetSpeed(handle, speed)
                     if (lastPlaying) NativeFfmpegDecoder.nativePlay(handle)
                     else NativeFfmpegDecoder.nativePause(handle)
-                    pendingClockSync.getAndSet(null)?.let(::applyClockSync)
                 }
                 val fb = fallback
                 if (fb != null) {
