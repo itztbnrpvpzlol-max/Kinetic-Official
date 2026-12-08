@@ -264,17 +264,19 @@ internal fun DirectSurfaceVideoPreview(
                     nowNs - lastSentNs > 100_000_000L
                 ) {
                     val anchorTime = (clock.positionUs / 1_000_000.0).toFloat()
-                    // Keep this mapping stable across clock heartbeats. Moving the
-                    // source offset with every anchor hid clip-boundary changes from the
-                    // decoder and made a split segment continue decoding the old segment.
+                    // Keep a stable segment-aware generation across clock heartbeats.
+                    val decoderGeneration = clock.generation xor
+                        (layer.id.hashCode().toLong() shl 32) xor
+                        layer.start.toBits().toLong() xor layer.srcOffset.toBits().toLong() xor
+                        layer.p(PropId.SPEED).hashCode().toLong()
                     player.syncMasterClock(
                         clock.positionUs, clock.monotonicNs, clock.speed, clock.playing,
                         (layer.start * 1_000_000.0).toLong(),
                         (layer.srcOffset * 1_000_000.0).toLong().coerceAtLeast(0L),
                         layer.speedAt(anchorTime),
-                        clock.generation
+                        decoderGeneration
                     )
-                    lastGeneration = clock.generation
+                    lastGeneration = decoderGeneration
                     lastPlaying = clock.playing
                     lastSentNs = nowNs
                 }
