@@ -85,7 +85,8 @@ private data class GpuLayer(
     val grayscale: Boolean,
     val blend: String,
     val isVideo: Boolean = false,
-    val effectStack: List<EffectInstance> = emptyList()
+    val effectStack: List<EffectInstance> = emptyList(),
+    val videoOutputId: String? = null
 )
 
 private data class GpuScene(
@@ -334,6 +335,16 @@ private fun GpuCompositionPreviewCanvas(
         .filter { failedVideoSources[it.id] != it.uri && !EffectStackRunner.hasPictureEffects(it.effectStack) }
         .take(decoderLimit)
     val textureVideoIds = videoLayers.mapTo(HashSet<String>()) { it.id }
+    // Adjacent split segments from one source share a stable decoder/output key.
+    // Simultaneously active copies stay isolated because their source clocks can differ.
+    fun videoSourceKey(layer: com.kinetic.app.model.Layer): String =
+        layer.uri?.let { MediaLoader.cacheIdentity(Uri.parse(it)) } ?: "layer:${layer.id}"
+    fun videoPlayerKey(layer: com.kinetic.app.model.Layer): String {
+        val sourceKey = videoSourceKey(layer)
+        val sameSourceCount = activeVideoLayers.count { videoSourceKey(it) == sourceKey }
+        return if (sameSourceCount > 1) "$sourceKey#${layer.id}" else sourceKey
+    }
+    fun videoOutputKey(layer: com.kinetic.app.model.Layer): String = "video:${videoPlayerKey(layer)}"
 
     LaunchedEffect(editor.previewLayers.map { it.id to it.uri }) {
         val currentIds = editor.previewLayers.mapTo(HashSet<String>()) { it.id }
@@ -719,7 +730,8 @@ private fun GpuCompositionPreviewCanvas(
                 renderLayers += GpuLayer(
                     layer.id, frames[layer.id], Matrix(layerMatrix(layer, sampleTime, byId)),
                     layer.width, layer.height, sampleAlpha, layer.maskClips,
-                    "Grayscale" in layer.effects, layer.blendMode, true, layer.effectStack
+                    "Grayscale" in layer.effects, layer.blendMode, true, layer.effectStack,
+                    videoOutputKey(layer)
                 )
             }
             continue
@@ -881,7 +893,7 @@ private fun GpuCompositionPreviewCanvas(
                 // Video decoders output directly into SurfaceTexture-backed
                 // external GL textures and share the same ordered scene pass.
                 videoLayers.forEach { layer ->
-                    key(layer.id) {
+                    key(videoPlayerKey(layer)) {
                         val uri = layer.uri
                         if (uri != null) {
                             val playbackUri = rememberPlaybackUri(uri, editor.playing)
@@ -889,7 +901,8 @@ private fun GpuCompositionPreviewCanvas(
                                 (layer.sourceElapsedAt(editor.time) + layer.srcOffset)
                                     .coerceAtLeast(0f) * 1000f
                             ).toLong()
-                            val player = remember(playbackUri, qualityScale, layer.id) {
+                            val outputId = videoOutputKey(layer)
+                            val player = remember(playbackUri, qualityScale, videoPlayerKey(layer)) {
                                 com.kinetic.app.engine.FfmpegVideoPlayer(
                                     context, playbackUri ?: Uri.parse(uri),
                                     videoOutputWidth, videoOutputHeight,
@@ -897,7 +910,7 @@ private fun GpuCompositionPreviewCanvas(
                                 )
                             }
                             GpuVideoPlayerLayer(
-                                editor, layer, player, view, playback,
+                                editor, layer, player, view, playback, outputId,
                                 onDecoderFailed = { failedVideoSources[layer.id] = layer.uri.orEmpty() }
                             )
                         }
@@ -917,6 +930,7 @@ private fun GpuVideoPlayerLayer(
     player: com.kinetic.app.engine.FfmpegVideoPlayer,
     surfaceView: GpuPreviewSurfaceView,
     playback: NativePlaybackEngine?,
+    outputId: String,
     onDecoderFailed: (String) -> Unit
 ) {
     // Use the same integrated source-time mapping as the audio engine and
@@ -925,10 +939,10 @@ private fun GpuVideoPlayerLayer(
     val sourceTime = (layer.sourceElapsedAt(editor.time) + layer.srcOffset).coerceAtLeast(0f)
     val sourcePositionMs = (sourceTime * 1000f).toLong()
 
-    DisposableEffect(player, surfaceView, layer.id) {
-        surfaceView.attachVideo(layer.id, player)
+    DisposableEffect(player, surfaceView, outputId) {
+        surfaceView.attachVideo(outputId, player)
         onDispose {
-            surfaceView.detachVideo(layer.id, player)
+            surfaceView.detachVideo(outputId, player)
             player.release()
         }
     }
@@ -1050,7 +1064,8 @@ private class GpuPreviewSurfaceView(
     }
     fun submit(scene: GpuScene) {
         gpuRenderer.submit(scene)
-        val nextVideoIds = scene.layers.filter { it.isVideo }.mapTo(HashSet()) { it.id }
+        val nextVideoIds = scene.layers.filter { it.isVideo }
+            .mapTo(HashSet()) { it.videoOutputId ?: it.id }
         if (nextVideoIds != videoLayerIds) {
             videoLayerIds = nextVideoIds
             queueEvent { gpuRenderer.updateVideoLayers(nextVideoIds) }
