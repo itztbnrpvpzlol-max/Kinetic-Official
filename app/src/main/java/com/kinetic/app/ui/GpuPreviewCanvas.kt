@@ -885,10 +885,15 @@ private fun GpuCompositionPreviewCanvas(
                         val uri = layer.uri
                         if (uri != null) {
                             val playbackUri = rememberPlaybackUri(uri, editor.playing)
-                            val player = remember(playbackUri, qualityScale) {
+                            val initialSourcePositionMs = (
+                                (layer.sourceElapsedAt(editor.time) + layer.srcOffset)
+                                    .coerceAtLeast(0f) * 1000f
+                            ).toLong()
+                            val player = remember(playbackUri, qualityScale, layer.id) {
                                 com.kinetic.app.engine.FfmpegVideoPlayer(
                                     context, playbackUri ?: Uri.parse(uri),
-                                    videoOutputWidth, videoOutputHeight
+                                    videoOutputWidth, videoOutputHeight,
+                                    initialSeekMs = initialSourcePositionMs
                                 )
                             }
                             GpuVideoPlayerLayer(
