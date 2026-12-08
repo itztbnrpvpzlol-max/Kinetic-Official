@@ -784,14 +784,12 @@ Java_com_kinetic_app_engine_NativeFfmpegDecoder_nativeSetClock(
     next.clipSpeed = std::clamp(static_cast<double>(clipSpeed), 0.1, 4.0);
     next.generation = generation;
 
-    // A split segment can reuse the same decoder/player because its URI is
-    // unchanged. The transport generation may also be unchanged, so compare the
-    // stable clip-to-source mapping independently of the transport clock.
+    // Callers fold the segment identity and source-mapping revision into
+    // generation. Do not compare clipStart/sourceOffset here: the GPU path
+    // deliberately re-anchors those values on every heartbeat to integrate
+    // animated speed curves without seeking on every frame.
     const bool mappingChanged = !session->clock.valid ||
-        session->clock.generation != generation ||
-        session->clock.clipStartUs != next.clipStartUs ||
-        std::llabs(session->clock.sourceOffsetUs - next.sourceOffsetUs) > 1000 ||
-        std::abs(session->clock.clipSpeed - next.clipSpeed) > 0.0001;
+        session->clock.generation != generation;
     if (mappingChanged) {
         const int64_t elapsedUs = next.playing
             ? static_cast<int64_t>(std::max<int64_t>(0, now - next.monotonicNs) / 1000.0 * next.masterSpeed)
