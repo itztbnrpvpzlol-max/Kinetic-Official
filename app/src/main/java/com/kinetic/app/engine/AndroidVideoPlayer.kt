@@ -114,11 +114,7 @@ class AndroidVideoPlayer(
         if (released) return@synchronized
         val nextClipSpeed = clipSpeed.coerceIn(0.1f, 4f)
         val nextSourceOffsetUs = sourceOffsetUs.coerceAtLeast(0L)
-        val mappingChanged = !hasMasterClock ||
-            masterGeneration != generation ||
-            this.clipStartUs != clipStartUs ||
-            this.sourceOffsetUs != nextSourceOffsetUs ||
-            abs(this.clipSpeed - nextClipSpeed) > 0.0001f
+        val mappingChanged = !hasMasterClock || masterGeneration != generation
 
         this.hasMasterClock = true
         this.masterPositionUs = positionUs.coerceAtLeast(0L)
@@ -133,8 +129,8 @@ class AndroidVideoPlayer(
             val expectedSourceUs = this.sourceOffsetUs +
                 (((this.masterPositionUs - this.clipStartUs).coerceAtLeast(0L)) *
                     this.clipSpeed).toLong()
-            // The decoder may still be showing the prior segment (or may not have
-            // emitted its first frame yet). Always seek when the source mapping changes.
+            // Segment-aware generation changes force a clean seek; ordinary clock
+            // heartbeats only update the presentation anchor and never restart decode.
             pendingSeekUs = expectedSourceUs
             stepFramePending = true
             masterGeneration = generation
