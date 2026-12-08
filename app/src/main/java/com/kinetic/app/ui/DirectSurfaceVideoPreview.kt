@@ -47,6 +47,8 @@ import com.kinetic.app.model.PropId
 import com.kinetic.app.model.speedAt
 import com.kinetic.app.model.sourceElapsedAt
 import kotlinx.coroutines.delay
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Direct-to-Surface preview for a simple single-video composition.
@@ -87,6 +89,13 @@ internal fun canUseDirectSurfaceVideo(layer: Layer): Boolean {
             kotlin.math.abs(prop.base - expected) < 0.01f
     }
 }
+
+private data class DirectVideoClockAnchor(
+    val timelineUs: Long,
+    val sourceUs: Long,
+    val clipSpeed: Float,
+    val transportGeneration: Long
+)
 
 private class DirectVideoTextureView(
     context: Context,
@@ -152,9 +161,9 @@ internal fun DirectSurfaceVideoPreview(
     val initialSourcePositionMs = (
         (layer.srcOffset + layer.sourceElapsedAt(editor.time)).coerceAtLeast(0f) * 1000f
     ).toLong()
-    // Split segments share a URI but not a source-time origin. A distinct layer ID
-    // prevents a segment from inheriting the previous segment's decoder session.
-    val player = remember(uri, layer.id) {
+    // Consecutive split segments from the same media source retain one decoder
+    // and TextureView. The source clock is remapped without restarting FFmpeg.
+    val player = remember(uri) {
         FfmpegVideoPlayer(context, uri, initialSeekMs = initialSourcePositionMs)
     }
     var hasSurfaceFrame by remember(player) { mutableStateOf(player.hasReceivedFrame()) }
@@ -162,7 +171,7 @@ internal fun DirectSurfaceVideoPreview(
     val textureView = remember(context, player) {
         DirectVideoTextureView(context, player) { hasSurfaceFrame = true }
     }
-    LaunchedEffect(uri, layer.srcOffset, player) {
+    LaunchedEffect(uri, player) {
         fallbackFrame = MediaLoader.bitmapFor(
             context, uri, LayerType.VIDEO, layer.srcOffset,
             sampleFps = MediaLoader.CPU_PREVIEW_SAMPLE_FPS,
@@ -250,7 +259,9 @@ internal fun DirectSurfaceVideoPreview(
         }
     }
 
-    LaunchedEffect(player, playback, layer.start, layer.srcOffset, layer.p(PropId.SPEED)) {
+    val lastClockAnchor = remember(player) { AtomicReference<DirectVideoClockAnchor?>(null) }
+    val seekRevision = remember(player) { AtomicLong(0L) }
+    LaunchedEffect(player, playback, layer.id, layer.start, layer.srcOffset, layer.p(PropId.SPEED)) {
         if (playback != null) {
             var lastGeneration = Long.MIN_VALUE
             var lastPlaying = false
@@ -264,17 +275,32 @@ internal fun DirectSurfaceVideoPreview(
                     nowNs - lastSentNs > 100_000_000L
                 ) {
                     val anchorTime = (clock.positionUs / 1_000_000.0).toFloat()
-                    // Keep a stable segment-aware generation across clock heartbeats.
-                    val decoderGeneration = clock.generation xor
-                        (layer.id.hashCode().toLong() shl 32) xor
-                        layer.start.toBits().toLong() xor layer.srcOffset.toBits().toLong() xor
-                        layer.p(PropId.SPEED).hashCode().toLong()
+                    val mappedSourceUs = (
+                        (layer.srcOffset + layer.sourceElapsedAt(anchorTime)) * 1_000_000.0
+                    ).toLong().coerceAtLeast(0L)
+                    val mappedClipSpeed = layer.speedAt(anchorTime)
+                    // A contiguous split should not flush MediaCodec. Only a real
+                    // source-time jump creates a new seek generation.
+                    val previousAnchor = lastClockAnchor.get()
+                    if (previousAnchor != null &&
+                        previousAnchor.transportGeneration == clock.generation
+                    ) {
+                        val timelineDeltaUs = clock.positionUs - previousAnchor.timelineUs
+                        if (timelineDeltaUs >= 0L) {
+                            val predictedSourceUs = previousAnchor.sourceUs +
+                                (timelineDeltaUs * previousAnchor.clipSpeed).toLong()
+                            if (kotlin.math.abs(mappedSourceUs - predictedSourceUs) > 250_000L) {
+                                seekRevision.incrementAndGet()
+                            }
+                        }
+                    }
+                    lastClockAnchor.set(
+                        DirectVideoClockAnchor(clock.positionUs, mappedSourceUs, mappedClipSpeed, clock.generation)
+                    )
+                    val decoderGeneration = clock.generation xor (seekRevision.get() shl 32)
                     player.syncMasterClock(
                         clock.positionUs, clock.monotonicNs, clock.speed, clock.playing,
-                        (layer.start * 1_000_000.0).toLong(),
-                        (layer.srcOffset * 1_000_000.0).toLong().coerceAtLeast(0L),
-                        layer.speedAt(anchorTime),
-                        decoderGeneration
+                        clock.positionUs, mappedSourceUs, mappedClipSpeed, decoderGeneration
                     )
                     lastGeneration = decoderGeneration
                     lastPlaying = clock.playing
