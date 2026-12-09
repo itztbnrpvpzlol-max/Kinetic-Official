@@ -592,7 +592,8 @@ internal object ParticleRenderer {
                 canvas.drawBitmap(spriteBitmap!!, null, rect, paint)
                 paint.colorFilter = null
             } else {
-                if (settings.glowEmitterEnabled || settings.particleType == "Glow Sphere") {
+                if ((settings.glowEmitterEnabled && settings.particleType != "Glow Sphere") ||
+                    (settings.particleType == "Glow Sphere" && settings.shape != "Circle")) {
                     paint.colorFilter = tint(color)
                     paint.alpha = (alpha * 0.48f).toInt()
                     rect.set(-r * 2.2f, -r * 2.2f, r * 2.2f, r * 2.2f)
