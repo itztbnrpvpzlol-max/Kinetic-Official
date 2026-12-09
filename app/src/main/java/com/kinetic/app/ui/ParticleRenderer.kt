@@ -591,7 +591,39 @@ internal object ParticleRenderer {
                 rect.set(-r, -r, r, r)
                 canvas.drawBitmap(spriteBitmap!!, null, rect, paint)
                 paint.colorFilter = null
-            } else when (settings.particleType) {
+            } else {
+                if (settings.glowEmitterEnabled || settings.particleType == "Glow Sphere") {
+                    paint.colorFilter = tint(color)
+                    paint.alpha = (alpha * 0.48f).toInt()
+                    rect.set(-r * 2.2f, -r * 2.2f, r * 2.2f, r * 2.2f)
+                    canvas.drawBitmap(softSprite(1f), null, rect, paint)
+                    paint.colorFilter = null
+                    paint.alpha = alpha
+                }
+                if ((settings.particleType == "Sphere" || settings.particleType == "Glow Sphere") && settings.shape != "Circle") {
+                    paint.color = color
+                    paint.alpha = alpha
+                    when (settings.shape) {
+                        "Star" -> {
+                            path.reset()
+                            for (i in 0 until 10) {
+                                val radius = if (i % 2 == 0) r * 1.5f else r * 0.48f
+                                val a = -PI / 2.0 + i * PI / 5.0
+                                val x = cos(a).toFloat() * radius
+                                val y = sin(a).toFloat() * radius
+                                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                            }
+                            path.close()
+                            canvas.drawPath(path, paint)
+                        }
+                        "Square" -> canvas.drawRect(-r, -r, r, r, paint)
+                        "Diamond" -> {
+                            path.reset()
+                            path.moveTo(0f, -r); path.lineTo(r, 0f); path.lineTo(0f, r); path.lineTo(-r, 0f); path.close()
+                            canvas.drawPath(path, paint)
+                        }
+                    }
+                } else when (settings.particleType) {
                 "Glow Sphere" -> {
                     paint.colorFilter = tint(color)
                     val soft = softSprite(1f)
@@ -670,6 +702,7 @@ internal object ParticleRenderer {
                         canvas.drawBitmap(soft, null, rect, paint)
                         paint.colorFilter = null
                     }
+                }
                 }
             }
             canvas.restore()
