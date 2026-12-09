@@ -432,7 +432,7 @@ private fun LayerRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    Modifier.size(32.dp).clickable { editor.toggleVisible(layer.id) },
+                    Modifier.size(28.dp).clickable { editor.toggleVisible(layer.id) },
                     contentAlignment = Alignment.Center
                 ) {
                     KIcon(
@@ -441,7 +441,7 @@ private fun LayerRow(
                     )
                 }
                 Box(
-                    Modifier.size(32.dp).pointerInput(layer.id) {
+                    Modifier.size(28.dp).pointerInput(layer.id) {
                         detectDragGestures(onDragStart = { acc = 0f; editor.beginEdit() }) { change, d ->
                             change.consume()
                             acc += d.y
@@ -489,7 +489,7 @@ private fun LayerRow(
                     }
                 }
                 Box(
-                    Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))
+                    Modifier.size(24.dp).clip(RoundedCornerShape(5.dp))
                         .background(if (layer.motionBlur) KColors.Accent else Color.Transparent)
                         .clickable { editor.toggleMotionBlur(layer.id) },
                     contentAlignment = Alignment.Center
@@ -502,7 +502,7 @@ private fun LayerRow(
                         .clickable { editor.toggleLayer3D(layer.id) },
                     contentAlignment = Alignment.Center
                 ) {
-                    KIcon(IconKind.THREE_D, if (layer.is3D) Color.White else KColors.Dim, Modifier.size(19.dp))
+                    KIcon(IconKind.THREE_D, if (layer.is3D) Color.White else KColors.Dim, Modifier.size(16.dp))
                 }
             }
             Box(
