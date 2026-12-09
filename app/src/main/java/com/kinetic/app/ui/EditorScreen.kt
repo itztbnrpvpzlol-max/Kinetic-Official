@@ -388,7 +388,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
         PreviewToolsBar(
             editor,
             isExpanded = previewExpanded,
-            onAddLayer = { showLayers = true },
             onTogglePreview = { previewExpanded = !previewExpanded },
             onPlay = { togglePlayback() },
             onPlayLongPress = { editor.playing = false; showRenderMenu = true }
@@ -980,11 +979,6 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
             "Camera" -> CameraControls(editor, layer)
             "Particles" -> ParticularPanel(editor, layer)
             "Edit", "Animate" -> TextEditorPanel(editor, layer, textTab, onOpenMasking)
-            "Blend modes" -> {
-                Text("BLEND MODE", color = KColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                ChoiceStringUnitRow(listOf("Normal" to "Normal", "Multiply" to "Multiply", "Screen" to "Screen", "Add" to "Add"),
-                    layer.blendMode) { mode -> editor.updateLayer(layer.id) { it.copy(blendMode = mode) } }
-            }
         }
     }
 }
@@ -1121,7 +1115,7 @@ private fun AlightDock(active: String, onSelect: (String) -> Unit) {
         "Properties" to IconKind.SLIDERS, "Speed" to IconKind.STOPWATCH,
         "Volume" to IconKind.VOLUME, "Extract audio" to IconKind.WAVEFORM,
         "Masking" to IconKind.MASK, "Effects" to IconKind.EFFECTS,
-        "Blending & opacity" to IconKind.BLEND, "Blend modes" to IconKind.GRID
+        "Blending & opacity" to IconKind.BLEND
     )
     Row(Modifier.fillMaxWidth().height(64.dp).background(KColors.Surface).horizontalScroll(rememberScrollState()).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         tools.forEach { (label, icon) ->
@@ -1137,7 +1131,6 @@ private fun AlightDock(active: String, onSelect: (String) -> Unit) {
 private fun PreviewToolsBar(
     editor: EditorState,
     isExpanded: Boolean,
-    onAddLayer: () -> Unit,
     onTogglePreview: () -> Unit,
     onPlay: () -> Unit,
     onPlayLongPress: () -> Unit = {}
