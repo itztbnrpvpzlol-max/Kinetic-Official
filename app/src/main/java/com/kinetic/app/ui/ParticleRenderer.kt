@@ -586,6 +586,14 @@ internal object ParticleRenderer {
             canvas.scale(1f, stretch)
             val r = diameter * 0.5f
             val bitmapSprite = spriteBitmap != null && settings.particleType == "Sprite"
+            if (bitmapSprite && settings.glowEmitterEnabled) {
+                paint.colorFilter = tint(color)
+                paint.alpha = (alpha * 0.48f).toInt()
+                rect.set(-r * 2.2f, -r * 2.2f, r * 2.2f, r * 2.2f)
+                canvas.drawBitmap(softSprite(1f), null, rect, paint)
+                paint.colorFilter = null
+                paint.alpha = alpha
+            }
             if (bitmapSprite) {
                 paint.colorFilter = if (settings.spriteTint) tint(color) else null
                 rect.set(-r, -r, r, r)
