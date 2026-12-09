@@ -56,7 +56,7 @@ fun MaskingPanel(
             Text(if (layer.maskEnabled) "ON" else "OFF", color = if (layer.maskEnabled) KColors.Accent else KColors.Muted,
                 fontSize = 9.sp, modifier = Modifier.clickable { editor.updateLayer(layer.id) { it.copy(maskEnabled = !it.maskEnabled) } }.padding(horizontal = 7.dp))
             Box(Modifier.size(29.dp).clip(RoundedCornerShape(6.dp))
-                .background(if (keyExists) KColors.Accent.copy(alpha = .16f) else KColors.Bg)
+                .background(if (keyExists) KColors.Accent else KColors.Bg)
                 .clickable(enabled = activeProp != null) { activeProp?.let { editor.toggleKeyAtTime(layer.id, it) } },
                 contentAlignment = Alignment.Center) {
                 KIcon(if (keyExists) IconKind.DIAMOND_FILLED else IconKind.DIAMOND,
@@ -67,12 +67,12 @@ fun MaskingPanel(
             maskTools.forEach { tool ->
                 val selected = activeTool == tool
                 Box(Modifier.weight(1f).height(28.dp).clip(RoundedCornerShape(6.dp))
-                    .background(if (selected) KColors.Accent.copy(alpha = .16f) else KColors.Bg)
+                    .background(if (selected) KColors.Accent else KColors.Bg)
                     .border(1.dp, if (selected) KColors.Accent else KColors.Line, RoundedCornerShape(6.dp))
                     .clickable { onToolChange(tool); editor.updateLayer(layer.id) { c ->
                         c.copy(maskEnabled = true, maskPath = (c.maskPath ?: LayerMask(kind = tool)).copy(kind = tool))
                     } }, contentAlignment = Alignment.Center) {
-                    Text(tool, color = if (selected) KColors.Accent else KColors.Text, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(tool, color = if (selected) Color.White else KColors.Text, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }
@@ -81,9 +81,9 @@ fun MaskingPanel(
             listOf("Add", "Subtract").forEach { mode ->
                 val selected = mask.mode == mode
                 Box(Modifier.weight(1f).height(24.dp).clip(RoundedCornerShape(5.dp))
-                    .background(if (selected) KColors.Accent.copy(alpha = .13f) else KColors.Bg)
+                    .background(if (selected) KColors.Accent else KColors.Bg)
                     .clickable { editor.updateMask(layer.id, mask.copy(mode = mode), push = true) }, contentAlignment = Alignment.Center) {
-                    Text(mode, color = if (selected) KColors.Accent else KColors.Muted, fontSize = 8.sp)
+                    Text(mode, color = if (selected) Color.White else KColors.Muted, fontSize = 8.sp)
                 }
             }
             MaskChip(if (mask.closed) "Open" else "Close", mask.closed, Modifier.weight(1f)) {
@@ -159,7 +159,7 @@ private fun MaskValueRow(editor: EditorState, layer: Layer, label: String, id: P
     min: Float, max: Float, step: Float, format: String) {
     val value = layer.props[id]?.valueAt(editor.time) ?: fallback
     Row(Modifier.fillMaxWidth().height(29.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = if (editor.selectedProp == id) KColors.Accent else KColors.Text, fontSize = 10.sp,
+        Text(label, color = if (editor.selectedProp == id) Color.White else KColors.Text, fontSize = 10.sp,
             modifier = Modifier.width(65.dp).clickable {
                 editor.updateLayer(layer.id, push = false) { current -> if (id in current.props) current else current.copy(props = current.props + (id to com.kinetic.app.model.Prop(fallback))) }
                 editor.selectProp(id)
@@ -189,10 +189,10 @@ private fun MaskValueRow(editor: EditorState, layer: Layer, label: String, id: P
 @Composable
 private fun MaskChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(modifier.height(24.dp).clip(RoundedCornerShape(5.dp))
-        .background(if (selected) KColors.Accent.copy(alpha = .14f) else KColors.Bg)
+        .background(if (selected) KColors.Accent else KColors.Bg)
         .border(1.dp, if (selected) KColors.Accent.copy(alpha = .55f) else KColors.Line, RoundedCornerShape(5.dp))
         .clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(label, color = if (selected) KColors.Accent else KColors.Text, fontSize = 8.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = if (selected) Color.White else KColors.Text, fontSize = 8.sp, fontWeight = FontWeight.Medium)
     }
 }
 
