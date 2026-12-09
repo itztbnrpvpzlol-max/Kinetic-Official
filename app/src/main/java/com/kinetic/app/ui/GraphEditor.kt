@@ -153,13 +153,20 @@ fun GraphPanel(editor: EditorState, layer: Layer, modifier: Modifier = Modifier)
         val keyed = currentLayer.props.filter { it.value.keys.isNotEmpty() }.keys
         buildList {
             listOf(PropId.POS_X, PropId.POS_Y, PropId.POS_Z).forEach { id -> if (id in keyed) add(id.label to id) }
+            val rotationAxes = listOf(PropId.ROTATION_X, PropId.ROTATION_Y, PropId.ROTATION)
+            if (rotationAxes.any { it in keyed }) {
+                val activeRotation = editor.selectedProp?.takeIf { it in rotationAxes && it in keyed }
+                    ?: rotationAxes.first { it in keyed }
+                add("Rotation" to activeRotation)
+            }
             if (currentLayer.scaleLinked) {
                 if (PropId.SCALE_X in keyed || PropId.SCALE_Y in keyed) add("Scale" to (if (PropId.SCALE_X in keyed) PropId.SCALE_X else PropId.SCALE_Y))
             } else {
                 if (PropId.SCALE_X in keyed) add("Scale X" to PropId.SCALE_X)
                 if (PropId.SCALE_Y in keyed) add("Scale Y" to PropId.SCALE_Y)
             }
-            val skip = setOf(PropId.POS_X, PropId.POS_Y, PropId.POS_Z, PropId.SCALE_X, PropId.SCALE_Y)
+            val skip = setOf(PropId.POS_X, PropId.POS_Y, PropId.POS_Z, PropId.SCALE_X, PropId.SCALE_Y,
+                PropId.ROTATION_X, PropId.ROTATION_Y, PropId.ROTATION)
             keyed.filter { it !in skip }.sortedBy { it.ordinal }.forEach { add(it.label to it) }
             val sel = editor.selectedProp
             if (sel != null && none { it.second == sel }) add(sel.label to sel)
