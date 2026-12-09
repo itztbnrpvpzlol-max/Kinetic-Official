@@ -113,6 +113,24 @@ private fun ValueController(editor: EditorState, layer: Layer, id: PropId, axis:
     // Derived: playing the timeline only recomposes this row when ITS value actually changes (not 30x/sec).
     val value by remember(prop) { derivedStateOf { prop.valueAt(editor.time) } }
     val density = LocalDensity.current.density
+    val cameraDescendant = remember(editor.layers, layer.id) {
+        val byId = editor.layers.associateBy { it.id }
+        editor.layers.any { candidate ->
+            if (candidate.type != LayerType.CAMERA) false else {
+                var parent = candidate.parentId
+                var found = false
+                var depth = 0
+                while (parent != null && depth++ < 16) {
+                    if (parent == layer.id) { found = true; break }
+                    parent = byId[parent]?.parentId
+                }
+                found
+            }
+        }
+    }
+    // Camera rigs are often thousands of composition units from the subject.
+    // Give a selected 3D null's Z control a larger scrub scale when it drives a camera.
+    val zScrubScale = if (id == PropId.POS_Z && layer.type == LayerType.NULL && layer.is3D && cameraDescendant) 20f else 1f
     var typing by remember(layer.id, id) { mutableStateOf(false) }
     Box(modifier.height(30.dp).clip(RoundedCornerShape(6.dp))
         .background(if (editor.selectedProp == id) KColors.Accent else KColors.Bg)
@@ -122,7 +140,7 @@ private fun ValueController(editor: EditorState, layer: Layer, id: PropId, axis:
             detectHorizontalDragGestures(onDragStart = { editor.selectProp(id); editor.beginEdit() }) { change, drag ->
                 change.consume()
                 val current = editor.layers.firstOrNull { it.id == layer.id }?.p(id)?.valueAt(editor.time) ?: value
-                editor.setPropValue(layer.id, id, current + drag / density * id.scrubStep)
+                editor.setPropValue(layer.id, id, current + drag / density * id.scrubStep * zScrubScale)
             }
         }, contentAlignment = Alignment.Center) {
         Text((if (axis.isNotEmpty()) "$axis  " else "") + id.format(value),
