@@ -299,6 +299,7 @@ private fun CurveEditor(
     val seg = segment.coerceIn(0, shown.lastIndex - 1)
     val a = shown[seg]
     var typeMenu by remember { mutableStateOf(false) }
+    var presetMenu by remember { mutableStateOf(false) }
 
     fun applyLive(index: Int, key: Keyframe, force: Boolean = false) {
         dirtyIndex = index
@@ -417,30 +418,51 @@ private fun CurveEditor(
 
             // ---- overlays
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { ModeSwitch(mode, onMode) }
-            Column(Modifier.align(Alignment.TopStart).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.align(Alignment.TopStart).padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 if (mode == GraphMode.EASE) {
                     val family = a.family()
-                    Box {
-                        Row(Modifier.clip(RoundedCornerShape(9.dp)).background(KColors.Surface.copy(alpha = 0.92f))
-                            .border(1.dp, KColors.Line, RoundedCornerShape(9.dp)).clickable { typeMenu = true }
-                            .padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CurveGlyph(a, true, Modifier.size(width = 18.dp, height = 12.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(curveTypes.first { it.first == family }.second, color = KColors.Text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.width(4.dp))
-                            KIcon(IconKind.CHEVRON_DOWN, KColors.Muted, Modifier.size(10.dp))
+                    val presets = (presetsByType[family] ?: emptyList()) + userPresets.filter {
+                        (if (it.type == KeyType.LINEAR || it.type == KeyType.HOLD) KeyType.BEZIER else it.type) == family
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box {
+                            Row(Modifier.clip(RoundedCornerShape(9.dp)).background(KColors.Surface)
+                                .border(1.dp, KColors.Line, RoundedCornerShape(9.dp)).clickable { typeMenu = true }
+                                .padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                CurveGlyph(a, true, Modifier.size(width = 16.dp, height = 11.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(curveTypes.first { it.first == family }.second, color = KColors.Text, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                KIcon(IconKind.CHEVRON_DOWN, KColors.Muted, Modifier.size(10.dp))
+                            }
+                            DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }, containerColor = KColors.Surface) {
+                                curveTypes.forEach { (type, label) ->
+                                    DropdownMenuItem(
+                                        leadingIcon = { CurveGlyph(typeSample(type), type == family, Modifier.size(width = 22.dp, height = 14.dp)) },
+                                        text = { Text(label, color = if (type == family) Color.White else KColors.Text, fontSize = 12.sp,
+                                            fontWeight = if (type == family) FontWeight.SemiBold else FontWeight.Normal) },
+                                        onClick = { typeMenu = false; if (type != family) applyDiscrete(switchType(a, type)) }
+                                    )
+                                }
+                            }
                         }
-                        DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }, containerColor = KColors.Surface) {
-                            curveTypes.forEach { (type, label) ->
-                                DropdownMenuItem(
-                                    leadingIcon = { CurveGlyph(typeSample(type), type == family, Modifier.size(width = 22.dp, height = 14.dp)) },
-                                    text = { Text(label, color = if (type == family) KColors.Accent else KColors.Text, fontSize = 13.sp,
-                                        fontWeight = if (type == family) FontWeight.SemiBold else FontWeight.Normal) },
-                                    onClick = {
-                                        typeMenu = false
-                                        if (type != family) applyDiscrete(switchType(a, type))
-                                    }
-                                )
+                        Box {
+                            Row(Modifier.clip(RoundedCornerShape(9.dp)).background(KColors.Surface)
+                                .border(1.dp, KColors.Line, RoundedCornerShape(9.dp)).clickable { presetMenu = true }
+                                .padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Preset", color = KColors.Text, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                KIcon(IconKind.CHEVRON_DOWN, KColors.Muted, Modifier.size(10.dp))
+                            }
+                            DropdownMenu(expanded = presetMenu, onDismissRequest = { presetMenu = false }, containerColor = KColors.Surface) {
+                                DropdownMenuItem(text = { Text("Save current", color = KColors.Text, fontSize = 12.sp) }, onClick = {
+                                    userPresets.add(GraphPreset("Custom ${userPresets.size + 1}", a.type, a.x1, a.y1, a.x2, a.y2, a.p1, a.p2))
+                                    presetMenu = false
+                                })
+                                presets.forEach { preset ->
+                                    DropdownMenuItem(text = { Text(preset.label, color = if (presetMatches(a, preset)) Color.White else KColors.Text, fontSize = 12.sp) }, onClick = {
+                                        applyDiscrete(a.copy(type = preset.type, x1 = preset.x1, y1 = preset.y1, x2 = preset.x2, y2 = preset.y2, p1 = preset.p1, p2 = preset.p2))
+                                        presetMenu = false
+                                    })
+                                }
                             }
                         }
                     }
@@ -454,9 +476,9 @@ private fun CurveEditor(
                         listOf("End" to 0f, "Start" to 1f).forEach { (label, jump) ->
                             val on = (a.p2 >= 0.5f) == (jump >= 0.5f)
                             Box(Modifier.height(26.dp).clip(RoundedCornerShape(9.dp))
-                                .background(if (on) KColors.Accent.copy(alpha = 0.2f) else Color.Transparent)
+                                .background(if (on) KColors.Accent else Color.Transparent)
                                 .clickable { applyDiscrete(seeded(a).copy(p2 = jump)) }.padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
-                                Text(label, color = if (on) KColors.Accent else KColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                                Text(label, color = if (on) Color.White else KColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -467,9 +489,6 @@ private fun CurveEditor(
             }
         }
 
-        if (mode == GraphMode.EASE) {
-            PresetColumn(a, Modifier.width(66.dp).fillMaxHeight()) { applyDiscrete(it) }
-        }
     }
 }
 
