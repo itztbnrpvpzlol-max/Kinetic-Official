@@ -209,12 +209,12 @@ private fun BoxChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(6.dp)
     Box(
         Modifier.height(29.dp).clip(shape)
-            .background(if (selected) KColors.Accent.copy(alpha = 0.14f) else KColors.Bg)
-            .border(1.dp, if (selected) KColors.Accent.copy(alpha = 0.65f) else KColors.Line, shape)
+            .background(if (selected) KColors.Accent else KColors.Bg)
+            .border(1.dp, if (selected) KColors.Accent else KColors.Line, shape)
             .clickable(onClick = onClick).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = if (selected) KColors.Accent else KColors.Text, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = if (selected) Color.White else KColors.Text, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
