@@ -397,11 +397,15 @@ private fun LayerRow(
     }
     val hasPositionKeyframes = listOf(PropId.POS_X, PropId.POS_Y, PropId.POS_Z)
         .any { layer.p(it).keys.isNotEmpty() }
+    val rotationAxes = listOf(PropId.ROTATION_X, PropId.ROTATION_Y, PropId.ROTATION)
+    val hasRotationKeyframes = rotationAxes.any { layer.p(it).keys.isNotEmpty() }
+    val rotationPropId = editor.selectedProp?.takeIf { it in rotationAxes && layer.p(it).keys.isNotEmpty() }
+        ?: rotationAxes.firstOrNull { layer.p(it).keys.isNotEmpty() } ?: PropId.ROTATION
     val scalePropId = if (layer.p(PropId.SCALE_X).keys.isNotEmpty()) PropId.SCALE_X else PropId.SCALE_Y
     val hasLinkedScaleKeyframes = layer.scaleLinked &&
         (layer.p(PropId.SCALE_X).keys.isNotEmpty() || layer.p(PropId.SCALE_Y).keys.isNotEmpty())
     val visibleKeyframeProps = layer.props.entries.filter { (id, prop) ->
-        id !in setOf(PropId.POS_X, PropId.POS_Y, PropId.POS_Z) &&
+        id !in setOf(PropId.POS_X, PropId.POS_Y, PropId.POS_Z, PropId.ROTATION_X, PropId.ROTATION_Y, PropId.ROTATION) &&
             !(layer.scaleLinked && (id == PropId.SCALE_X || id == PropId.SCALE_Y)) &&
             prop.keys.isNotEmpty()
     }
@@ -410,7 +414,7 @@ private fun LayerRow(
             Triple(effect, entry.key, entry.value)
         }
     }
-    val hasLayerKeyframes = hasPositionKeyframes || hasLinkedScaleKeyframes ||
+    val hasLayerKeyframes = hasPositionKeyframes || hasRotationKeyframes || hasLinkedScaleKeyframes ||
         visibleKeyframeProps.isNotEmpty() || effectKeyframeTracks.isNotEmpty()
     val dens = LocalDensity.current.density
     var acc by remember { mutableFloatStateOf(0f) }
@@ -522,6 +526,10 @@ private fun LayerRow(
             if (hasLinkedScaleKeyframes) {
                 KeyframeTrackRow(editor, layer, scalePropId, layer.p(scalePropId).keys,
                     pps, hScroll, contentW, leftW, leadingPad, "Scale")
+            }
+            if (hasRotationKeyframes) {
+                KeyframeTrackRow(editor, layer, rotationPropId, layer.p(rotationPropId).keys,
+                    pps, hScroll, contentW, leftW, leadingPad, "Rotation")
             }
             visibleKeyframeProps.sortedBy { it.key.ordinal }
                 .forEach { (propId, prop) ->
