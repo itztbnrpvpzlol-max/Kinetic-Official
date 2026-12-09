@@ -712,7 +712,6 @@ private fun FloatingEditingDock(active: String, hasSelection: Boolean, cameraSel
             "Edit" to IconKind.EDIT,
             "Animate" to IconKind.MOTION,
             "Effects" to IconKind.EFFECTS,
-            "Masking" to IconKind.MASK
         )
     } else if (cameraSelected) {
         listOf(
@@ -731,7 +730,6 @@ private fun FloatingEditingDock(active: String, hasSelection: Boolean, cameraSel
             "Properties" to IconKind.SLIDERS,
             "Speed" to IconKind.STOPWATCH,
             "Volume" to IconKind.VOLUME,
-            "Masking" to IconKind.MASK,
             "Effects" to IconKind.EFFECTS,
             "Blending" to IconKind.BLEND,
                         "Extract audio" to IconKind.WAVEFORM
@@ -754,11 +752,11 @@ private fun FloatingEditingDock(active: String, hasSelection: Boolean, cameraSel
         contentAlignment = Alignment.Center
     ) {
         Row(
-            Modifier.widthIn(max = 720.dp).fillMaxWidth().height(72.dp)
+            Modifier.widthIn(max = 720.dp).fillMaxWidth().height(64.dp)
                 .clip(shape)
                 .background(KColors.Row)
                 .border(1.dp, KColors.Line, shape)
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .padding(horizontal = 6.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
@@ -768,20 +766,20 @@ private fun FloatingEditingDock(active: String, hasSelection: Boolean, cameraSel
             ) {
                 tools.forEach { (label, icon) ->
                     Column(
-                        Modifier.width(72.dp)
-                            .height(54.dp).clip(RoundedCornerShape(11.dp))
+                        Modifier.width(62.dp)
+                            .height(44.dp).clip(RoundedCornerShape(9.dp))
                             .background(if (active == label || (label == "Vector" && active == "Masking")) KColors.Accent else Color.Transparent)
                             .clickable { onSelect(label) }
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
                         val itemColor = if (active == label || (label == "Vector" && active == "Masking")) Color.White else if (label == "Extract audio") Color(0xFF438BFF) else KColors.Muted
-                        KIcon(icon, itemColor, Modifier.size(22.dp))
+                        KIcon(icon, itemColor, Modifier.size(20.dp))
                         Text(
                             label,
                             color = itemColor,
-                            fontSize = 9.sp,
+                            fontSize = 8.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -790,18 +788,18 @@ private fun FloatingEditingDock(active: String, hasSelection: Boolean, cameraSel
             }
             Box(
                 Modifier.padding(horizontal = 7.dp)
-                    .width(1.dp).height(42.dp)
+                    .width(1.dp).height(34.dp)
                     .background(KColors.Line)
             )
             Box(
                 Modifier.padding(start = 2.dp)
-                    .size(54.dp).clip(CircleShape)
+                    .size(48.dp).clip(CircleShape)
                     .background(KColors.Fab)
                     .border(1.dp, KColors.Line, CircleShape)
                     .clickable { onSelect("Import") },
                 contentAlignment = Alignment.Center
             ) {
-                KIcon(IconKind.PLUS, KColors.Text, Modifier.size(27.dp))
+                KIcon(IconKind.PLUS, KColors.Text, Modifier.size(23.dp))
             }
         }
     }
