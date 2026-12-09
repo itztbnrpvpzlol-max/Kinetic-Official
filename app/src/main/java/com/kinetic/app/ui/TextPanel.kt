@@ -220,8 +220,8 @@ private fun LayoutTab(editor: EditorState, layer: Layer, onOpenMasking: () -> Un
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(IconKind.ALIGN_L, IconKind.ALIGN_C, IconKind.ALIGN_R).forEachIndexed { i, icon ->
                 Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(8.dp))
-                    .background(if (st.align == i) KColors.Accent.copy(alpha = .2f) else KColors.Surface2)
-                    .border(1.dp, if (st.align == i) KColors.Accent.copy(alpha = .6f) else Color.Transparent, RoundedCornerShape(8.dp))
+                    .background(if (st.align == i) KColors.Accent else KColors.Surface2)
+                    .border(1.dp, if (st.align == i) KColors.Accent else Color.Transparent, RoundedCornerShape(8.dp))
                     .clickable { editor.editText(layer, true) { it.copy(textStyle = st.copy(align = i)) } }, contentAlignment = Alignment.Center) {
                     KIcon(icon, if (st.align == i) KColors.Accent else KColors.Text, Modifier.size(18.dp))
                 }
@@ -365,8 +365,8 @@ private fun AnimatorCard(editor: EditorState, layer: Layer, a: TextAnimator, ind
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 TextEngine.units.forEach { u ->
                     Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(6.dp))
-                        .background(if (a.unit == u) KColors.Accent.copy(alpha = .12f) else KColors.Bg)
-                        .border(1.dp, if (a.unit == u) KColors.Accent.copy(alpha = .55f) else KColors.Line, RoundedCornerShape(6.dp))
+                        .background(if (a.unit == u) KColors.Accent else KColors.Bg)
+                        .border(1.dp, if (a.unit == u) KColors.Accent else KColors.Line, RoundedCornerShape(6.dp))
                         .clickable { update { it.copy(unit = u) } }, contentAlignment = Alignment.Center) {
                         Text(u, color = if (a.unit == u) KColors.Accent else KColors.Text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
@@ -407,8 +407,8 @@ private fun IconTap(icon: IconKind, tint: Color, onClick: () -> Unit) {
 @Composable
 private fun PillButton(active: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(Modifier.heightIn(min = 38.dp).widthIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
-        .background(if (active) KColors.Accent.copy(alpha = .2f) else KColors.Surface2)
-        .border(1.dp, if (active) KColors.Accent.copy(alpha = .6f) else Color.Transparent, RoundedCornerShape(10.dp))
+        .background(if (active) KColors.Accent else KColors.Surface2)
+        .border(1.dp, if (active) KColors.Accent else Color.Transparent, RoundedCornerShape(10.dp))
         .clickable(onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { content() }
 }
 
