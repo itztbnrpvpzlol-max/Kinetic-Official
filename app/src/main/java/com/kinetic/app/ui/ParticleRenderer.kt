@@ -645,6 +645,18 @@ internal object ParticleRenderer {
                     path.close(); canvas.drawPath(path, paint)
                 }
                 else -> when (settings.shape) {
+                    "Star" -> {
+                        paint.color = color; paint.alpha = alpha
+                        path.reset()
+                        for (i in 0 until 10) {
+                            val radius = if (i % 2 == 0) r * 1.5f else r * 0.48f
+                            val a = -PI / 2.0 + i * PI / 5.0
+                            val x = cos(a).toFloat() * radius
+                            val y = sin(a).toFloat() * radius
+                            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                        }
+                        path.close(); canvas.drawPath(path, paint)
+                    }
                     "Square" -> { paint.color = color; paint.alpha = alpha; canvas.drawRect(-r, -r, r, r, paint) }
                     "Diamond" -> {
                         paint.color = color; paint.alpha = alpha
