@@ -249,12 +249,12 @@ private fun EffectParameterLine(
             when {
                 spec.toggle -> Row(
                     Modifier.fillMaxWidth().height(36.dp).clip(rowShape)
-                        .background(if (selected) KColors.Accent.copy(alpha = 0.14f) else KColors.Bg)
-                        .border(1.dp, if (selected) KColors.Accent.copy(alpha = 0.75f) else KColors.Line, rowShape)
+                        .background(if (selected) KColors.Accent else KColors.Bg)
+                        .border(1.dp, if (selected) KColors.Accent else KColors.Line, rowShape)
                         .clickable(onClick = onSelect).padding(start = 10.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(spec.label, color = if (selected) KColors.Accent else KColors.Text, fontSize = 10.sp,
+                    Text(spec.label, color = if (selected) Color.White else KColors.Text, fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Switch(checked = current >= 0.5f, onCheckedChange = {
                         onSelect()
@@ -270,15 +270,15 @@ private fun EffectParameterLine(
                     Box {
                         Row(
                             Modifier.fillMaxWidth().height(36.dp).clip(rowShape)
-                                .background(if (selected) KColors.Accent.copy(alpha = 0.14f) else KColors.Bg)
-                                .border(1.dp, if (selected) KColors.Accent.copy(alpha = 0.75f) else KColors.Line, rowShape)
+                                .background(if (selected) KColors.Accent else KColors.Bg)
+                                .border(1.dp, if (selected) KColors.Accent else KColors.Line, rowShape)
                                 .clickable { onSelect(); menuOpen = true }.padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(spec.label, color = if (selected) KColors.Accent else KColors.Text, fontSize = 10.sp,
+                            Text(spec.label, color = if (selected) Color.White else KColors.Text, fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                             Text(spec.choices.minByOrNull { abs(it.second - current) }?.first ?: "Select",
-                                color = if (selected) KColors.Accent else KColors.Muted,
+                                color = if (selected) Color.White else KColors.Muted,
                                 fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.width(4.dp))
                             KIcon(IconKind.CHEVRON_DOWN, KColors.Muted, Modifier.size(12.dp))
