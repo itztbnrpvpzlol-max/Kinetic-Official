@@ -770,13 +770,13 @@ private fun FloatingEditingDock(active: String, hasSelection: Boolean, cameraSel
                     Column(
                         Modifier.width(72.dp)
                             .height(54.dp).clip(RoundedCornerShape(11.dp))
+                            .background(if (active == label || (label == "Vector" && active == "Masking")) KColors.Accent else Color.Transparent)
                             .clickable { onSelect(label) }
                             .padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        val itemColor = if (label == "Extract audio") Color(0xFF438BFF)
-                            else if (active == label || (label == "Vector" && active == "Masking")) KColors.Accent else KColors.Muted
+                        val itemColor = if (active == label || (label == "Vector" && active == "Masking")) Color.White else if (label == "Extract audio") Color(0xFF438BFF) else KColors.Muted
                         KIcon(icon, itemColor, Modifier.size(22.dp))
                         Text(
                             label,
@@ -1074,11 +1074,11 @@ private fun AlightCutBar(editor: EditorState, layer: Layer) {
             // Tap aligns the edge nearest the playhead. Holding aligns the opposite edge.
             CutAction(
                 "Bring to playhead",
-                IconKind.BRING_TO_PLAYHEAD,
+                if (beforeLayer) IconKind.BRING_TO_PLAYHEAD_LEFT else IconKind.BRING_TO_PLAYHEAD,
                 Modifier.weight(1f),
                 onLongClick = { editor.bringLayerToPlayhead(layer.id, alignEnd = !afterLayer) }
             ) { editor.bringLayerToPlayhead(layer.id, alignEnd = afterLayer) }
-            CutAction("Extend to playhead", IconKind.EXTEND_TO_PLAYHEAD, Modifier.weight(1f)) {
+            CutAction("Extend to playhead", if (beforeLayer) IconKind.EXTEND_TO_PLAYHEAD_LEFT else IconKind.EXTEND_TO_PLAYHEAD, Modifier.weight(1f)) {
                 editor.extendLayerToPlayhead(layer.id)
             }
         }
