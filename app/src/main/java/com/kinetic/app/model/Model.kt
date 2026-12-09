@@ -529,7 +529,8 @@ data class ParticleSettings(
     val orientToMotion: Boolean = false,
     val tailEnabled: Boolean = false,
     val showLayer: Boolean = false,
-    val particleType: String = "Sphere"
+    val particleType: String = "Sphere",
+    val glowEmitterEnabled: Boolean = false
 )
 
 data class Layer(
