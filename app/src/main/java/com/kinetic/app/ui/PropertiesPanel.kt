@@ -201,7 +201,7 @@ fun ScrubValueBar(
             },
         contentAlignment = Alignment.Center
     ) {
-        Text("$label  " + (valueFormat?.let { String.format(java.util.Locale.US, it, value) } ?: "${(value * 100f).toInt()}%"), color = if (selected) KColors.Accent else KColors.Text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text("$label  " + (valueFormat?.let { String.format(java.util.Locale.US, it, value) } ?: "${(value * 100f).toInt()}%"), color = if (selected) Color.White else KColors.Text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
     if (editingValue) {
         TextInputDialog(
