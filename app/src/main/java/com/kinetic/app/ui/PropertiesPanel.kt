@@ -115,8 +115,8 @@ private fun ValueController(editor: EditorState, layer: Layer, id: PropId, axis:
     val density = LocalDensity.current.density
     var typing by remember(layer.id, id) { mutableStateOf(false) }
     Box(modifier.height(30.dp).clip(RoundedCornerShape(6.dp))
-        .background(if (editor.selectedProp == id) KColors.Accent.copy(alpha = 0.12f) else KColors.Bg)
-        .border(1.dp, if (editor.selectedProp == id) KColors.Accent.copy(alpha = 0.65f) else KColors.Line, RoundedCornerShape(6.dp))
+        .background(if (editor.selectedProp == id) KColors.Accent else KColors.Bg)
+        .border(1.dp, if (editor.selectedProp == id) KColors.Accent else KColors.Line, RoundedCornerShape(6.dp))
         .clickable { editor.selectProp(id); typing = true }
         .pointerInput(layer.id, id) {
             detectHorizontalDragGestures(onDragStart = { editor.selectProp(id); editor.beginEdit() }) { change, drag ->
@@ -126,7 +126,7 @@ private fun ValueController(editor: EditorState, layer: Layer, id: PropId, axis:
             }
         }, contentAlignment = Alignment.Center) {
         Text((if (axis.isNotEmpty()) "$axis  " else "") + id.format(value),
-            color = if (prop.animated) KColors.Accent else KColors.Text, fontSize = 10.sp,
+            color = if (editor.selectedProp == id) Color.White else if (prop.animated) KColors.Accent else KColors.Text, fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
     if (typing) TextInputDialog(title = id.label, initial = fmt("%.2f", value), onDone = { input ->
@@ -179,8 +179,8 @@ fun ScrubValueBar(
     var editingValue by remember(label) { mutableStateOf(false) }
     Box(
         modifier.height(30.dp).clip(RoundedCornerShape(6.dp))
-            .background(if (selected) KColors.Accent.copy(alpha = 0.14f) else KColors.Bg)
-            .border(1.dp, if (selected) KColors.Accent.copy(alpha = 0.75f) else KColors.Line, RoundedCornerShape(6.dp))
+            .background(if (selected) KColors.Accent else KColors.Bg)
+            .border(1.dp, if (selected) KColors.Accent else KColors.Line, RoundedCornerShape(6.dp))
             .combinedClickable(
                 onClick = onSelect,
                 onLongClick = { onSelect(); onScrubStart(); editingValue = true }
