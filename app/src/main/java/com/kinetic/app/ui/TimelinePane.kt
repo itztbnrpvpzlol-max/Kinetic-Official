@@ -494,7 +494,7 @@ private fun LayerRow(
                         .clickable { editor.toggleMotionBlur(layer.id) },
                     contentAlignment = Alignment.Center
                 ) {
-                    KIcon(IconKind.MOTION_BLUR, if (layer.motionBlur) KColors.Accent else KColors.Dim, Modifier.size(18.dp))
+                    KIcon(IconKind.MOTION_BLUR, if (layer.motionBlur) Color.White else KColors.Dim, Modifier.size(18.dp))
                 }
                 Box(
                     Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))
@@ -502,7 +502,7 @@ private fun LayerRow(
                         .clickable { editor.toggleLayer3D(layer.id) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("3D", color = if (layer.is3D) KColors.Accent else KColors.Dim, fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    KIcon(IconKind.THREE_D, if (layer.is3D) Color.White else KColors.Dim, Modifier.size(19.dp)), fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 }
             }
             Box(
