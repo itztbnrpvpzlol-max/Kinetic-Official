@@ -502,7 +502,7 @@ private fun LayerRow(
                         .clickable { editor.toggleLayer3D(layer.id) },
                     contentAlignment = Alignment.Center
                 ) {
-                    KIcon(IconKind.THREE_D, if (layer.is3D) Color.White else KColors.Dim, Modifier.size(19.dp)), fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                    KIcon(IconKind.THREE_D, if (layer.is3D) Color.White else KColors.Dim, Modifier.size(19.dp))
                 }
             }
             Box(
