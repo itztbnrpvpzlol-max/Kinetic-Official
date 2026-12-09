@@ -115,7 +115,7 @@ fun typeIcon(t: LayerType): IconKind = when (t) {
     LayerType.NULL -> IconKind.NULL
     LayerType.PRECOMP -> IconKind.LAYERS
     LayerType.CAMERA -> IconKind.CAMERA
-    LayerType.PARTICULAR -> IconKind.EFFECTS
+    LayerType.PARTICULAR -> IconKind.PARTICLES
 }
 
 @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -490,15 +490,15 @@ private fun LayerRow(
                 }
                 Box(
                     Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))
-                        .background(if (layer.motionBlur) KColors.Accent.copy(alpha = 0.16f) else Color.Transparent)
+                        .background(if (layer.motionBlur) KColors.Accent else Color.Transparent)
                         .clickable { editor.toggleMotionBlur(layer.id) },
                     contentAlignment = Alignment.Center
                 ) {
-                    KIcon(IconKind.MOTION, if (layer.motionBlur) KColors.Accent else KColors.Dim, Modifier.size(18.dp))
+                    KIcon(IconKind.MOTION_BLUR, if (layer.motionBlur) KColors.Accent else KColors.Dim, Modifier.size(18.dp))
                 }
                 Box(
                     Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))
-                        .background(if (layer.is3D) KColors.Accent.copy(alpha = 0.16f) else Color.Transparent)
+                        .background(if (layer.is3D) KColors.Accent else Color.Transparent)
                         .clickable { editor.toggleLayer3D(layer.id) },
                     contentAlignment = Alignment.Center
                 ) {
