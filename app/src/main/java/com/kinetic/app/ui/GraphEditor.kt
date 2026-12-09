@@ -258,9 +258,9 @@ private fun ModeSwitch(mode: GraphMode, onMode: (GraphMode) -> Unit) {
     Row(Modifier.clip(shape).background(KColors.Surface.copy(alpha = 0.92f)).border(1.dp, KColors.Line, shape)) {
         listOf(GraphMode.EASE to "Ease", GraphMode.VALUE to "Value", GraphMode.SPEED to "Speed").forEach { (m, label) ->
             Box(Modifier.height(26.dp).clip(shape)
-                .background(if (mode == m) KColors.Accent.copy(alpha = 0.2f) else Color.Transparent)
+                .background(if (mode == m) KColors.Accent else Color.Transparent)
                 .clickable { onMode(m) }.padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
-                Text(label, color = if (mode == m) KColors.Accent else KColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                Text(label, color = if (mode == m) Color.White else KColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
