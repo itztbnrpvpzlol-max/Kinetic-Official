@@ -1111,13 +1111,13 @@ private fun AlightDock(active: String, onSelect: (String) -> Unit) {
     val tools = listOf(
         "Properties" to IconKind.SLIDERS, "Speed" to IconKind.STOPWATCH,
         "Volume" to IconKind.VOLUME, "Extract audio" to IconKind.WAVEFORM,
-        "Masking" to IconKind.MASK, "Effects" to IconKind.EFFECTS,
+        "Effects" to IconKind.EFFECTS,
         "Blending & opacity" to IconKind.BLEND
     )
-    Row(Modifier.fillMaxWidth().height(64.dp).background(KColors.Surface).horizontalScroll(rememberScrollState()).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(58.dp).background(KColors.Surface).horizontalScroll(rememberScrollState()).padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         tools.forEach { (label, icon) ->
-            Column(Modifier.width(72.dp).fillMaxHeight().clip(RoundedCornerShape(7.dp)).clickable { onSelect(label) }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                KIcon(icon, if (active == label) KColors.Accent else KColors.Muted, Modifier.size(19.dp))
+            Column(Modifier.width(64.dp).fillMaxHeight().clip(RoundedCornerShape(6.dp)).clickable { onSelect(label) }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                KIcon(icon, if (active == label) KColors.Accent else KColors.Muted, Modifier.size(17.dp))
                 Text(label, color = if (active == label) KColors.Accent else KColors.Muted, fontSize = 7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -1351,11 +1351,11 @@ private fun EditPanel(
 
 @Composable
 private fun RailAction(icon: IconKind, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(Modifier.padding(vertical = 2.dp).size(34.dp).alpha(if (enabled) 1f else 0.32f)
+    Box(Modifier.padding(vertical = 2.dp).size(30.dp).alpha(if (enabled) 1f else 0.32f)
         .clip(RoundedCornerShape(7.dp))
-        .background(if (selected) KColors.Accent.copy(alpha = 0.14f) else Color.Transparent)
+        .background(if (selected) KColors.Accent else Color.Transparent)
         .clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
-        KIcon(icon, if (selected && enabled) KColors.Accent else KColors.Muted, Modifier.size(18.dp))
+        KIcon(icon, if (selected && enabled) Color.White else KColors.Muted, Modifier.size(16.dp))
     }
 }
 
