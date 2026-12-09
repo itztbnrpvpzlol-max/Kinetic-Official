@@ -139,9 +139,9 @@ fun ShapeLibraryPanel(onClose: () -> Unit, onSelect: (ShapePreset) -> Unit, modi
                         else -> IconKind.EFFECTS
                     }
                     Box(Modifier.padding(vertical = 3.dp).size(40.dp).clip(RoundedCornerShape(7.dp))
-                        .background(if (selected) KColors.Accent.copy(alpha = .14f) else androidx.compose.ui.graphics.Color.Transparent)
+                        .background(if (selected) KColors.Accent else androidx.compose.ui.graphics.Color.Transparent)
                         .clickable { category = item }, contentAlignment = Alignment.Center) {
-                        KIcon(icon, if (selected) KColors.Accent else KColors.Muted, Modifier.size(19.dp))
+                        KIcon(icon, if (selected) Color.White else KColors.Muted, Modifier.size(19.dp))
                     }
                 }
             }
