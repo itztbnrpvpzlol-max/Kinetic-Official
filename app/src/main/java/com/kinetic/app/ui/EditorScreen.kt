@@ -722,8 +722,7 @@ private fun FloatingEditingDock(active: String, hasSelection: Boolean, cameraSel
         listOf(
             "Properties" to IconKind.SLIDERS,
             "Particles" to IconKind.PARTICLES,
-            "Effects" to IconKind.EFFECTS,
-            "Masking" to IconKind.MASK
+            "Effects" to IconKind.EFFECTS
         )
     } else if (hasSelection) {
         listOf(
