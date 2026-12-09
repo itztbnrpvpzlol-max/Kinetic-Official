@@ -27,7 +27,7 @@ enum class IconKind {
     SELECT, SHAPES, STAR, LAYERS, SLIDERS, PREV, NEXT, CHEVRON_DOWN, CHEVRON_UP, MENU, PLUS,
     IMAGE, MUSIC, VIDEO, NULL, ADJ, TEXT, PARENT,
     LOCK, UNLOCK, SETTINGS, EXPORT, IMPORT, DELETE, CUT, SPLIT, CROP, ROTATE, FLIP,
-    COPY, DUPLICATE, TRIM_START, TRIM_END, BRING_TO_PLAYHEAD, EXTEND_TO_PLAYHEAD, MORE, ZOOM_IN, ZOOM_OUT, EFFECTS, FILTER, MASK, BLEND, WAVEFORM, SEARCH,
+    COPY, DUPLICATE, TRIM_START, TRIM_END, BRING_TO_PLAYHEAD, BRING_TO_PLAYHEAD_LEFT, EXTEND_TO_PLAYHEAD, EXTEND_TO_PLAYHEAD_LEFT, MORE, ZOOM_IN, ZOOM_OUT, EFFECTS, FILTER, MASK, BLEND, WAVEFORM, SEARCH,
     BACK, FRAME_BACK, FRAME_FORWARD, SKIP_START, SKIP_END, CLOSE, CHECK, SHARE, FOLDER, HOME, MIC, MUTE, VOLUME, GRID, ALIGN, FIT,
     FULLSCREEN, DOWNLOAD, UPLOAD, INFO, GRAPH, MOTION, MORE_V, PASTE, SOLID, CAMERA, VECTOR, EDIT, PARTICLES, MOTION_BLUR, THREE_D, ALIGN_L, ALIGN_C, ALIGN_R
 }
@@ -180,17 +180,23 @@ fun KIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(22.dp)
                 line(pt(.76f,.5f),pt(.92f,.5f))
                 drawPath(poly(false,pt(.83f,.4f),pt(.73f,.5f),pt(.83f,.6f)),tint,style=st)
             }
-            IconKind.BRING_TO_PLAYHEAD -> {
+            IconKind.BRING_TO_PLAYHEAD, IconKind.BRING_TO_PLAYHEAD_LEFT -> {
+                val direction = if (kind == IconKind.BRING_TO_PLAYHEAD_LEFT) -1f else 1f
+                scale(direction, 1f, pivot = Offset(w / 2f, h / 2f)) {
                 line(pt(.72f,.12f),pt(.72f,.88f))
                 line(pt(.12f,.5f),pt(.64f,.5f))
                 drawPath(poly(false,pt(.5f,.34f),pt(.68f,.5f),pt(.5f,.66f)),tint,style=st)
                 line(pt(.18f,.3f),pt(.18f,.7f))
+                }
             }
-            IconKind.EXTEND_TO_PLAYHEAD -> {
+            IconKind.EXTEND_TO_PLAYHEAD, IconKind.EXTEND_TO_PLAYHEAD_LEFT -> {
+                val direction = if (kind == IconKind.EXTEND_TO_PLAYHEAD_LEFT) -1f else 1f
+                scale(direction, 1f, pivot = Offset(w / 2f, h / 2f)) {
                 line(pt(.82f,.12f),pt(.82f,.88f))
                 line(pt(.12f,.5f),pt(.76f,.5f))
                 drawPath(poly(false,pt(.62f,.34f),pt(.78f,.5f),pt(.62f,.66f)),tint,style=st)
                 line(pt(.12f,.3f),pt(.12f,.7f))
+                }
             }
             IconKind.MORE_V -> { filledCircle(.5f,.2f,.07f); filledCircle(.5f,.5f,.07f); filledCircle(.5f,.8f,.07f) }
             IconKind.MORE -> { filledCircle(.2f,.5f,.07f); filledCircle(.5f,.5f,.07f); filledCircle(.8f,.5f,.07f) }
