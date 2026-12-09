@@ -142,7 +142,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         time = savedTime.coerceIn(0f, duration)
         timelineFrames.clear()
         timelinePath = emptyList()
-        layers = savedLayers.map(::syncPositionKeyframes)
+        layers = savedLayers.map(::syncPositionKeyframes).map(::syncRotationKeyframes)
         beatMarkers = savedBeatMarkers.filter { it.isFinite() && it >= 0f }.distinct().sorted()
         selectedId = null; selectedProp = null; selectedKey = -1
         selectedEffectId = null; selectedEffectParameter = null; selectedEffectKey = -1
