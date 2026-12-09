@@ -154,6 +154,18 @@ fun ParticularPanel(editor: EditorState, layer: Layer) {
             ParticleValueRow(editor, layer, "Tail Opacity", PropId.PARTICLE_TAIL_OPACITY, 0f, 100f, 0.2f, "%.0f%%")
         }
 
+        SectionLabel("GLOW EMITTER")
+        ParticularToggleRow("Enable Glow Emitter", settings.particleType == "Glow Sphere") { enabled ->
+            editor.updateLayer(layer.id, push = true) {
+                it.copy(particleSettings = it.particles.copy(
+                    particleType = if (enabled) "Glow Sphere" else if (it.particles.particleType == "Glow Sphere") "Sphere" else it.particles.particleType,
+                    additive = if (enabled) true else it.particles.additive
+                ))
+            }
+        }
+        Text("Adds a soft emissive halo around each particle. Use Add Mode for brighter light trails.",
+            color = KColors.Muted, fontSize = 9.sp, modifier = Modifier.padding(bottom = 5.dp))
+
         SectionLabel("PARTICLE TYPE")
         ParticularChoiceRow("Type", settings.particleType,
             listOf("Sphere", "Glow Sphere", "Star", "Cloudlet", "Streaklet", "Sprite")) { type ->
