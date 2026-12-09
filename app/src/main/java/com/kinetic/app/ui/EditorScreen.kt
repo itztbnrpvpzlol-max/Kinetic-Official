@@ -1176,14 +1176,9 @@ private fun PreviewToolsBar(
             PreviewTool(IconKind.SKIP_START, canSkipPrevious) {
                 editor.playing = false
                 val target = previousTarget ?: return@PreviewTool
-                val propertyKey = selectedKeyframes.firstOrNull { kotlin.math.abs(it.second.t - target) <= tolerance }
-                if (selectedLayer != null && propertyKey != null) {
-                    val (id, key) = propertyKey
-                    editor.selectProp(id)
-                    editor.selectKey(id, selectedLayer.p(id).keys.indexOf(key), key.t)
-                } else {
-                    editor.seek(target)
-                }
+                // Navigation changes only the playhead. Keep the user's active property
+                // and selected key untouched while snapping to the nearest timeline target.
+                editor.seek(target)
             }
             PreviewTool(IconKind.FRAME_BACK, canStepBack) {
                 editor.playing = false
@@ -1197,14 +1192,9 @@ private fun PreviewToolsBar(
             PreviewTool(IconKind.SKIP_END, canSkipNext) {
                 editor.playing = false
                 val target = nextTarget ?: return@PreviewTool
-                val propertyKey = selectedKeyframes.firstOrNull { kotlin.math.abs(it.second.t - target) <= tolerance }
-                if (selectedLayer != null && propertyKey != null) {
-                    val (id, key) = propertyKey
-                    editor.selectProp(id)
-                    editor.selectKey(id, selectedLayer.p(id).keys.indexOf(key), key.t)
-                } else {
-                    editor.seek(target)
-                }
+                // Navigation changes only the playhead. Keep the user's active property
+                // and selected key untouched while snapping to the nearest timeline target.
+                editor.seek(target)
             }
         }
         Row(
