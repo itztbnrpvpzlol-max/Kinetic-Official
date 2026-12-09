@@ -86,9 +86,21 @@ fun KIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(22.dp)
                 star.close(); drawPath(star,tint,style=st)
             }
             IconKind.EFFECTS -> {
-                // Stacked effect controls, deliberately distinct from the particle burst icon.
-                rect(.16f,.18f,.68f,.16f,.04f); rect(.16f,.42f,.68f,.16f,.04f); rect(.16f,.66f,.68f,.16f,.04f)
-                filledCircle(.38f,.26f,.09f); filledCircle(.66f,.5f,.09f); filledCircle(.48f,.74f,.09f)
+                // One large four-point sparkle with two smaller companion sparkles.
+                fun sparkle(cx: Float, cy: Float, rx: Float, ry: Float) {
+                    val p = Path().apply {
+                        moveTo(w * cx, h * (cy - ry))
+                        cubicTo(w * (cx + rx * .16f), h * (cy - ry * .16f), w * (cx + rx * .16f), h * (cy - ry * .16f), w * (cx + rx), h * cy)
+                        cubicTo(w * (cx + rx * .16f), h * (cy + ry * .16f), w * (cx + rx * .16f), h * (cy + ry * .16f), w * cx, h * (cy + ry))
+                        cubicTo(w * (cx - rx * .16f), h * (cy + ry * .16f), w * (cx - rx * .16f), h * (cy + ry * .16f), w * (cx - rx), h * cy)
+                        cubicTo(w * (cx - rx * .16f), h * (cy - ry * .16f), w * (cx - rx * .16f), h * (cy - ry * .16f), w * cx, h * (cy - ry))
+                        close()
+                    }
+                    drawPath(p, tint)
+                }
+                sparkle(.43f,.52f,.27f,.39f)
+                sparkle(.79f,.23f,.105f,.15f)
+                sparkle(.78f,.78f,.105f,.15f)
             }
             IconKind.PARTICLES -> {
                 outlinedCircle(.5f,.5f,.13f)
@@ -137,11 +149,11 @@ fun KIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(22.dp)
             IconKind.ALIGN_C -> { line(pt(.18f,.24f),pt(.82f,.24f)); line(pt(.28f,.42f),pt(.72f,.42f)); line(pt(.18f,.6f),pt(.82f,.6f)); line(pt(.3f,.78f),pt(.7f,.78f)) }
             IconKind.ALIGN_R -> { line(pt(.18f,.24f),pt(.82f,.24f)); line(pt(.4f,.42f),pt(.82f,.42f)); line(pt(.18f,.6f),pt(.82f,.6f)); line(pt(.45f,.78f),pt(.82f,.78f)) }
             IconKind.SOLID -> {
-                val card = poly(true,pt(.16f,.12f),pt(.7f,.12f),pt(.86f,.28f),pt(.86f,.88f),pt(.16f,.88f))
-                drawPath(card,tint,style=st)
-                line(pt(.7f,.12f),pt(.7f,.3f)); line(pt(.7f,.3f),pt(.86f,.3f))
-                drawRoundRect(tint,pt(.27f,.43f),Size(w*.46f,h*.3f),CornerRadius(w*.05f))
-                filledCircle(.38f,.57f,.055f)
+                // Solid layer: a clean square swatch with visible horizontal fill bands.
+                rect(.13f,.13f,.74f,.74f,.035f)
+                line(pt(.25f,.34f),pt(.75f,.34f))
+                line(pt(.25f,.5f),pt(.75f,.5f))
+                line(pt(.25f,.66f),pt(.75f,.66f))
             }
             IconKind.CAMERA -> { rect(.08f,.28f,.56f,.44f,.06f); drawPath(poly(true,pt(.66f,.5f),pt(.92f,.3f),pt(.92f,.7f)),tint,style=st) }
             IconKind.VECTOR -> { drawPath(poly(true,pt(.5f,.1f),pt(.74f,.36f),pt(.5f,.62f),pt(.26f,.36f)),tint,style=st); line(pt(.5f,.62f),pt(.5f,.9f)); outlinedCircle(.5f,.36f,.06f) }
