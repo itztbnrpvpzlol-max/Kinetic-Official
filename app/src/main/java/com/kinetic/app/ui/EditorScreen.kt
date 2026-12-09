@@ -511,7 +511,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                         editVectorId = if (current != null && current.isVector) current.id else editor.addVectorLayer()
                         dockTool = "Masking"
                     }
-                    "Speed", "Volume", "Effects", "Blending", "Blend modes" -> {
+                    "Speed", "Volume", "Effects", "Blending" -> {
                         if (activeLayer != null) {
                             showPropertiesPanel = false
                             showShapePanel = false
@@ -723,7 +723,7 @@ private fun FloatingEditingDock(active: String, hasSelection: Boolean, cameraSel
     } else if (particleSelected) {
         listOf(
             "Properties" to IconKind.SLIDERS,
-            "Particles" to IconKind.EFFECTS,
+            "Particles" to IconKind.PARTICLES,
             "Effects" to IconKind.EFFECTS,
             "Masking" to IconKind.MASK
         )
@@ -735,8 +735,7 @@ private fun FloatingEditingDock(active: String, hasSelection: Boolean, cameraSel
             "Masking" to IconKind.MASK,
             "Effects" to IconKind.EFFECTS,
             "Blending" to IconKind.BLEND,
-            "Blend modes" to IconKind.GRID,
-            "Extract audio" to IconKind.WAVEFORM
+                        "Extract audio" to IconKind.WAVEFORM
         )
     } else {
         listOf(
@@ -747,7 +746,7 @@ private fun FloatingEditingDock(active: String, hasSelection: Boolean, cameraSel
             "Shapes" to IconKind.SHAPES,
             "Vector" to IconKind.VECTOR,
             "Camera" to IconKind.CAMERA,
-            "3D Particles" to IconKind.EFFECTS
+            "3D Particles" to IconKind.PARTICLES
         )
     }
     val shape = RoundedCornerShape(32.dp)
@@ -1223,7 +1222,6 @@ private fun PreviewToolsBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            PreviewTool(IconKind.PLUS, onClick = onAddLayer)
             PreviewTool(if (isExpanded) IconKind.FIT else IconKind.FULLSCREEN, onClick = onTogglePreview)
         }
     }
