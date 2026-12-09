@@ -114,7 +114,7 @@ fun MaskingPanel(
 @Composable
 private fun MaskPointWorkspace(editor: EditorState, layer: Layer, tool: String) {
     var pending by remember(layer.id, tool) { mutableStateOf<VectorPoint?>(null) }
-    Row(Modifier.fillMaxWidth().height(86.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    Row(Modifier.fillMaxWidth().height(68.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Column(Modifier.width(34.dp).fillMaxHeight().background(KColors.Bg, RoundedCornerShape(6.dp)),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
             Text("↖", color = KColors.Muted, fontSize = 17.sp)
