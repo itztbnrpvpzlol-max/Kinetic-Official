@@ -29,7 +29,7 @@ enum class IconKind {
     LOCK, UNLOCK, SETTINGS, EXPORT, IMPORT, DELETE, CUT, SPLIT, CROP, ROTATE, FLIP,
     COPY, DUPLICATE, TRIM_START, TRIM_END, BRING_TO_PLAYHEAD, EXTEND_TO_PLAYHEAD, MORE, ZOOM_IN, ZOOM_OUT, EFFECTS, FILTER, MASK, BLEND, WAVEFORM, SEARCH,
     BACK, FRAME_BACK, FRAME_FORWARD, SKIP_START, SKIP_END, CLOSE, CHECK, SHARE, FOLDER, HOME, MIC, MUTE, VOLUME, GRID, ALIGN, FIT,
-    FULLSCREEN, DOWNLOAD, UPLOAD, INFO, GRAPH, MOTION, MORE_V, PASTE, SOLID, CAMERA, VECTOR, EDIT, ALIGN_L, ALIGN_C, ALIGN_R
+    FULLSCREEN, DOWNLOAD, UPLOAD, INFO, GRAPH, MOTION, MORE_V, PASTE, SOLID, CAMERA, VECTOR, EDIT, PARTICLES, MOTION_BLUR, THREE_D, ALIGN_L, ALIGN_C, ALIGN_R
 }
 
 @Composable
@@ -80,11 +80,27 @@ fun KIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(22.dp)
             IconKind.STOPWATCH -> { outlinedCircle(.5f,.58f,.32f); line(pt(.5f,.58f),pt(.5f,.4f)); line(pt(.38f,.1f),pt(.62f,.1f)); line(pt(.5f,.1f),pt(.5f,.24f)) }
             IconKind.SELECT -> drawPath(poly(true,pt(.28f,.12f),pt(.28f,.78f),pt(.44f,.62f),pt(.56f,.9f),pt(.67f,.84f),pt(.55f,.58f),pt(.78f,.58f)),tint,style=st)
             IconKind.SHAPES -> { outlinedCircle(.36f,.36f,.2f); rect(.42f,.42f,.46f,.46f) }
-            IconKind.STAR, IconKind.EFFECTS -> {
+            IconKind.STAR -> {
                 val star=Path()
                 for(i in 0 until 10){ val r=if(i%2==0).42f else .18f; val a=-Math.PI/2+i*Math.PI/5; val x=w*(.5f+r*cos(a).toFloat()); val y=h*(.5f+r*sin(a).toFloat()); if(i==0)star.moveTo(x,y) else star.lineTo(x,y) }
                 star.close(); drawPath(star,tint,style=st)
-                if(kind==IconKind.EFFECTS){ line(pt(.78f,.12f),pt(.78f,.28f)); line(pt(.7f,.2f),pt(.86f,.2f)) }
+            }
+            IconKind.EFFECTS -> {
+                // Stacked effect controls, deliberately distinct from the particle burst icon.
+                rect(.16f,.18f,.68f,.16f,.04f); rect(.16f,.42f,.68f,.16f,.04f); rect(.16f,.66f,.68f,.16f,.04f)
+                filledCircle(.38f,.26f,.09f); filledCircle(.66f,.5f,.09f); filledCircle(.48f,.74f,.09f)
+            }
+            IconKind.PARTICLES -> {
+                outlinedCircle(.5f,.5f,.13f)
+                for(i in 0 until 8){ val a=i*Math.PI/4; val x=.5f+.32f*cos(a).toFloat(); val y=.5f+.32f*sin(a).toFloat(); filledCircle(x,y,.07f) }
+            }
+            IconKind.MOTION_BLUR -> {
+                line(pt(.12f,.3f),pt(.62f,.3f)); line(pt(.22f,.5f),pt(.82f,.5f)); line(pt(.12f,.7f),pt(.62f,.7f))
+                drawPath(poly(true,pt(.68f,.2f),pt(.9f,.5f),pt(.68f,.8f)),tint)
+            }
+            IconKind.THREE_D -> {
+                val p=Path().apply{moveTo(w*.5f,h*.08f);lineTo(w*.9f,h*.3f);lineTo(w*.9f,h*.7f);lineTo(w*.5f,h*.92f);lineTo(w*.1f,h*.7f);lineTo(w*.1f,h*.3f);close()}
+                drawPath(p,tint,style=st); line(pt(.5f,.08f),pt(.5f,.5f)); line(pt(.1f,.3f),pt(.5f,.5f)); line(pt(.9f,.3f),pt(.5f,.5f)); line(pt(.5f,.5f),pt(.5f,.92f))
             }
             IconKind.LAYERS -> { drawPath(poly(true,pt(.1f,.38f),pt(.5f,.18f),pt(.9f,.38f),pt(.5f,.58f)),tint,style=st); drawPath(poly(false,pt(.1f,.54f),pt(.5f,.74f),pt(.9f,.54f)),tint,style=st); drawPath(poly(false,pt(.1f,.7f),pt(.5f,.9f),pt(.9f,.7f)),tint,style=st) }
             IconKind.SLIDERS -> { line(pt(.12f,.25f),pt(.88f,.25f)); line(pt(.12f,.5f),pt(.88f,.5f)); line(pt(.12f,.75f),pt(.88f,.75f)); filledCircle(.35f,.25f,.09f); filledCircle(.65f,.5f,.09f); filledCircle(.45f,.75f,.09f) }
@@ -102,14 +118,21 @@ fun KIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(22.dp)
                 else { rect(.38f,.12f,.24f,.5f,.12f); drawArc(tint,0f,180f,true,pt(.22f,.28f),Size(w*.56f,h*.56f),style=st); line(pt(.5f,.84f),pt(.5f,.96f)); line(pt(.32f,.96f),pt(.68f,.96f)) }
             }
             IconKind.VIDEO -> { rect(.1f,.18f,.8f,.64f,.08f); drawPath(poly(true,pt(.42f,.36f),pt(.62f,.5f),pt(.42f,.64f)),tint) }
-            IconKind.NULL -> { drawRect(tint,pt(.18f,.18f),Size(w*.64f,h*.64f),style=st); line(pt(.5f,.06f),pt(.5f,.94f)); line(pt(.06f,.5f),pt(.94f,.5f)) }
+            IconKind.NULL -> {
+                outlinedCircle(.5f,.5f,.3f); filledCircle(.5f,.5f,.08f)
+                line(pt(.5f,.04f),pt(.5f,.22f)); line(pt(.5f,.78f),pt(.5f,.96f))
+                line(pt(.04f,.5f),pt(.22f,.5f)); line(pt(.78f,.5f),pt(.96f,.5f))
+            }
             IconKind.ADJ -> { outlinedCircle(.5f,.5f,.36f); drawArc(tint,-90f,180f,true,pt(.14f,.14f),Size(w*.72f,h*.72f)) }
-            IconKind.TEXT -> { line(pt(.2f,.2f),pt(.8f,.2f)); line(pt(.5f,.2f),pt(.5f,.82f)) }
+            IconKind.TEXT -> { line(pt(.16f,.22f),pt(.84f,.22f)); line(pt(.5f,.22f),pt(.5f,.84f)); line(pt(.34f,.84f),pt(.66f,.84f)) }
             IconKind.EDIT -> { line(pt(.2f,.82f),pt(.28f,.56f)); line(pt(.28f,.56f),pt(.66f,.18f)); line(pt(.66f,.18f),pt(.82f,.34f)); line(pt(.82f,.34f),pt(.44f,.72f)); line(pt(.44f,.72f),pt(.2f,.82f)) }
             IconKind.ALIGN_L -> { line(pt(.18f,.24f),pt(.82f,.24f)); line(pt(.18f,.42f),pt(.6f,.42f)); line(pt(.18f,.6f),pt(.82f,.6f)); line(pt(.18f,.78f),pt(.55f,.78f)) }
             IconKind.ALIGN_C -> { line(pt(.18f,.24f),pt(.82f,.24f)); line(pt(.28f,.42f),pt(.72f,.42f)); line(pt(.18f,.6f),pt(.82f,.6f)); line(pt(.3f,.78f),pt(.7f,.78f)) }
             IconKind.ALIGN_R -> { line(pt(.18f,.24f),pt(.82f,.24f)); line(pt(.4f,.42f),pt(.82f,.42f)); line(pt(.18f,.6f),pt(.82f,.6f)); line(pt(.45f,.78f),pt(.82f,.78f)) }
-            IconKind.SOLID -> drawRect(tint, pt(.16f,.2f), Size(w*.68f,h*.6f))
+            IconKind.SOLID -> {
+                rect(.12f,.16f,.76f,.68f,.1f)
+                drawRect(tint,pt(.22f,.26f),Size(w*.56f,h*.48f))
+            }
             IconKind.CAMERA -> { rect(.08f,.28f,.56f,.44f,.06f); drawPath(poly(true,pt(.66f,.5f),pt(.92f,.3f),pt(.92f,.7f)),tint,style=st) }
             IconKind.VECTOR -> { drawPath(poly(true,pt(.5f,.1f),pt(.74f,.36f),pt(.5f,.62f),pt(.26f,.36f)),tint,style=st); line(pt(.5f,.62f),pt(.5f,.9f)); outlinedCircle(.5f,.36f,.06f) }
             IconKind.LOCK, IconKind.UNLOCK -> {
