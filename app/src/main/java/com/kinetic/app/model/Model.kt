@@ -39,7 +39,7 @@ enum class PropId(
     ANCHOR_Y("Anchor Y", 0.15f),
     POS_X("Position X", 0.15f),
     POS_Y("Position Y", 0.15f),
-    POS_Z("Position Z", 0.15f),
+    POS_Z("Position Z", 2.5f),
     SCALE_X("Scale X", 0.08f),
     SCALE_Y("Scale Y", 0.08f),
     ROTATION("Rotation Z", 0.15f),
