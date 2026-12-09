@@ -155,12 +155,9 @@ fun ParticularPanel(editor: EditorState, layer: Layer) {
         }
 
         SectionLabel("GLOW EMITTER")
-        ParticularToggleRow("Enable Glow Emitter", settings.particleType == "Glow Sphere") { enabled ->
+        ParticularToggleRow("Enable Glow Emitter", settings.glowEmitterEnabled) { enabled ->
             editor.updateLayer(layer.id, push = true) {
-                it.copy(particleSettings = it.particles.copy(
-                    particleType = if (enabled) "Glow Sphere" else if (it.particles.particleType == "Glow Sphere") "Sphere" else it.particles.particleType,
-                    additive = if (enabled) true else it.particles.additive
-                ))
+                it.copy(particleSettings = it.particles.copy(glowEmitterEnabled = enabled, additive = if (enabled) true else it.particles.additive))
             }
         }
         Text("Adds a soft emissive halo around each particle. Use Add Mode for brighter light trails.",
