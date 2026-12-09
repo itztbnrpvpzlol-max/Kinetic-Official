@@ -220,6 +220,49 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         return layer.copy(props = layer.props + aligned)
     }
 
+    /** Rotation X/Y/Z keep independent values and easing, but share one set of keyframe times. */
+    private val rotationAxes = listOf(PropId.ROTATION_X, PropId.ROTATION_Y, PropId.ROTATION)
+    private fun isRotationAxis(id: PropId): Boolean = id in rotationAxes
+
+    private fun syncRotationKeyframes(layer: Layer, template: Keyframe? = null): Layer {
+        val axes = rotationAxes.associateWith { layer.p(it) }
+        val times = axes.values.flatMap { it.keys }.map { it.t }.sorted()
+            .fold(mutableListOf<Float>()) { acc, t ->
+                if (acc.none { abs(it - t) <= frame / 2f }) acc.add(t)
+                acc
+            }
+        if (times.isEmpty()) return layer
+        val aligned = axes.mapValues { (_, prop) ->
+            prop.copy(keys = times.map { t ->
+                prop.keys.minByOrNull { abs(it.t - t) }?.takeIf { abs(it.t - t) <= frame / 2f }
+                    ?: template?.copy(t = t, v = prop.valueAt(t))
+                    ?: Keyframe(t, prop.valueAt(t))
+            })
+        }
+        return layer.copy(props = layer.props + aligned)
+    }
+
+    private fun updateRotationKeyGroup(
+        layer: Layer,
+        oldTime: Float,
+        replacement: Keyframe?,
+        activeAxis: PropId
+    ): Layer {
+        val eps = frame / 2f
+        val next = rotationAxes.associate { id ->
+            val prop = layer.p(id)
+            val current = prop.keys.firstOrNull { abs(it.t - oldTime) <= eps }
+            val keys = prop.keys.filterNot { abs(it.t - oldTime) <= eps }.toMutableList()
+            if (replacement != null) {
+                val updated = if (id == activeAxis) replacement
+                    else (current ?: Keyframe(oldTime, prop.valueAt(oldTime))).copy(t = replacement.t)
+                keys += updated
+            }
+            id to prop.copy(keys = keys.sortedBy { it.t })
+        }
+        return syncRotationKeyframes(layer.copy(props = layer.props + next), replacement)
+    }
+
     private fun updatePositionKeyGroup(
         layer: Layer,
         oldTime: Float,
@@ -1208,7 +1251,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             if (id.isTextProp && l.type == LayerType.TEXT) {
                 val (bw, bh) = com.kinetic.app.ui.TextEngine.autoFit(result)
                 result.withBox(bw, bh)
-            } else if (isPositionAxis(id)) syncPositionKeyframes(result) else result
+            } else if (isPositionAxis(id)) syncPositionKeyframes(result) else if (isRotationAxis(id)) syncRotationKeyframes(result) else result
         }
     }
 
@@ -1224,6 +1267,15 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
                     else prop.copy(keys = (prop.keys + Keyframe(t, prop.valueAt(t))).sortedBy { it.t })
                 }
                 syncPositionKeyframes(l.copy(props = l.props + next))
+            } else if (isRotationAxis(id)) {
+                val axes = rotationAxes.associateWith { l.p(it) }
+                val disable = axes.values.any { it.animated }
+                val next = axes.mapValues { (_, prop) ->
+                    if (disable) Prop(prop.valueAt(t))
+                    else if (prop.keys.any { abs(it.t - t) <= frame / 2f }) prop
+                    else prop.copy(keys = (prop.keys + Keyframe(t, prop.valueAt(t))).sortedBy { it.t })
+                }
+                syncRotationKeyframes(l.copy(props = l.props + next))
             } else {
                 val p = l.p(id)
                 val np = if (p.animated) Prop(p.valueAt(t)) else Prop(p.base, listOf(Keyframe(t, p.base)))
@@ -1260,6 +1312,17 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
                     } else toggleAt(prop)
                 }
                 syncPositionKeyframes(l.copy(props = l.props + next))
+            } else if (isRotationAxis(id)) {
+                val axes = rotationAxes.associateWith { l.p(it) }
+                val exists = axes.values.any { prop -> prop.keys.any { abs(it.t - t) <= eps } }
+                val next = axes.mapValues { (_, prop) ->
+                    if (exists) {
+                        val remaining = prop.keys.filterNot { abs(it.t - t) <= eps }
+                        if (remaining.isEmpty()) Prop(prop.keys.firstOrNull()?.v ?: prop.base)
+                        else prop.copy(keys = remaining)
+                    } else toggleAt(prop)
+                }
+                syncRotationKeyframes(l.copy(props = l.props + next))
             } else {
                 val np = toggleAt(l.p(id))
                 var next = l.props + (id to np)
@@ -1383,6 +1446,9 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
                     val grouped = updatePositionKeyGroup(l.copy(props = next), oldKey.t, key, id)
                     return@updateLayer grouped
                 }
+                if (isRotationAxis(id)) {
+                    return@updateLayer updateRotationKeyGroup(l, oldKey.t, key, id)
+                }
                 val result = l.copy(props = next)
                 if (id == PropId.POS_X || id == PropId.POS_Y) syncPositionKeyframes(result) else result
             }
@@ -1418,6 +1484,9 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             }
             if (isPositionAxis(id)) {
                 return@updateLayer updatePositionKeyGroup(layer, original.t, moved, id)
+            }
+            if (isRotationAxis(id)) {
+                return@updateLayer updateRotationKeyGroup(layer, original.t, moved, id)
             }
             val result = layer.copy(props = next)
             if (id == PropId.POS_X || id == PropId.POS_Y) syncPositionKeyframes(result) else result
