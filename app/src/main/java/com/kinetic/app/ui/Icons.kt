@@ -119,19 +119,29 @@ fun KIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(22.dp)
             }
             IconKind.VIDEO -> { rect(.1f,.18f,.8f,.64f,.08f); drawPath(poly(true,pt(.42f,.36f),pt(.62f,.5f),pt(.42f,.64f)),tint) }
             IconKind.NULL -> {
-                outlinedCircle(.5f,.5f,.3f); filledCircle(.5f,.5f,.08f)
-                line(pt(.5f,.04f),pt(.5f,.22f)); line(pt(.5f,.78f),pt(.5f,.96f))
-                line(pt(.04f,.5f),pt(.22f,.5f)); line(pt(.78f,.5f),pt(.96f,.5f))
+                rect(.22f,.22f,.56f,.56f,.08f)
+                line(pt(.5f,.02f),pt(.5f,.34f)); line(pt(.5f,.66f),pt(.5f,.98f))
+                line(pt(.02f,.5f),pt(.34f,.5f)); line(pt(.66f,.5f),pt(.98f,.5f))
+                filledCircle(.5f,.5f,.07f)
+                outlinedCircle(.5f,.5f,.16f)
             }
             IconKind.ADJ -> { outlinedCircle(.5f,.5f,.36f); drawArc(tint,-90f,180f,true,pt(.14f,.14f),Size(w*.72f,h*.72f)) }
-            IconKind.TEXT -> { line(pt(.16f,.22f),pt(.84f,.22f)); line(pt(.5f,.22f),pt(.5f,.84f)); line(pt(.34f,.84f),pt(.66f,.84f)) }
+            IconKind.TEXT -> {
+                line(pt(.16f,.2f),pt(.84f,.2f)); line(pt(.5f,.2f),pt(.5f,.8f))
+                line(pt(.34f,.8f),pt(.66f,.8f)); line(pt(.24f,.43f),pt(.4f,.43f))
+                line(pt(.6f,.43f),pt(.76f,.43f)); line(pt(.24f,.58f),pt(.4f,.58f))
+                line(pt(.6f,.58f),pt(.76f,.58f))
+            }
             IconKind.EDIT -> { line(pt(.2f,.82f),pt(.28f,.56f)); line(pt(.28f,.56f),pt(.66f,.18f)); line(pt(.66f,.18f),pt(.82f,.34f)); line(pt(.82f,.34f),pt(.44f,.72f)); line(pt(.44f,.72f),pt(.2f,.82f)) }
             IconKind.ALIGN_L -> { line(pt(.18f,.24f),pt(.82f,.24f)); line(pt(.18f,.42f),pt(.6f,.42f)); line(pt(.18f,.6f),pt(.82f,.6f)); line(pt(.18f,.78f),pt(.55f,.78f)) }
             IconKind.ALIGN_C -> { line(pt(.18f,.24f),pt(.82f,.24f)); line(pt(.28f,.42f),pt(.72f,.42f)); line(pt(.18f,.6f),pt(.82f,.6f)); line(pt(.3f,.78f),pt(.7f,.78f)) }
             IconKind.ALIGN_R -> { line(pt(.18f,.24f),pt(.82f,.24f)); line(pt(.4f,.42f),pt(.82f,.42f)); line(pt(.18f,.6f),pt(.82f,.6f)); line(pt(.45f,.78f),pt(.82f,.78f)) }
             IconKind.SOLID -> {
-                rect(.12f,.16f,.76f,.68f,.1f)
-                drawRect(tint,pt(.22f,.26f),Size(w*.56f,h*.48f))
+                val card = poly(true,pt(.16f,.12f),pt(.7f,.12f),pt(.86f,.28f),pt(.86f,.88f),pt(.16f,.88f))
+                drawPath(card,tint,style=st)
+                line(pt(.7f,.12f),pt(.7f,.3f)); line(pt(.7f,.3f),pt(.86f,.3f))
+                drawRoundRect(tint,pt(.27f,.43f),Size(w*.46f,h*.3f),CornerRadius(w*.05f))
+                filledCircle(.38f,.57f,.055f)
             }
             IconKind.CAMERA -> { rect(.08f,.28f,.56f,.44f,.06f); drawPath(poly(true,pt(.66f,.5f),pt(.92f,.3f),pt(.92f,.7f)),tint,style=st) }
             IconKind.VECTOR -> { drawPath(poly(true,pt(.5f,.1f),pt(.74f,.36f),pt(.5f,.62f),pt(.26f,.36f)),tint,style=st); line(pt(.5f,.62f),pt(.5f,.9f)); outlinedCircle(.5f,.36f,.06f) }
@@ -183,19 +193,22 @@ fun KIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(22.dp)
             IconKind.BRING_TO_PLAYHEAD, IconKind.BRING_TO_PLAYHEAD_LEFT -> {
                 val direction = if (kind == IconKind.BRING_TO_PLAYHEAD_LEFT) -1f else 1f
                 scale(direction, 1f, pivot = Offset(w / 2f, h / 2f)) {
-                line(pt(.72f,.12f),pt(.72f,.88f))
-                line(pt(.12f,.5f),pt(.64f,.5f))
-                drawPath(poly(false,pt(.5f,.34f),pt(.68f,.5f),pt(.5f,.66f)),tint,style=st)
-                line(pt(.18f,.3f),pt(.18f,.7f))
+                    // A short layer segment slides until its leading edge meets the playhead.
+                    rect(.12f,.32f,.38f,.36f,.04f)
+                    line(pt(.72f,.1f),pt(.72f,.9f))
+                    line(pt(.52f,.5f),pt(.68f,.5f))
+                    drawPath(poly(false,pt(.61f,.35f),pt(.72f,.5f),pt(.61f,.65f)),tint,style=st)
                 }
             }
             IconKind.EXTEND_TO_PLAYHEAD, IconKind.EXTEND_TO_PLAYHEAD_LEFT -> {
                 val direction = if (kind == IconKind.EXTEND_TO_PLAYHEAD_LEFT) -1f else 1f
                 scale(direction, 1f, pivot = Offset(w / 2f, h / 2f)) {
-                line(pt(.82f,.12f),pt(.82f,.88f))
-                line(pt(.12f,.5f),pt(.76f,.5f))
-                drawPath(poly(false,pt(.62f,.34f),pt(.78f,.5f),pt(.62f,.66f)),tint,style=st)
-                line(pt(.12f,.3f),pt(.12f,.7f))
+                    // The layer edge grows outward to the playhead.
+                    line(pt(.16f,.1f),pt(.16f,.9f))
+                    rect(.2f,.34f,.3f,.32f,.04f)
+                    line(pt(.52f,.5f),pt(.76f,.5f))
+                    line(pt(.76f,.18f),pt(.76f,.82f))
+                    drawPath(poly(false,pt(.66f,.35f),pt(.77f,.5f),pt(.66f,.65f)),tint,style=st)
                 }
             }
             IconKind.MORE_V -> { filledCircle(.5f,.2f,.07f); filledCircle(.5f,.5f,.07f); filledCircle(.5f,.8f,.07f) }
