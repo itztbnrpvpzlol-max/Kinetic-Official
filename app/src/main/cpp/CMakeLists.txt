@@ -28,6 +28,9 @@ foreach(ffmpeg_library avformat avcodec swscale avutil)
 endforeach()
 
 target_include_directories(kinetic_engine PRIVATE "${FFMPEG_ROOT}/include")
+
+# Google Oboe provides AAudio on modern Android and OpenSL ES fallback.
+find_package(oboe REQUIRED CONFIG)
 find_library(log-lib log)
 find_library(android-lib android)
 find_library(glesv3-lib GLESv3)
@@ -48,6 +51,7 @@ target_link_libraries(kinetic_engine
     ffmpeg_avcodec
     ffmpeg_swscale
     ffmpeg_avutil
+    oboe::oboe
     ${log-lib}
     ${android-lib}
     ${glesv3-lib}
