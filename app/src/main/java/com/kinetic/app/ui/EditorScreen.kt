@@ -590,19 +590,56 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
         )
     }
     if (show3DMenu) {
-        ModalBottomSheet(
+        Dialog(
             onDismissRequest = { show3DMenu = false },
-            containerColor = KColors.Surface,
-            dragHandle = { Box(Modifier.padding(vertical = 8.dp).size(width = 42.dp, height = 4.dp).clip(CircleShape).background(KColors.Muted)) }
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-                Text("3D", color = KColors.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
-                DialogItem("Camera") { show3DMenu = false; showCameraDialog = true }
-                DialogItem("3D Particles") {
-                    show3DMenu = false
-                    openParticlePanelOnSelect = true
-                    editor.addParticular()
+            Box(
+                Modifier.fillMaxSize().clickable(
+                    indication = null,
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                ) { show3DMenu = false },
+                contentAlignment = Alignment.Center
+            ) {
+                AnimatedVisibility(visible = true, enter = fadeIn() + scaleIn(initialScale = 0.82f)) {
+                    Box(Modifier.size(284.dp), contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                            val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                            val radius = size.minDimension / 2f
+                            for (index in 0 until 6) {
+                                drawArc(
+                                    color = if (index % 2 == 0) KColors.Row else KColors.Surface,
+                                    startAngle = -120f + index * 60f,
+                                    sweepAngle = 60f,
+                                    useCenter = true
+                                )
+                            }
+                            drawCircle(KColors.Line, radius, center,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+                            drawCircle(KColors.Surface, 43.dp.toPx(), center)
+                            drawCircle(KColors.Line, 43.dp.toPx(), center,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+                        }
+                        AddLayerWheelButton("Camera", IconKind.CAMERA,
+                            Modifier.align(Alignment.CenterStart).offset(x = 25.dp)) {
+                            show3DMenu = false
+                            showCameraDialog = true
+                        }
+                        AddLayerWheelButton("3D Particles", IconKind.PARTICLES,
+                            Modifier.align(Alignment.CenterEnd).offset(x = (-25).dp)) {
+                            show3DMenu = false
+                            openParticlePanelOnSelect = true
+                            editor.addParticular()
+                        }
+                        Box(
+                            Modifier.size(58.dp).clip(CircleShape)
+                                .background(androidx.compose.ui.graphics.Color(0xFFE53935))
+                                .clickable(onClick = { show3DMenu = false }),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            KIcon(IconKind.CLOSE, KColors.Text, Modifier.size(27.dp))
+                        }
+                    }
                 }
             }
         }
