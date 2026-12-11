@@ -4,6 +4,7 @@ import com.kinetic.app.engine.EffectStackRunner
 import com.kinetic.app.model.EffectInstance
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.AudioTimestamp
@@ -485,10 +486,15 @@ class AudioEngine(context: Context) {
                 AudioFormat.ENCODING_PCM_8BIT -> 1
                 else -> 2
             }
-            // Respect the platform minimum without forcing a 200 ms queue.
-            // Keep the software queue near 50 ms; the platform minimum still wins on devices
-            // that need a larger buffer to avoid underruns.
-            val targetBytes = rate / 20 * channelCount * bytesPerSample
+            // Request a low-latency output queue. Prefer two hardware bursts,
+            // but never go below Android's reported minimum (which protects weaker devices).
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val burstFrames = if (Build.VERSION.SDK_INT >= 17) {
+                audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER)
+                    ?.toIntOrNull()?.takeIf { it > 0 } ?: (rate / 100)
+            } else rate / 100
+            val targetFrames = (burstFrames * 2).coerceAtLeast(1)
+            val targetBytes = targetFrames * channelCount * bytesPerSample
             val bufferBytes = max(minBuffer, targetBytes)
             val format = AudioFormat.Builder()
                 .setSampleRate(rate)
@@ -505,8 +511,15 @@ class AudioEngine(context: Context) {
                 .setAudioFormat(format)
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .setBufferSizeInBytes(bufferBytes)
+                .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                 .build()
             created.setVolume(requestedVolume.coerceIn(0f, 1f))
+            Log.i(
+                "KineticAudioSync",
+                "output opened requested=LOW_LATENCY actual=${created.performanceMode} " +
+                    "rate=$rate burstFrames=$burstFrames bufferFrames=${created.bufferSizeInFrames} " +
+                    "minBufferBytes=$minBuffer"
+            )
             track = created
             appliedSpeed = Float.NaN
             startHeadFrames = 0L
