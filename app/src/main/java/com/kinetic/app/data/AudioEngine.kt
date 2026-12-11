@@ -693,8 +693,11 @@ class AudioEngine(context: Context) {
                 runCatching { applyAudioEffects(buffer, buffer.position(), remaining, presentationTimeUs) }
             } else if (effectHistory.isNotEmpty()) effectHistory = FloatArray(0)
 
-            while (remaining > 0 && !closed && (wantsPlayback || wantsPrime)) {
-                if (wantsPrime && !wantsPlayback && prebufferReady) {
+            while (remaining > 0 && !closed && (wantsPlayback || wantsPrime || prebufferReady)) {
+                // Keep the remainder of the PCM block that completed the pre-roll.
+                // Do not discard samples merely because the pre-buffer threshold
+                // was reached halfway through a decoder output buffer.
+                if (!wantsPlayback && prebufferReady) {
                     synchronized(lock) {
                         while (!closed && !wantsPlayback && prebufferReady) lock.wait()
                     }
