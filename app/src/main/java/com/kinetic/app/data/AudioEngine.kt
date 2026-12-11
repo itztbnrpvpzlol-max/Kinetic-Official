@@ -125,7 +125,10 @@ class AudioEngine(context: Context) {
         targets.forEach { it.awaitPrimed(PREBUFFER_TIMEOUT_MS) }
     }
 
-    fun sync(layers: List<Layer>, time: Float, playing: Boolean) {
+    fun sync(layers: List<Layer>, time: Float, playing: Boolean, fps: Int = 30) {
+        // Temporary measured preview compensation: bring audio forward by 0.6
+        // composition frames. Keep the transport/video clock untouched.
+        val audioTimelineTime = time + (AUDIO_EARLY_FRAMES / fps.coerceIn(1, 120))
         if (released.get()) return
         val now = SystemClock.elapsedRealtime()
         val activeIds = HashSet<String>()
@@ -133,8 +136,8 @@ class AudioEngine(context: Context) {
             val uri = layer.uri ?: continue
             if (layer.type != LayerType.AUDIO && layer.type != LayerType.VIDEO) continue
             activeIds += layer.id
-            val clipVolume = layer.volumeAt(time)
-            val shouldPlay = playing && layer.visible && clipVolume > 0f && layer.activeAt(time)
+            val clipVolume = layer.volumeAt(audioTimelineTime)
+            val shouldPlay = playing && layer.visible && clipVolume > 0f && layer.activeAt(audioTimelineTime)
             var player = players[layer.id]
             if (player != null && playerUris[layer.id] != uri) {
                 releasePlayer(layer.id)
@@ -157,8 +160,8 @@ class AudioEngine(context: Context) {
                 playerUris[layer.id] = uri
             }
             // Keep audio on the exact same timeline time as the video transport clock.
-            val targetMs = sourcePositionMs(layer, time)
-            player.sync(targetMs, layer.speedAt(time), clipVolume, layer.effectStack, time)
+            val targetMs = sourcePositionMs(layer, audioTimelineTime)
+            player.sync(targetMs, layer.speedAt(audioTimelineTime), clipVolume, layer.effectStack, audioTimelineTime)
         }
         players.keys.filter { it !in activeIds }.toList().forEach(::releasePlayer)
     }
@@ -764,6 +767,7 @@ class AudioEngine(context: Context) {
     companion object {
         // Allow normal AudioTrack scheduling jitter before flushing the decoder.
         // Frequent 24 ms corrections repeatedly discarded queued PCM and sounded laggy.
+        private const val AUDIO_EARLY_FRAMES = 0.6f
         private const val DRIFT_CORRECTION_MS = 35L
         private const val CORRECTION_COOLDOWN_MS = 100L
         private const val PREPARE_TIMEOUT_MS = 8_000L
