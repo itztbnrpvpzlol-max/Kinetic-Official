@@ -585,7 +585,7 @@ class AudioEngine(context: Context) {
     }
 
     companion object {
-        private const val AUDIO_EARLY_FRAMES = 8f
+        private const val AUDIO_EARLY_FRAMES = 10f
         // Allow normal AudioTrack scheduling jitter before flushing the decoder.
         // Frequent 24 ms corrections repeatedly discarded queued PCM and sounded laggy.
         private const val DRIFT_CORRECTION_MS = 80L
