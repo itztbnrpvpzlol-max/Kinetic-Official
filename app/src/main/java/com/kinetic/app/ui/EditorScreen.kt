@@ -306,7 +306,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 publishedGeneration = clock.generation
 
                 val now = SystemClock.elapsedRealtime()
-                if (now - lastAudioSyncMs >= 8L) {
+                if (now - lastAudioSyncMs >= 33L) {
                     audio.sync(editor.projectPreviewLayers, transportTime, playback.isPlaying(), editor.fps)
                     lastAudioSyncMs = now
                 }
