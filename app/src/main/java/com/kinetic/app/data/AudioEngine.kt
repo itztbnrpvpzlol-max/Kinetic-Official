@@ -71,7 +71,14 @@ class AudioEngine(context: Context) {
                 preparedPlayers[uri] = it
             }
         }
-        val ready = player.awaitPrepared()
+        // Import-time preparation includes decoding and queueing a short PCM
+        // pre-roll, not merely opening MediaExtractor/MediaCodec. Playback can
+        // adopt this already-warm player without repeating decoder startup.
+        val decoderReady = player.awaitPrepared()
+        if (decoderReady) {
+            player.prime(0L, 1f, 1f, emptyList(), 0f)
+        }
+        val ready = decoderReady && player.awaitPrimed(PREBUFFER_TIMEOUT_MS)
         if (!ready) {
             synchronized(preparedPlayers) {
                 if (preparedPlayers[uri] === player) preparedPlayers.remove(uri)
