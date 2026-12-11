@@ -634,19 +634,81 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
         )
     }
     if (showLayers) {
-        ModalBottomSheet(
+        Dialog(
             onDismissRequest = { showLayers = false },
-            containerColor = KColors.Surface,
-            dragHandle = { Box(Modifier.padding(vertical = 8.dp).size(width = 42.dp, height = 4.dp).clip(CircleShape).background(KColors.Muted)) }
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-                Text("ADD LAYER", color = KColors.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
-                DialogItem("Text") { showLayers = false; pendingTextTool = "Edit"; editor.addText() }
-                DialogItem("Solid") { showLayers = false; editor.addSolid() }
-                DialogItem("Adjustment layer") { showLayers = false; editor.addAdjustment() }
-                DialogItem("Null object") { showLayers = false; editor.addNull() }
-                DialogItem("Shape") { showLayers = false; editor.addShape() }
-                DialogItem("Vector") { showLayers = false; editVectorId = editor.addVectorLayer() }
+            Box(
+                Modifier.fillMaxSize().clickable(
+                    indication = null,
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                ) { showLayers = false },
+                contentAlignment = Alignment.Center
+            ) {
+                AnimatedVisibility(
+                    visible = true,
+                    enter = fadeIn() + scaleIn(initialScale = 0.82f)
+                ) {
+                    Box(Modifier.size(284.dp), contentAlignment = Alignment.Center) {
+                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                            val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                            val radius = size.minDimension / 2f
+                            val colors = listOf(
+                                KColors.Row, KColors.Surface, KColors.Row,
+                                KColors.Surface, KColors.Row, KColors.Surface
+                            )
+                            colors.forEachIndexed { index, color ->
+                                drawArc(
+                                    color = color,
+                                    startAngle = -120f + index * 60f,
+                                    sweepAngle = 60f,
+                                    useCenter = true
+                                )
+                            }
+                            drawCircle(
+                                KColors.Line,
+                                radius = radius,
+                                center = center,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
+                            )
+                            drawCircle(KColors.Surface, radius = 43.dp.toPx(), center = center)
+                            drawCircle(
+                                KColors.Line,
+                                radius = 43.dp.toPx(),
+                                center = center,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+                            )
+                        }
+                        // Six icon-only actions, evenly spaced around the centre.
+                        AddLayerWheelButton(IconKind.TEXT, Modifier.align(Alignment.TopCenter).offset(y = 34.dp)) {
+                            showLayers = false; pendingTextTool = "Edit"; editor.addText()
+                        }
+                        AddLayerWheelButton(IconKind.SOLID, Modifier.align(Alignment.TopEnd).offset(x = (-34).dp, y = 58.dp)) {
+                            showLayers = false; editor.addSolid()
+                        }
+                        AddLayerWheelButton(IconKind.ADJ, Modifier.align(Alignment.BottomEnd).offset(x = (-34).dp, y = (-58).dp)) {
+                            showLayers = false; editor.addAdjustment()
+                        }
+                        AddLayerWheelButton(IconKind.NULL, Modifier.align(Alignment.BottomCenter).offset(y = (-34).dp)) {
+                            showLayers = false; editor.addNull()
+                        }
+                        AddLayerWheelButton(IconKind.SHAPES, Modifier.align(Alignment.BottomStart).offset(x = 34.dp, y = (-58).dp)) {
+                            showLayers = false; editor.addShape()
+                        }
+                        AddLayerWheelButton(IconKind.VECTOR, Modifier.align(Alignment.TopStart).offset(x = 34.dp, y = 58.dp)) {
+                            showLayers = false; editVectorId = editor.addVectorLayer()
+                        }
+                        Box(
+                            Modifier.size(58.dp).clip(CircleShape)
+                                .background(KColors.Fab)
+                                .border(1.dp, KColors.Line, CircleShape)
+                                .clickable { showLayers = false },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            KIcon(IconKind.PLUS, KColors.Text, Modifier.size(27.dp))
+                        }
+                    }
+                }
             }
         }
     }
@@ -847,6 +909,23 @@ private fun FloatingEditingDock(
                 KIcon(IconKind.PLUS, KColors.Text, Modifier.size(23.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun AddLayerWheelButton(
+    icon: IconKind,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier.size(58.dp).clip(CircleShape)
+            .background(KColors.Surface)
+            .border(1.dp, KColors.Line, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        KIcon(icon, KColors.Text, Modifier.size(29.dp))
     }
 }
 
