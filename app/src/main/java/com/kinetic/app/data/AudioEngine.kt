@@ -6,6 +6,8 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.AudioTimestamp
+import android.os.Build
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -165,6 +167,11 @@ class AudioEngine(context: Context) {
         @Volatile private var trackStarted = false
         @Volatile private var dropBeforeUs = -1L
         @Volatile private var track: AudioTrack? = null
+        private val outputTimestamp = AudioTimestamp()
+        private var lastTimestampPollMs = 0L
+        private var timestampClockStable = false
+        private var lastTimestampFrame = -1L
+        private var lastTelemetryLogMs = 0L
         @Volatile private var prepareSucceeded = false
         // EffectCraft audio effects for this clip, and the recent raw input that is fed back in
         // as pre-roll so filters, delays and reverbs stay continuous across decoder blocks.
@@ -308,6 +315,7 @@ class AudioEngine(context: Context) {
                     }
 
                     val audioTrack = track
+                    if (audioTrack != null && trackStarted) sampleOutputTelemetry(audioTrack)
                     if (audioTrack != null && trackStarted && !outputEos) {
                         if (!appliedSpeed.isFinite() || abs(appliedSpeed - requestedSpeed) > 0.001f) {
                             // Preserve the source-time position using the speed that
@@ -391,6 +399,55 @@ class AudioEngine(context: Context) {
                 track = null
                 runCatching { codec?.stop(); codec?.release() }
                 runCatching { extractor?.release() }
+            }
+        }
+
+        /**
+         * Observe the real AudioTrack presentation clock. This is diagnostic first:
+         * do not compensate playback from an unstable timestamp or a route that
+         * does not expose one. Android recommends polling frequently only during
+         * warm-up, then roughly every 10 seconds once the clock is stable.
+         */
+        private fun sampleOutputTelemetry(output: AudioTrack) {
+            val now = SystemClock.elapsedRealtime()
+            val pollInterval = if (timestampClockStable) 10_000L else 1_000L
+            if (now - lastTimestampPollMs < pollInterval) return
+            lastTimestampPollMs = now
+            val hasTimestamp = runCatching { output.getTimestamp(outputTimestamp) }.getOrDefault(false)
+            if (!hasTimestamp) {
+                if (now - lastTelemetryLogMs >= 5_000L) {
+                    lastTelemetryLogMs = now
+                    val underruns = if (Build.VERSION.SDK_INT >= 24) {
+                        runCatching { output.underrunCount }.getOrDefault(-1)
+                    } else -1
+                    Log.i(
+                        "KineticAudioSync",
+                        "timestamp=unavailable rate=$sampleRate bufferFrames=${output.bufferSizeInFrames} underruns=$underruns"
+                    )
+                }
+                return
+            }
+            val frame = outputTimestamp.framePosition and 0xffffffffL
+            if (lastTimestampFrame >= 0L && frame != lastTimestampFrame) timestampClockStable = true
+            lastTimestampFrame = frame
+            val writtenFrames = if (Build.VERSION.SDK_INT >= 24) {
+                runCatching { output.writtenFramesCount }.getOrDefault(frame)
+            } else output.playbackHeadPosition.toLong() and 0xffffffffL
+            val queuedFrames = (writtenFrames - frame).coerceAtLeast(0L)
+            val queuedMs = queuedFrames * 1000.0 / sampleRate.coerceAtLeast(1)
+            val timestampAgeMs = (System.nanoTime() - outputTimestamp.nanoTime) / 1_000_000.0
+            val underruns = if (Build.VERSION.SDK_INT >= 24) {
+                runCatching { output.underrunCount }.getOrDefault(-1)
+            } else -1
+            if (now - lastTelemetryLogMs >= 5_000L || !timestampClockStable) {
+                lastTelemetryLogMs = now
+                Log.i(
+                    "KineticAudioSync",
+                    "timestamp=valid stable=$timestampClockStable rate=$sampleRate " +
+                        "queuedMs=${"%.1f".format(java.util.Locale.US, queuedMs)} " +
+                        "timestampAgeMs=${"%.1f".format(java.util.Locale.US, timestampAgeMs)} " +
+                        "bufferFrames=${output.bufferSizeInFrames} underruns=$underruns"
+                )
             }
         }
 
