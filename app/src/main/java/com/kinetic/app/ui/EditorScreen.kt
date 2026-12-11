@@ -755,8 +755,34 @@ private fun FloatingEditingDock(
     particleSelected: Boolean,
     onSelect: (String) -> Unit
 ) {
-    // The dock is intentionally reduced to its shell and the single add/import control.
-    // All creation actions are presented by the radial launcher, not duplicated here.
+    // Creation shortcuts move into the radial + wheel. Contextual controls for
+    // an already-selected layer remain visible in the dock.
+    val tools = when {
+        !hasSelection -> emptyList()
+        textSelected -> listOf(
+            "Properties" to IconKind.SLIDERS,
+            "Edit" to IconKind.EDIT,
+            "Animate" to IconKind.MOTION,
+            "Effects" to IconKind.EFFECTS
+        )
+        cameraSelected -> listOf(
+            "Camera" to IconKind.CAMERA,
+            "Properties" to IconKind.SLIDERS
+        )
+        particleSelected -> listOf(
+            "Properties" to IconKind.SLIDERS,
+            "Particles" to IconKind.PARTICLES,
+            "Effects" to IconKind.EFFECTS
+        )
+        else -> listOf(
+            "Properties" to IconKind.SLIDERS,
+            "Speed" to IconKind.STOPWATCH,
+            "Volume" to IconKind.VOLUME,
+            "Effects" to IconKind.EFFECTS,
+            "Blending" to IconKind.BLEND,
+            "Extract audio" to IconKind.WAVEFORM
+        )
+    }
     val shape = RoundedCornerShape(32.dp)
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
@@ -767,12 +793,51 @@ private fun FloatingEditingDock(
                 .clip(shape)
                 .background(KColors.Row)
                 .border(1.dp, KColors.Line, shape)
-                .padding(horizontal = 7.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            if (tools.isNotEmpty()) {
+                Row(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tools.forEach { (label, icon) ->
+                        val selected = active == label
+                        Column(
+                            Modifier.width(62.dp).height(44.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (selected) KColors.Accent else Color.Transparent)
+                                .clickable { onSelect(label) }
+                                .padding(vertical = 3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            val itemColor = if (selected) Color.White
+                                else if (label == "Extract audio") Color(0xFF438BFF)
+                                else KColors.Muted
+                            KIcon(icon, itemColor, Modifier.size(20.dp))
+                            Text(
+                                label,
+                                color = itemColor,
+                                fontSize = 8.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                Box(
+                    Modifier.padding(horizontal = 7.dp)
+                        .width(1.dp).height(34.dp)
+                        .background(KColors.Line)
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             Box(
-                Modifier.size(48.dp).clip(CircleShape)
+                Modifier.padding(start = 2.dp)
+                    .size(48.dp).clip(CircleShape)
                     .background(KColors.Fab)
                     .border(1.dp, KColors.Line, CircleShape)
                     .clickable { onSelect("Open wheel") },
@@ -781,111 +846,6 @@ private fun FloatingEditingDock(
                 KIcon(IconKind.PLUS, KColors.Text, Modifier.size(23.dp))
             }
         }
-    }
-}
-
-@Composable
-private fun AddWheelDialog(
-    onDismiss: () -> Unit,
-    onChoose: (String) -> Unit
-) {
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entered = true }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        // The plus remains at the centre of the wheel, in the dock's bottom-right
-        // position. The segmented wheel grows out around it like a GTA weapon wheel.
-        Box(
-            Modifier.fillMaxSize().clickable(
-                indication = null,
-                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-            ) { onDismiss() }
-        ) {
-            AnimatedVisibility(
-                visible = entered,
-                enter = fadeIn() + scaleIn(initialScale = 0.62f),
-                modifier = Modifier.align(Alignment.BottomEnd)
-                    .padding(end = 41.dp, bottom = 40.dp)
-                    .offset(x = 112.dp, y = 112.dp)
-            ) {
-                Box(Modifier.size(224.dp), contentAlignment = Alignment.Center) {
-                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                        val outer = size.minDimension
-                        // Three equal radial sectors: Media, Layers and 3D.
-                        listOf(KColors.Row, KColors.Surface, KColors.Row).forEachIndexed { index, color ->
-                            drawArc(
-                                color = color,
-                                startAngle = -150f + index * 120f,
-                                sweepAngle = 120f,
-                                useCenter = true
-                            )
-                        }
-                        val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
-                        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
-                        drawCircle(KColors.Line, radius = outer / 2f, center = center, style = stroke)
-                        drawCircle(KColors.Line, radius = outer * 0.265f, center = center)
-                        for (angle in listOf(-150f, -30f, 90f)) {
-                            val rad = Math.toRadians(angle.toDouble())
-                            val inner = outer * 0.265f
-                            val p1 = androidx.compose.ui.geometry.Offset(
-                                center.x + kotlin.math.cos(rad).toFloat() * inner,
-                                center.y + kotlin.math.sin(rad).toFloat() * inner
-                            )
-                            val p2 = androidx.compose.ui.geometry.Offset(
-                                center.x + kotlin.math.cos(rad).toFloat() * (outer / 2f),
-                                center.y + kotlin.math.sin(rad).toFloat() * (outer / 2f)
-                            )
-                            drawLine(KColors.Line, p1, p2, strokeWidth = 2.dp.toPx())
-                        }
-                    }
-                    // Each option sits inside its own wedge; no floating circular buttons.
-                    AddWheelSectorItem(
-                        "Media", IconKind.VIDEO,
-                        Modifier.align(Alignment.TopCenter).offset(y = 22.dp)
-                    ) { onChoose("Media") }
-                    AddWheelSectorItem(
-                        "Layers", IconKind.GRID,
-                        Modifier.align(Alignment.BottomStart).offset(x = 23.dp, y = (-20).dp)
-                    ) { onChoose("Layers") }
-                    AddWheelSectorItem(
-                        "3D", IconKind.CAMERA,
-                        Modifier.align(Alignment.BottomEnd).offset(x = (-23).dp, y = (-20).dp)
-                    ) { onChoose("3D") }
-                    Box(
-                        Modifier.size(62.dp).clip(CircleShape)
-                            .background(KColors.Fab)
-                            .border(1.dp, KColors.Line, CircleShape)
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        KIcon(IconKind.PLUS, KColors.Text, Modifier.size(29.dp))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AddWheelSectorItem(
-    label: String,
-    icon: IconKind,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier.size(width = 76.dp, height = 66.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        KIcon(icon, KColors.Text, Modifier.size(25.dp))
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = KColors.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
