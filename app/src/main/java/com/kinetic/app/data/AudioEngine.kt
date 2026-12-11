@@ -432,7 +432,7 @@ class AudioEngine(context: Context) {
             if (lastTimestampFrame >= 0L && frame != lastTimestampFrame) timestampClockStable = true
             lastTimestampFrame = frame
             val writtenFrames = if (Build.VERSION.SDK_INT >= 24) {
-                runCatching { output.writtenFramesCount }.getOrDefault(frame)
+                totalFramesWritten
             } else output.playbackHeadPosition.toLong() and 0xffffffffL
             val queuedFrames = (writtenFrames - frame).coerceAtLeast(0L)
             val queuedMs = queuedFrames * 1000.0 / sampleRate.coerceAtLeast(1)
