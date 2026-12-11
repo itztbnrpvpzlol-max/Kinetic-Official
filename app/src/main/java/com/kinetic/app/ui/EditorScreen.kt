@@ -645,104 +645,50 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 ) { showLayers = false },
                 contentAlignment = Alignment.Center
             ) {
-                AnimatedVisibility(
-                    visible = true,
-                    enter = fadeIn() + scaleIn(initialScale = 0.82f)
-                ) {
+                AnimatedVisibility(visible = true, enter = fadeIn() + scaleIn(initialScale = 0.82f)) {
                     Box(Modifier.size(284.dp), contentAlignment = Alignment.Center) {
                         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                             val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
                             val radius = size.minDimension / 2f
-                            val colors = listOf(
-                                KColors.Row, KColors.Surface, KColors.Row,
-                                KColors.Surface, KColors.Row, KColors.Surface
-                            )
+                            val colors = listOf(KColors.Row, KColors.Surface, KColors.Row, KColors.Surface, KColors.Row, KColors.Surface)
                             colors.forEachIndexed { index, color ->
-                                drawArc(
-                                    color = color,
-                                    startAngle = -120f + index * 60f,
-                                    sweepAngle = 60f,
-                                    useCenter = true
-                                )
+                                drawArc(color, -120f + index * 60f, 60f, true)
                             }
-                            drawCircle(
-                                KColors.Line,
-                                radius = radius,
-                                center = center,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
-                            )
-                            drawCircle(KColors.Surface, radius = 43.dp.toPx(), center = center)
-                            drawCircle(
-                                KColors.Line,
-                                radius = 43.dp.toPx(),
-                                center = center,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
-                            )
+                            drawCircle(KColors.Line, radius, center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+                            drawCircle(KColors.Surface, 43.dp.toPx(), center)
+                            drawCircle(KColors.Line, 43.dp.toPx(), center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
                         }
-                        // Six icon-only actions, evenly spaced around the centre.
-                        AddLayerWheelButton("Text", IconKind.TEXT, Modifier.align(Alignment.TopCenter).offset(y = 34.dp)) {
+                        AddLayerWheelButton("Text", IconKind.TEXT, Modifier.align(Alignment.TopCenter).offset(y = 23.dp)) {
                             showLayers = false; pendingTextTool = "Edit"; editor.addText()
                         }
-                        AddLayerWheelButton("Solid", IconKind.SOLID, Modifier.align(Alignment.TopEnd).offset(x = (-34).dp, y = 58.dp)) {
+                        AddLayerWheelButton("Solid", IconKind.SOLID, Modifier.align(Alignment.TopEnd).offset(x = (-26).dp, y = 68.dp)) {
                             showLayers = false; editor.addSolid()
                         }
-                        AddLayerWheelButton("Adjustment", IconKind.ADJ, Modifier.align(Alignment.BottomEnd).offset(x = (-34).dp, y = (-58).dp)) {
+                        AddLayerWheelButton("Adjustment", IconKind.ADJ, Modifier.align(Alignment.BottomEnd).offset(x = (-26).dp, y = (-68).dp)) {
                             showLayers = false; editor.addAdjustment()
                         }
-                        AddLayerWheelButton("Null", IconKind.NULL, Modifier.align(Alignment.BottomCenter).offset(y = (-34).dp)) {
+                        AddLayerWheelButton("Null", IconKind.NULL, Modifier.align(Alignment.BottomCenter).offset(y = (-23).dp)) {
                             showLayers = false; editor.addNull()
                         }
-                        AddLayerWheelButton("Shape", IconKind.SHAPES, Modifier.align(Alignment.BottomStart).offset(x = 34.dp, y = (-58).dp)) {
+                        AddLayerWheelButton("Shape", IconKind.SHAPES, Modifier.align(Alignment.BottomStart).offset(x = 26.dp, y = (-68).dp)) {
                             showLayers = false; editor.addShape()
                         }
-                        AddLayerWheelButton("Vector", IconKind.VECTOR, Modifier.align(Alignment.TopStart).offset(x = 34.dp, y = 58.dp)) {
+                        AddLayerWheelButton("Vector", IconKind.VECTOR, Modifier.align(Alignment.TopStart).offset(x = 26.dp, y = 68.dp)) {
                             showLayers = false; editVectorId = editor.addVectorLayer()
                         }
                         Box(
                             Modifier.size(58.dp).clip(CircleShape)
-                                .background(KColors.Fab)
-                                .border(1.dp, KColors.Line, CircleShape)
-                                .clickable { showLayers = false },
+                                .background(androidx.compose.ui.graphics.Color(0xFFE53935))
+                                .clickable(onClick = { showLayers = false }),
                             contentAlignment = Alignment.Center
                         ) {
-                            KIcon(IconKind.PLUS, KColors.Text, Modifier.size(27.dp))
+                            KIcon(IconKind.CLOSE, KColors.Text, Modifier.size(27.dp))
                         }
                     }
                 }
             }
         }
     }
-    if (showCameraDialog) {
-        CameraSettingsDialog(
-            onDismiss = { showCameraDialog = false },
-            onCreate = { twoNode, zoom ->
-                showCameraDialog = false
-                editor.playing = false
-                openCameraPanelOnSelect = true
-                editor.addCamera(twoNode, zoom)
-            }
-        )
-    }
-    if (renameTarget != null) {
-        val target = renameTarget!!
-        TextInputDialog(
-            title = "Rename layer", initial = target.name,
-            onDone = { editor.renameLayer(target.id, it.trim().ifBlank { target.name }); renameTarget = null },
-            onDismiss = { renameTarget = null }
-        )
-    }
-    if (parentPicker) {
-        val target = editor.selected
-        ActionDialog("Set parent", { parentPicker = false }) {
-            DialogItem("No parent") { target?.let { editor.setParent(it.id, null) }; parentPicker = false }
-            editor.layers.filter { candidate ->
-                candidate.id != target?.id && target != null && !isDescendantOf(candidate, target.id, editor.layers.associateBy { it.id })
-            }.forEach { candidate ->
-                DialogItem(candidate.name) { target?.let { editor.setParent(it.id, candidate.id) }; parentPicker = false }
-            }
-        }
-    }
-    if (showRenderMenu) PreRenderDialog(editor) { showRenderMenu = false }
     if (showExport) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = { exportBackTick++ },
@@ -920,25 +866,17 @@ private fun AddLayerWheelButton(
     onClick: () -> Unit
 ) {
     Column(
-        modifier.size(width = 76.dp, height = 74.dp).clip(RoundedCornerShape(14.dp))
-            .background(KColors.Surface)
-            .border(1.dp, KColors.Line, RoundedCornerShape(14.dp))
+        modifier.size(width = 76.dp, height = 58.dp)
+            .clip(CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 3.dp, vertical = 5.dp),
+            .padding(horizontal = 2.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        KIcon(icon, KColors.Text, Modifier.size(27.dp))
+        KIcon(icon, KColors.Text, Modifier.size(25.dp))
         Spacer(Modifier.height(3.dp))
-        Text(
-            text = label,
-            color = KColors.Text,
-            fontSize = 9.sp,
-            lineHeight = 10.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false
-        )
+        Text(label, color = KColors.Text, fontSize = 9.sp, lineHeight = 10.sp,
+            fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
     }
 }
 
