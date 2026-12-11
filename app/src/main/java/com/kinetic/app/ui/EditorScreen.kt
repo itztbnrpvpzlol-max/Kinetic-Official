@@ -790,42 +790,58 @@ private fun AddWheelDialog(
 ) {
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
-    Dialog(onDismissRequest = onDismiss) {
-        AnimatedVisibility(
-            visible = entered,
-            enter = fadeIn() + scaleIn(initialScale = 0.72f)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        // Full-screen transparent layer lets the radial menu anchor to the dock's
+        // bottom-right corner instead of appearing in the middle of the display.
+        Box(
+            Modifier.fillMaxSize().clickable(
+                indication = null,
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            ) { onDismiss() }
         ) {
-            Box(
-                Modifier.size(304.dp).clip(CircleShape)
-                    .background(KColors.Surface.copy(alpha = 0.98f))
-                    .border(1.dp, KColors.Line, CircleShape),
-                contentAlignment = Alignment.Center
+            AnimatedVisibility(
+                visible = entered,
+                enter = fadeIn() + scaleIn(initialScale = 0.55f),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 74.dp)
             ) {
-                Box(
-                    Modifier.size(210.dp).clip(CircleShape)
-                        .background(KColors.Bg.copy(alpha = 0.72f))
-                        .border(1.dp, KColors.Line, CircleShape)
-                )
-                AddWheelItem(
-                    "Media", IconKind.VIDEO,
-                    Modifier.align(Alignment.TopCenter).padding(top = 24.dp)
-                ) { onChoose("Media") }
-                AddWheelItem(
-                    "Layers", IconKind.GRID,
-                    Modifier.align(Alignment.BottomEnd).padding(end = 26.dp, bottom = 42.dp)
-                ) { onChoose("Layers") }
-                AddWheelItem(
-                    "3D", IconKind.CAMERA,
-                    Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 42.dp)
-                ) { onChoose("3D") }
-                Box(
-                    Modifier.size(62.dp).clip(CircleShape)
-                        .background(KColors.Row)
-                        .border(1.dp, KColors.Line, CircleShape)
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
-                ) {
-                    KIcon(IconKind.CLOSE, KColors.Muted, Modifier.size(22.dp))
+                Box(Modifier.size(270.dp)) {
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        drawArc(
+                            color = KColors.Line,
+                            startAngle = 180f,
+                            sweepAngle = 270f,
+                            useCenter = false,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()),
+                            topLeft = androidx.compose.ui.geometry.Offset(12.dp.toPx(), 12.dp.toPx()),
+                            size = androidx.compose.ui.geometry.Size(246.dp.toPx(), 246.dp.toPx())
+                        )
+                    }
+                    AddWheelItem(
+                        "Media", IconKind.VIDEO,
+                        Modifier.align(Alignment.TopCenter).offset(x = (-8).dp, y = 10.dp)
+                    ) { onChoose("Media") }
+                    AddWheelItem(
+                        "Layers", IconKind.GRID,
+                        Modifier.align(Alignment.CenterStart).offset(x = 8.dp, y = 12.dp)
+                    ) { onChoose("Layers") }
+                    AddWheelItem(
+                        "3D", IconKind.CAMERA,
+                        Modifier.align(Alignment.BottomCenter).offset(x = 28.dp, y = (-8).dp)
+                    ) { onChoose("3D") }
+                    // The visual pivot is the actual dock + button position.
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).offset(x = (-3).dp, y = (-3).dp)
+                            .size(54.dp).clip(CircleShape)
+                            .background(KColors.Fab)
+                            .border(1.dp, KColors.Line, CircleShape)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        KIcon(IconKind.PLUS, KColors.Text, Modifier.size(25.dp))
+                    }
                 }
             }
         }
