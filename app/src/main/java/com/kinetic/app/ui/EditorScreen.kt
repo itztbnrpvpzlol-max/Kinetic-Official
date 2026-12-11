@@ -38,6 +38,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.Dialog
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.rotate
@@ -110,6 +114,8 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
     var showImport by remember { mutableStateOf(false) }
+    var showAddWheel by remember { mutableStateOf(false) }
+    var show3DMenu by remember { mutableStateOf(false) }
     var showCompSettings by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     var showRenderMenu by remember { mutableStateOf(false) }
@@ -530,6 +536,10 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                     }
                     "Layers" -> showLayers = true
                     "Import" -> showImport = true
+                    "Open wheel" -> showAddWheel = true
+                    "Media" -> { showAddWheel = false; showImport = true }
+                    "Layers" -> { showAddWheel = false; showLayers = true }
+                    "3D" -> { showAddWheel = false; show3DMenu = true }
                 }
             }
         }
@@ -565,6 +575,36 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
         }
     }
 
+    if (showAddWheel) {
+        AddWheelDialog(
+            onDismiss = { showAddWheel = false },
+            onChoose = { choice ->
+                when (choice) {
+                    "Media" -> { showAddWheel = false; showImport = true }
+                    "Layers" -> { showAddWheel = false; showLayers = true }
+                    "3D" -> { showAddWheel = false; show3DMenu = true }
+                }
+            }
+        )
+    }
+    if (show3DMenu) {
+        ModalBottomSheet(
+            onDismissRequest = { show3DMenu = false },
+            containerColor = KColors.Surface,
+            dragHandle = { Box(Modifier.padding(vertical = 8.dp).size(width = 42.dp, height = 4.dp).clip(CircleShape).background(KColors.Muted)) }
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+                Text("3D", color = KColors.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+                DialogItem("Camera") { show3DMenu = false; showCameraDialog = true }
+                DialogItem("3D Particles") {
+                    show3DMenu = false
+                    openParticlePanelOnSelect = true
+                    editor.addParticular()
+                }
+            }
+        }
+    }
     if (showImport) {
         MediaImportSheet(
                 onDismiss = { showImport = false },
@@ -599,10 +639,12 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
                 Text("ADD LAYER", color = KColors.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
-                DialogItem("Null object") { showLayers = false; editor.addNull() }
+                DialogItem("Text") { showLayers = false; pendingTextTool = "Edit"; editor.addText() }
+                DialogItem("Solid") { showLayers = false; editor.addSolid() }
                 DialogItem("Adjustment layer") { showLayers = false; editor.addAdjustment() }
-                DialogItem("Text") { showLayers = false; editor.addText() }
+                DialogItem("Null object") { showLayers = false; editor.addNull() }
                 DialogItem("Shape") { showLayers = false; editor.addShape() }
+                DialogItem("Vector") { showLayers = false; editVectorId = editor.addVectorLayer() }
             }
         }
     }
@@ -704,47 +746,16 @@ private fun TopBar(
 
 
 @Composable
-private fun FloatingEditingDock(active: String, hasSelection: Boolean, cameraSelected: Boolean, textSelected: Boolean, particleSelected: Boolean, onSelect: (String) -> Unit) {
-    // Keep Import inside the capsule, but visually separate it from the tools.
-    val tools = if (textSelected) {
-        listOf(
-            "Properties" to IconKind.SLIDERS,
-            "Edit" to IconKind.EDIT,
-            "Animate" to IconKind.MOTION,
-            "Effects" to IconKind.EFFECTS,
-        )
-    } else if (cameraSelected) {
-        listOf(
-            "Camera" to IconKind.CAMERA,
-            "Properties" to IconKind.SLIDERS
-        )
-    } else if (particleSelected) {
-        listOf(
-            "Properties" to IconKind.SLIDERS,
-            "Particles" to IconKind.PARTICLES,
-            "Effects" to IconKind.EFFECTS
-        )
-    } else if (hasSelection) {
-        listOf(
-            "Properties" to IconKind.SLIDERS,
-            "Speed" to IconKind.STOPWATCH,
-            "Volume" to IconKind.VOLUME,
-            "Effects" to IconKind.EFFECTS,
-            "Blending" to IconKind.BLEND,
-                        "Extract audio" to IconKind.WAVEFORM
-        )
-    } else {
-        listOf(
-            "Text" to IconKind.TEXT,
-            "Solid" to IconKind.SOLID,
-            "Adjustment" to IconKind.ADJ,
-            "Null" to IconKind.NULL,
-            "Shapes" to IconKind.SHAPES,
-            "Vector" to IconKind.VECTOR,
-            "Camera" to IconKind.CAMERA,
-            "3D Particles" to IconKind.PARTICLES
-        )
-    }
+private fun FloatingEditingDock(
+    active: String,
+    hasSelection: Boolean,
+    cameraSelected: Boolean,
+    textSelected: Boolean,
+    particleSelected: Boolean,
+    onSelect: (String) -> Unit
+) {
+    // The dock is intentionally reduced to its shell and the single add/import control.
+    // All creation actions are presented by the radial launcher, not duplicated here.
     val shape = RoundedCornerShape(32.dp)
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
@@ -755,47 +766,15 @@ private fun FloatingEditingDock(active: String, hasSelection: Boolean, cameraSel
                 .clip(shape)
                 .background(KColors.Row)
                 .border(1.dp, KColors.Line, shape)
-                .padding(horizontal = 6.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 7.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End
         ) {
-            Row(
-                Modifier.weight(1f).fillMaxHeight()
-                    .horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                tools.forEach { (label, icon) ->
-                    Column(
-                        Modifier.width(62.dp)
-                            .height(44.dp).clip(RoundedCornerShape(9.dp))
-                            .background(if (active == label || (label == "Vector" && active == "Masking")) KColors.Accent else Color.Transparent)
-                            .clickable { onSelect(label) }
-                            .padding(vertical = 3.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        val itemColor = if (active == label || (label == "Vector" && active == "Masking")) Color.White else if (label == "Extract audio") Color(0xFF438BFF) else KColors.Muted
-                        KIcon(icon, itemColor, Modifier.size(20.dp))
-                        Text(
-                            label,
-                            color = itemColor,
-                            fontSize = 8.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
             Box(
-                Modifier.padding(horizontal = 7.dp)
-                    .width(1.dp).height(34.dp)
-                    .background(KColors.Line)
-            )
-            Box(
-                Modifier.padding(start = 2.dp)
-                    .size(48.dp).clip(CircleShape)
+                Modifier.size(48.dp).clip(CircleShape)
                     .background(KColors.Fab)
                     .border(1.dp, KColors.Line, CircleShape)
-                    .clickable { onSelect("Import") },
+                    .clickable { onSelect("Open wheel") },
                 contentAlignment = Alignment.Center
             ) {
                 KIcon(IconKind.PLUS, KColors.Text, Modifier.size(23.dp))
@@ -803,6 +782,78 @@ private fun FloatingEditingDock(active: String, hasSelection: Boolean, cameraSel
         }
     }
 }
+
+@Composable
+private fun AddWheelDialog(
+    onDismiss: () -> Unit,
+    onChoose: (String) -> Unit
+) {
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    Dialog(onDismissRequest = onDismiss) {
+        AnimatedVisibility(
+            visible = entered,
+            enter = fadeIn() + scaleIn(initialScale = 0.72f)
+        ) {
+            Box(
+                Modifier.size(304.dp).clip(CircleShape)
+                    .background(KColors.Surface.copy(alpha = 0.98f))
+                    .border(1.dp, KColors.Line, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.size(210.dp).clip(CircleShape)
+                        .background(KColors.Bg.copy(alpha = 0.72f))
+                        .border(1.dp, KColors.Line, CircleShape)
+                )
+                AddWheelItem(
+                    "Media", IconKind.VIDEO,
+                    Modifier.align(Alignment.TopCenter).padding(top = 24.dp)
+                ) { onChoose("Media") }
+                AddWheelItem(
+                    "Layers", IconKind.GRID,
+                    Modifier.align(Alignment.BottomEnd).padding(end = 26.dp, bottom = 42.dp)
+                ) { onChoose("Layers") }
+                AddWheelItem(
+                    "3D", IconKind.CAMERA,
+                    Modifier.align(Alignment.BottomStart).padding(start = 26.dp, bottom = 42.dp)
+                ) { onChoose("3D") }
+                Box(
+                    Modifier.size(62.dp).clip(CircleShape)
+                        .background(KColors.Row)
+                        .border(1.dp, KColors.Line, CircleShape)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) {
+                    KIcon(IconKind.CLOSE, KColors.Muted, Modifier.size(22.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddWheelItem(
+    label: String,
+    icon: IconKind,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier.size(86.dp).clip(CircleShape)
+            .background(KColors.Row)
+            .border(1.dp, KColors.Line, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        KIcon(icon, KColors.Text, Modifier.size(25.dp))
+        Spacer(Modifier.height(5.dp))
+        Text(label, color = KColors.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 @Composable
 private fun ToolEditPanel(
     tool: String,
