@@ -875,11 +875,7 @@ private fun AddWheelDialog(
                     .padding(end = 16.dp, bottom = 24.dp)
             ) {
                 Column(
-                    modifier = Modifier.width(216.dp)
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                        ) {},
+                    modifier = Modifier.width(216.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
