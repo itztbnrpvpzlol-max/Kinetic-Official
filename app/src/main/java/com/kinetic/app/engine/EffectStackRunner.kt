@@ -173,26 +173,32 @@ object EffectStackRunner {
         if (key != null) cachedEffect(key)?.let { cached ->
             return runCatching { cached.bitmap.copy(Bitmap.Config.ARGB_8888, true) }.getOrNull()
         }
-        val output = runCatching { source.copy(Bitmap.Config.ARGB_8888, true) }.getOrNull() ?: return null
+        val input = if (source.config == Bitmap.Config.ARGB_8888 && source.isPremultiplied) {
+            source
+        } else {
+            runCatching { source.copy(Bitmap.Config.ARGB_8888, true) }.getOrNull() ?: return null
+        }
+        val buffer = scratch(bufferBytes)
         val applied = runCatching {
-            val buffer = scratch(bufferBytes)
-            output.copyPixelsToBuffer(buffer)
-            val count = EffectCraftNative.nativeProcessImage(
-                buffer, output.width, output.height, layerWidth.toDouble(), layerHeight.toDouble(), stackJson(active, time),
+            input.copyPixelsToBuffer(buffer)
+            EffectCraftNative.nativeProcessImage(
+                buffer, source.width, source.height, layerWidth.toDouble(), layerHeight.toDouble(), stackJson(active, time),
                 layerTime.toDouble(), frameRate.toDouble(), adjustment
             )
-            if (count > 0) {
-                buffer.rewind()
-                output.copyPixelsFromBuffer(buffer)
-            }
-            count
         }.getOrDefault(-1)
-        if (applied > 0) {
+        if (input !== source && !input.isRecycled) input.recycle()
+        if (applied <= 0) return null
+        buffer.rewind()
+        val output = runCatching { Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888) }.getOrNull()
+            ?: return null
+        return runCatching {
+            output.copyPixelsFromBuffer(buffer)
             if (key != null) rememberEffect(key, output)
-            return output
+            output
+        }.getOrElse {
+            if (!output.isRecycled) output.recycle()
+            null
         }
-        if (!output.isRecycled) output.recycle()
-        return null
     }
 
     /** An effected frame plus the room its effects took outside the layer, in layer units. */
