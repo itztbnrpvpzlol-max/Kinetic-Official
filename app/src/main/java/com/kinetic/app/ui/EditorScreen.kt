@@ -795,8 +795,8 @@ private fun AddWheelDialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        // Full-screen transparent layer lets the radial menu anchor to the dock's
-        // bottom-right corner instead of appearing in the middle of the display.
+        // The plus remains at the centre of the wheel, in the dock's bottom-right
+        // position. The segmented wheel grows out around it like a GTA weapon wheel.
         Box(
             Modifier.fillMaxSize().clickable(
                 indication = null,
@@ -805,43 +805,62 @@ private fun AddWheelDialog(
         ) {
             AnimatedVisibility(
                 visible = entered,
-                enter = fadeIn() + scaleIn(initialScale = 0.55f),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp)
+                enter = fadeIn() + scaleIn(initialScale = 0.62f),
+                modifier = Modifier.align(Alignment.BottomEnd)
+                    .padding(end = 8.dp, bottom = 8.dp)
+                    .offset(x = (-112).dp, y = (-112).dp)
             ) {
-                Box(Modifier.size(270.dp)) {
+                Box(Modifier.size(224.dp), contentAlignment = Alignment.Center) {
                     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                        drawArc(
-                            color = KColors.Line,
-                            startAngle = 180f,
-                            sweepAngle = 270f,
-                            useCenter = false,
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()),
-                            topLeft = androidx.compose.ui.geometry.Offset(12.dp.toPx(), 12.dp.toPx()),
-                            size = androidx.compose.ui.geometry.Size(246.dp.toPx(), 246.dp.toPx())
-                        )
+                        val outer = size.minDimension
+                        // Three equal radial sectors: Media, Layers and 3D.
+                        listOf(KColors.Row, KColors.Surface, KColors.Row).forEachIndexed { index, color ->
+                            drawArc(
+                                color = color,
+                                startAngle = -150f + index * 120f,
+                                sweepAngle = 120f,
+                                useCenter = true
+                            )
+                        }
+                        val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                        drawCircle(KColors.Line, radius = outer / 2f, center = center, style = stroke)
+                        drawCircle(KColors.Line, radius = outer * 0.265f, center = center)
+                        for (angle in listOf(-150f, -30f, 90f)) {
+                            val rad = Math.toRadians(angle.toDouble())
+                            val inner = outer * 0.265f
+                            val p1 = androidx.compose.ui.geometry.Offset(
+                                center.x + kotlin.math.cos(rad).toFloat() * inner,
+                                center.y + kotlin.math.sin(rad).toFloat() * inner
+                            )
+                            val p2 = androidx.compose.ui.geometry.Offset(
+                                center.x + kotlin.math.cos(rad).toFloat() * (outer / 2f),
+                                center.y + kotlin.math.sin(rad).toFloat() * (outer / 2f)
+                            )
+                            drawLine(KColors.Line, p1, p2, strokeWidth = 2.dp.toPx())
+                        }
                     }
-                    AddWheelItem(
+                    // Each option sits inside its own wedge; no floating circular buttons.
+                    AddWheelSectorItem(
                         "Media", IconKind.VIDEO,
-                        Modifier.align(Alignment.TopCenter).offset(x = (-8).dp, y = 10.dp)
+                        Modifier.align(Alignment.TopCenter).offset(y = 22.dp)
                     ) { onChoose("Media") }
-                    AddWheelItem(
+                    AddWheelSectorItem(
                         "Layers", IconKind.GRID,
-                        Modifier.align(Alignment.CenterStart).offset(x = 8.dp, y = 12.dp)
+                        Modifier.align(Alignment.BottomStart).offset(x = 23.dp, y = (-20).dp)
                     ) { onChoose("Layers") }
-                    AddWheelItem(
+                    AddWheelSectorItem(
                         "3D", IconKind.CAMERA,
-                        Modifier.align(Alignment.BottomCenter).offset(x = 28.dp, y = (-8).dp)
+                        Modifier.align(Alignment.BottomEnd).offset(x = (-23).dp, y = (-20).dp)
                     ) { onChoose("3D") }
-                    // The visual pivot is the actual dock + button position.
                     Box(
-                        Modifier.align(Alignment.BottomEnd).offset(x = (-3).dp, y = (-3).dp)
-                            .size(54.dp).clip(CircleShape)
+                        Modifier.size(62.dp).clip(CircleShape)
                             .background(KColors.Fab)
                             .border(1.dp, KColors.Line, CircleShape)
                             .clickable(onClick = onDismiss),
                         contentAlignment = Alignment.Center
                     ) {
-                        KIcon(IconKind.PLUS, KColors.Text, Modifier.size(25.dp))
+                        KIcon(IconKind.PLUS, KColors.Text, Modifier.size(29.dp))
                     }
                 }
             }
@@ -850,23 +869,22 @@ private fun AddWheelDialog(
 }
 
 @Composable
-private fun AddWheelItem(
+private fun AddWheelSectorItem(
     label: String,
     icon: IconKind,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Column(
-        modifier.size(86.dp).clip(CircleShape)
-            .background(KColors.Row)
-            .border(1.dp, KColors.Line, CircleShape)
+        modifier.size(width = 76.dp, height = 66.dp)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(8.dp),
+            .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         KIcon(icon, KColors.Text, Modifier.size(25.dp))
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(4.dp))
         Text(label, color = KColors.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
