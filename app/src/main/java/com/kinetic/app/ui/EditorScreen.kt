@@ -805,7 +805,7 @@ private fun AddWheelDialog(
             AnimatedVisibility(
                 visible = entered,
                 enter = fadeIn() + scaleIn(initialScale = 0.55f),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 74.dp)
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp)
             ) {
                 Box(Modifier.size(270.dp)) {
                     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
