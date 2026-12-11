@@ -281,7 +281,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
             var publishedFrame = (editor.time * uiFps).toInt()
             var publishedGeneration = playback.clockSnapshot().generation
             var lastAudioSyncMs = 0L
-            audio.sync(editor.projectPreviewLayers, editor.time, true)
+            audio.sync(editor.projectPreviewLayers, editor.time, true, editor.fps)
 
             while (editor.playing) {
                 delay(16L)
@@ -306,8 +306,8 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 publishedGeneration = clock.generation
 
                 val now = SystemClock.elapsedRealtime()
-                if (now - lastAudioSyncMs >= 33L) {
-                    audio.sync(editor.projectPreviewLayers, transportTime, playback.isPlaying())
+                if (now - lastAudioSyncMs >= 8L) {
+                    audio.sync(editor.projectPreviewLayers, transportTime, playback.isPlaying(), editor.fps)
                     lastAudioSyncMs = now
                 }
             }
@@ -317,7 +317,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 editor.time = editor.duration
                 editor.playing = false
             }
-            audio.sync(editor.projectPreviewLayers, editor.time, false)
+            audio.sync(editor.projectPreviewLayers, editor.time, false, editor.fps)
         } else {
             playback.pause()
             audio.pauseAll()
