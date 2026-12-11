@@ -140,4 +140,7 @@ dependencies {
     implementation("androidx.media3:media3-transformer:1.5.1")
     implementation("androidx.media3:media3-effect:1.5.1")
 
+    // Oboe native audio backend; Prefab exposes the CMake target.
+    implementation("com.google.oboe:oboe:1.9.3")
+
 }
