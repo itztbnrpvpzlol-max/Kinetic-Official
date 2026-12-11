@@ -454,7 +454,8 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 activeLayer != null,
                 activeLayer?.type == LayerType.CAMERA,
                 activeLayer?.type == LayerType.TEXT,
-                activeLayer?.type == LayerType.PARTICULAR
+                activeLayer?.type == LayerType.PARTICULAR,
+                showAddWheel
             ) { tool ->
                 dockTool = tool
                 when (tool) {
@@ -539,6 +540,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                     "Layers" -> showLayers = true
                     "Import" -> showImport = true
                     "Open wheel" -> showAddWheel = true
+                    "Close wheel" -> showAddWheel = false
                     "Media" -> { showAddWheel = false; showImport = true }
                     "Layers" -> { showAddWheel = false; showLayers = true }
                     "3D" -> { showAddWheel = false; show3DMenu = true }
@@ -644,6 +646,16 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
             }
         }
     }
+    if (showCameraDialog) {
+        CameraSettingsDialog(
+            onDismiss = { showCameraDialog = false },
+            onCreate = { twoNode, zoom ->
+                showCameraDialog = false
+                openCameraPanelOnSelect = true
+                editor.addCamera(twoNode, zoom)
+            }
+        )
+    }
     if (showImport) {
         MediaImportSheet(
                 onDismiss = { showImport = false },
@@ -708,7 +720,11 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                             showLayers = false; editor.addNull()
                         }
                         AddLayerWheelButton("Shape", IconKind.SHAPES, Modifier.align(Alignment.BottomStart).offset(x = 26.dp, y = (-68).dp)) {
-                            showLayers = false; editor.addShape()
+                            showLayers = false
+                            showToolPanel = false
+                            showPropertiesPanel = false
+                            dockTool = "Select"
+                            showShapePanel = true
                         }
                         AddLayerWheelButton("Vector", IconKind.VECTOR, Modifier.align(Alignment.TopStart).offset(x = 26.dp, y = 68.dp)) {
                             showLayers = false; editVectorId = editor.addVectorLayer()
@@ -799,6 +815,7 @@ private fun FloatingEditingDock(
     cameraSelected: Boolean,
     textSelected: Boolean,
     particleSelected: Boolean,
+    wheelOpen: Boolean,
     onSelect: (String) -> Unit
 ) {
     // Creation shortcuts move into the radial + wheel. Contextual controls for
@@ -884,12 +901,12 @@ private fun FloatingEditingDock(
             Box(
                 Modifier.padding(start = 2.dp)
                     .size(48.dp).clip(CircleShape)
-                    .background(KColors.Fab)
+                    .background(Color(0xFFE53935))
                     .border(1.dp, KColors.Line, CircleShape)
-                    .clickable { onSelect("Open wheel") },
+                    .clickable { onSelect(if (wheelOpen) "Close wheel" else "Open wheel") },
                 contentAlignment = Alignment.Center
             ) {
-                KIcon(IconKind.PLUS, KColors.Text, Modifier.size(23.dp))
+                KIcon(if (wheelOpen) IconKind.CLOSE else IconKind.PLUS, KColors.Text, Modifier.size(23.dp))
             }
         }
     }
