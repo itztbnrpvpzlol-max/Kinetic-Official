@@ -173,6 +173,7 @@ class AudioEngine(context: Context) {
         private var timestampClockStable = false
         private var lastTimestampFrame = -1L
         private var lastTelemetryLogMs = 0L
+        private var totalFramesWritten = 0L
         @Volatile private var prepareSucceeded = false
         // EffectCraft audio effects for this clip, and the recent raw input that is fed back in
         // as pre-roll so filters, delays and reverbs stay continuous across decoder blocks.
@@ -521,6 +522,7 @@ class AudioEngine(context: Context) {
                     "minBufferBytes=$minBuffer"
             )
             track = created
+            totalFramesWritten = 0L
             appliedSpeed = Float.NaN
             startHeadFrames = 0L
             trackStarted = false
@@ -616,6 +618,7 @@ class AudioEngine(context: Context) {
                 }
                 if (written > 0) {
                     remaining -= written
+                    totalFramesWritten += written.toLong() / (pcmChannelCount * bytesPerSample).coerceAtLeast(1)
                     if (!trackStarted && wantsPlayback) {
                         runCatching {
                             output.playbackParams = output.playbackParams.setSpeed(requestedSpeed)
