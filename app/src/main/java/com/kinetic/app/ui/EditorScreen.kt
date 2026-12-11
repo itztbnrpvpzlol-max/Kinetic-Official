@@ -850,6 +850,7 @@ private fun FloatingEditingDock(
     }
 }
 
+@Composable
 private fun AddWheelDialog(
     onDismiss: () -> Unit,
     onChoose: (String) -> Unit
