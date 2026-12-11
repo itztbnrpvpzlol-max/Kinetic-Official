@@ -680,22 +680,22 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                             )
                         }
                         // Six icon-only actions, evenly spaced around the centre.
-                        AddLayerWheelButton(IconKind.TEXT, Modifier.align(Alignment.TopCenter).offset(y = 34.dp)) {
+                        AddLayerWheelButton("Text", IconKind.TEXT, Modifier.align(Alignment.TopCenter).offset(y = 34.dp)) {
                             showLayers = false; pendingTextTool = "Edit"; editor.addText()
                         }
-                        AddLayerWheelButton(IconKind.SOLID, Modifier.align(Alignment.TopEnd).offset(x = (-34).dp, y = 58.dp)) {
+                        AddLayerWheelButton("Solid", IconKind.SOLID, Modifier.align(Alignment.TopEnd).offset(x = (-34).dp, y = 58.dp)) {
                             showLayers = false; editor.addSolid()
                         }
-                        AddLayerWheelButton(IconKind.ADJ, Modifier.align(Alignment.BottomEnd).offset(x = (-34).dp, y = (-58).dp)) {
+                        AddLayerWheelButton("Adjustment", IconKind.ADJ, Modifier.align(Alignment.BottomEnd).offset(x = (-34).dp, y = (-58).dp)) {
                             showLayers = false; editor.addAdjustment()
                         }
-                        AddLayerWheelButton(IconKind.NULL, Modifier.align(Alignment.BottomCenter).offset(y = (-34).dp)) {
+                        AddLayerWheelButton("Null", IconKind.NULL, Modifier.align(Alignment.BottomCenter).offset(y = (-34).dp)) {
                             showLayers = false; editor.addNull()
                         }
-                        AddLayerWheelButton(IconKind.SHAPES, Modifier.align(Alignment.BottomStart).offset(x = 34.dp, y = (-58).dp)) {
+                        AddLayerWheelButton("Shape", IconKind.SHAPES, Modifier.align(Alignment.BottomStart).offset(x = 34.dp, y = (-58).dp)) {
                             showLayers = false; editor.addShape()
                         }
-                        AddLayerWheelButton(IconKind.VECTOR, Modifier.align(Alignment.TopStart).offset(x = 34.dp, y = 58.dp)) {
+                        AddLayerWheelButton("Vector", IconKind.VECTOR, Modifier.align(Alignment.TopStart).offset(x = 34.dp, y = 58.dp)) {
                             showLayers = false; editVectorId = editor.addVectorLayer()
                         }
                         Box(
@@ -914,18 +914,31 @@ private fun FloatingEditingDock(
 
 @Composable
 private fun AddLayerWheelButton(
+    label: String,
     icon: IconKind,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Box(
-        modifier.size(58.dp).clip(CircleShape)
+    Column(
+        modifier.size(width = 76.dp, height = 74.dp).clip(RoundedCornerShape(14.dp))
             .background(KColors.Surface)
-            .border(1.dp, KColors.Line, CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
+            .border(1.dp, KColors.Line, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 3.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        KIcon(icon, KColors.Text, Modifier.size(29.dp))
+        KIcon(icon, KColors.Text, Modifier.size(27.dp))
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = label,
+            color = KColors.Text,
+            fontSize = 9.sp,
+            lineHeight = 10.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
