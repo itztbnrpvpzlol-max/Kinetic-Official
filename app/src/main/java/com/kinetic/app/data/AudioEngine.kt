@@ -160,7 +160,10 @@ class AudioEngine(context: Context) {
                 playerUris[layer.id] = uri
             }
             // Keep audio on the exact same timeline time as the video transport clock.
-            val targetMs = sourcePositionMs(layer, audioTimelineTime)
+            // Start the clip 0.6 frames early to offset output latency, but keep
+            // the source cursor tied to the real transport time. Advancing both
+            // clocks would skip the first 0.6 frames of source audio.
+            val targetMs = sourcePositionMs(layer, time)
             player.sync(targetMs, layer.speedAt(audioTimelineTime), clipVolume, layer.effectStack, audioTimelineTime)
         }
         players.keys.filter { it !in activeIds }.toList().forEach(::releasePlayer)
