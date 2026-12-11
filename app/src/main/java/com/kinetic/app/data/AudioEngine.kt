@@ -81,6 +81,43 @@ class AudioEngine(context: Context) {
         ready
     }
 
+    /**
+     * Decode and queue a short PCM pre-roll for every audio-bearing layer active
+     * at the playhead. The transport clock is not started until this completes,
+     * so decoder startup is no longer counted as playback time.
+     */
+    suspend fun primeForPlayback(layers: List<Layer>, time: Float) = withContext(Dispatchers.IO) {
+        if (released.get()) return@withContext
+        val targets = mutableListOf<AudioClipPlayer>()
+        for (layer in layers) {
+            val uri = layer.uri ?: continue
+            if (layer.type != LayerType.AUDIO && layer.type != LayerType.VIDEO) continue
+            if (!layer.visible || !layer.activeAt(time) || layer.volumeAt(time) <= 0f) continue
+            var player = players[layer.id]
+            if (player != null && playerUris[layer.id] != uri) {
+                releasePlayer(layer.id)
+                player = null
+            }
+            if (player == null) {
+                player = preparedPlayers.remove(uri) ?: AudioClipPlayer(appContext, Uri.parse(uri))
+                players[layer.id] = player
+                playerUris[layer.id] = uri
+            }
+            if (player.awaitPrepared()) {
+                player.prime(
+                    sourcePositionMs(layer, time),
+                    layer.speedAt(time),
+                    layer.volumeAt(time),
+                    layer.effectStack,
+                    time
+                )
+                targets += player
+            }
+        }
+        // Bound the wait: a silent/unsupported video track must never prevent preview playback.
+        targets.forEach { it.awaitPrimed(PREBUFFER_TIMEOUT_MS) }
+    }
+
     fun sync(layers: List<Layer>, time: Float, playing: Boolean) {
         if (released.get()) return
         val now = SystemClock.elapsedRealtime()
@@ -154,6 +191,9 @@ class AudioEngine(context: Context) {
         private val lock = Object()
         @Volatile private var closed = false
         @Volatile private var wantsPlayback = false
+        @Volatile private var wantsPrime = false
+        @Volatile private var prebufferReady = false
+        @Volatile private var primedPositionMs = -1L
         @Volatile private var pendingSeekMs = -1L
         @Volatile private var requestedSpeed = 1f
         @Volatile private var requestedVolume = 1f
@@ -231,6 +271,38 @@ class AudioEngine(context: Context) {
             }
         }
 
+        fun prime(
+            positionMs: Long,
+            speed: Float,
+            volume: Float,
+            effects: List<EffectInstance>,
+            time: Float
+        ) {
+            if (closed) return
+            audioStack = EffectStackRunner.audioEffects(effects)
+            audioTime = time
+            requestedSpeed = speed.coerceIn(0.1f, 4f)
+            requestedVolume = volume.coerceIn(0f, 2f)
+            if (prebufferReady && abs(positionMs - primedPositionMs) <= 35L) return
+            pendingSeekMs = positionMs
+            primedPositionMs = positionMs
+            prebufferReady = false
+            wantsPrime = true
+            synchronized(lock) { lock.notifyAll() }
+        }
+
+        fun awaitPrimed(timeoutMs: Long): Boolean {
+            val deadline = SystemClock.elapsedRealtime() + timeoutMs
+            synchronized(lock) {
+                while (!closed && !prebufferReady) {
+                    val remaining = deadline - SystemClock.elapsedRealtime()
+                    if (remaining <= 0L) return false
+                    lock.wait(remaining)
+                }
+            }
+            return prebufferReady
+        }
+
         fun sync(positionMs: Long, speed: Float, volume: Float, effects: List<EffectInstance>, time: Float) {
             if (closed) return
             audioStack = EffectStackRunner.audioEffects(effects)
@@ -240,10 +312,12 @@ class AudioEngine(context: Context) {
             val now = SystemClock.elapsedRealtime()
             val currentTrack = track
             if (!wantsPlayback) {
-                // Seek only on the transition from paused to playing. Replacing
-                // this request every UI sync tick while the decoder starts can
-                // repeatedly flush MediaCodec before it emits its first PCM block.
-                pendingSeekMs = positionMs
+                // Keep the pre-rolled PCM if it represents this exact clip position.
+                // Otherwise seek once; never flush the decoder on every startup tick.
+                if (!prebufferReady || abs(positionMs - primedPositionMs) > 35L) {
+                    pendingSeekMs = positionMs
+                    prebufferReady = false
+                }
             } else if (currentTrack != null && trackStarted) {
                 val head = currentTrack.playbackHeadPosition.toLong() and 0xffffffffL
                 val elapsedFrames = (head - startHeadFrames).coerceAtLeast(0L)
@@ -259,11 +333,13 @@ class AudioEngine(context: Context) {
             }
             lastSyncMs = now
             wantsPlayback = true
+            wantsPrime = false
             synchronized(lock) { lock.notifyAll() }
         }
 
         fun pause() {
             wantsPlayback = false
+            wantsPrime = false
             synchronized(lock) { lock.notifyAll() }
         }
 
@@ -299,6 +375,8 @@ class AudioEngine(context: Context) {
                         pendingSeekMs = -1L
                         runCatching { track?.pause(); track?.flush() }
                         trackStarted = false
+                        prebufferReady = false
+                        totalFramesWritten = 0L
                         effectHistory = FloatArray(0); dropBeforeUs = seek * 1_000L
                         extractor.seekTo(seek * 1000L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
                         codec.flush()
@@ -308,10 +386,10 @@ class AudioEngine(context: Context) {
                         startHeadFrames = 0L
                     }
 
-                    if (!wantsPlayback) {
+                    if (!wantsPlayback && !wantsPrime) {
                         runCatching { track?.pause() }
                         synchronized(lock) {
-                            if (!closed && !wantsPlayback && pendingSeekMs < 0L) lock.wait(12L)
+                            if (!closed && !wantsPlayback && !wantsPrime && pendingSeekMs < 0L) lock.wait(12L)
                         }
                         continue
                     }
@@ -608,7 +686,23 @@ class AudioEngine(context: Context) {
                 runCatching { applyAudioEffects(buffer, buffer.position(), remaining, presentationTimeUs) }
             } else if (effectHistory.isNotEmpty()) effectHistory = FloatArray(0)
 
-            while (remaining > 0 && !closed && wantsPlayback) {
+            while (remaining > 0 && !closed && (wantsPlayback || wantsPrime)) {
+                if (wantsPrime && !wantsPlayback && prebufferReady) {
+                    synchronized(lock) {
+                        while (!closed && !wantsPlayback && prebufferReady) lock.wait()
+                    }
+                    continue
+                }
+                if (wantsPlayback && !trackStarted) {
+                    runCatching {
+                        output.setVolume(requestedVolume.coerceIn(0f, 1f))
+                        output.playbackParams = output.playbackParams.setSpeed(requestedSpeed)
+                        appliedSpeed = requestedSpeed
+                        startHeadFrames = output.playbackHeadPosition.toLong() and 0xffffffffL
+                        output.play()
+                        trackStarted = true
+                    }
+                }
                 runCatching { output.setVolume(requestedVolume.coerceIn(0f, 1f)) }
                 val written = runCatching {
                     output.write(buffer, remaining, AudioTrack.WRITE_NON_BLOCKING)
@@ -619,14 +713,15 @@ class AudioEngine(context: Context) {
                 if (written > 0) {
                     remaining -= written
                     totalFramesWritten += written.toLong() / (pcmChannelCount * bytesPerSample).coerceAtLeast(1)
-                    if (!trackStarted && wantsPlayback) {
-                        runCatching {
-                            output.playbackParams = output.playbackParams.setSpeed(requestedSpeed)
-                            appliedSpeed = requestedSpeed
+                    if (wantsPrime && !wantsPlayback) {
+                        val head = output.playbackHeadPosition.toLong() and 0xffffffffL
+                        val queued = (totalFramesWritten - head).coerceAtLeast(0L)
+                        val required = (sampleRate * PREBUFFER_MS / 1000L).coerceAtLeast(1L)
+                        if (queued >= required) {
+                            prebufferReady = true
+                            wantsPrime = false
+                            synchronized(lock) { lock.notifyAll() }
                         }
-                        startHeadFrames = output.playbackHeadPosition.toLong() and 0xffffffffL
-                        output.play()
-                        trackStarted = true
                     }
                 } else if (written == AudioTrack.ERROR_DEAD_OBJECT) {
                     // A dead sink otherwise leaves this non-blocking loop waiting
@@ -649,7 +744,7 @@ class AudioEngine(context: Context) {
                     return
                 } else {
                     synchronized(lock) {
-                        if (!closed && wantsPlayback && pendingSeekMs < 0L) lock.wait(2L)
+                        if (!closed && (wantsPlayback || wantsPrime) && pendingSeekMs < 0L) lock.wait(2L)
                     }
                 }
             }
@@ -659,9 +754,11 @@ class AudioEngine(context: Context) {
     companion object {
         // Allow normal AudioTrack scheduling jitter before flushing the decoder.
         // Frequent 24 ms corrections repeatedly discarded queued PCM and sounded laggy.
-        private const val DRIFT_CORRECTION_MS = 80L
-        private const val CORRECTION_COOLDOWN_MS = 240L
+        private const val DRIFT_CORRECTION_MS = 35L
+        private const val CORRECTION_COOLDOWN_MS = 100L
         private const val PREPARE_TIMEOUT_MS = 8_000L
+        private const val PREBUFFER_MS = 80L
+        private const val PREBUFFER_TIMEOUT_MS = 1_400L
         private const val IDLE_PLAYER_RELEASE_MS = 2_500L
     }
 }
