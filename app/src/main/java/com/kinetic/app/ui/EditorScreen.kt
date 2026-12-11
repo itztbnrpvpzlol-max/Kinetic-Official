@@ -807,8 +807,8 @@ private fun AddWheelDialog(
                 visible = entered,
                 enter = fadeIn() + scaleIn(initialScale = 0.62f),
                 modifier = Modifier.align(Alignment.BottomEnd)
-                    .padding(end = 8.dp, bottom = 8.dp)
-                    .offset(x = (-112).dp, y = (-112).dp)
+                    .padding(end = 41.dp, bottom = 40.dp)
+                    .offset(x = 112.dp, y = 112.dp)
             ) {
                 Box(Modifier.size(224.dp), contentAlignment = Alignment.Center) {
                     androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
