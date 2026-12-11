@@ -861,66 +861,39 @@ private fun AddWheelDialog(
         onDismissRequest = onDismiss,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        // The plus remains at the centre of the wheel, in the dock's bottom-right
-        // position. The segmented wheel grows out around it like a GTA weapon wheel.
         Box(
             Modifier.fillMaxSize().clickable(
                 indication = null,
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             ) { onDismiss() }
         ) {
+            // Compact menu sits directly above the dock control and stays on-screen.
             AnimatedVisibility(
                 visible = entered,
-                enter = fadeIn() + scaleIn(initialScale = 0.62f),
+                enter = fadeIn() + scaleIn(initialScale = 0.88f),
                 modifier = Modifier.align(Alignment.BottomEnd)
-                    .padding(end = 41.dp, bottom = 40.dp)
-                    .offset(x = 112.dp, y = 112.dp)
+                    .padding(end = 16.dp, bottom = 24.dp)
             ) {
-                Box(Modifier.size(224.dp), contentAlignment = Alignment.Center) {
-                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                        val outer = size.minDimension
-                        // Three equal radial sectors: Media, Layers and 3D.
-                        listOf(KColors.Row, KColors.Surface, KColors.Row).forEachIndexed { index, color ->
-                            drawArc(
-                                color = color,
-                                startAngle = -150f + index * 120f,
-                                sweepAngle = 120f,
-                                useCenter = true
-                            )
-                        }
-                        val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
-                        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
-                        drawCircle(KColors.Line, radius = outer / 2f, center = center, style = stroke)
-                        drawCircle(KColors.Line, radius = outer * 0.265f, center = center)
-                        for (angle in listOf(-150f, -30f, 90f)) {
-                            val rad = Math.toRadians(angle.toDouble())
-                            val inner = outer * 0.265f
-                            val p1 = androidx.compose.ui.geometry.Offset(
-                                center.x + kotlin.math.cos(rad).toFloat() * inner,
-                                center.y + kotlin.math.sin(rad).toFloat() * inner
-                            )
-                            val p2 = androidx.compose.ui.geometry.Offset(
-                                center.x + kotlin.math.cos(rad).toFloat() * (outer / 2f),
-                                center.y + kotlin.math.sin(rad).toFloat() * (outer / 2f)
-                            )
-                            drawLine(KColors.Line, p1, p2, strokeWidth = 2.dp.toPx())
-                        }
+                Column(
+                    modifier = Modifier.width(216.dp)
+                        .clickable(
+                            indication = null,
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        ) {},
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AddWheelSectorItem("Media", IconKind.VIDEO) { onChoose("Media") }
+                        AddWheelSectorItem("Layers", IconKind.GRID) { onChoose("Layers") }
+                        AddWheelSectorItem("3D", IconKind.CAMERA) { onChoose("3D") }
                     }
-                    // Each option sits inside its own wedge; no floating circular buttons.
-                    AddWheelSectorItem(
-                        "Media", IconKind.VIDEO,
-                        Modifier.align(Alignment.TopCenter).offset(y = 22.dp)
-                    ) { onChoose("Media") }
-                    AddWheelSectorItem(
-                        "Layers", IconKind.GRID,
-                        Modifier.align(Alignment.BottomStart).offset(x = 23.dp, y = (-20).dp)
-                    ) { onChoose("Layers") }
-                    AddWheelSectorItem(
-                        "3D", IconKind.CAMERA,
-                        Modifier.align(Alignment.BottomEnd).offset(x = (-23).dp, y = (-20).dp)
-                    ) { onChoose("3D") }
+                    Spacer(Modifier.height(8.dp))
                     Box(
-                        Modifier.size(62.dp).clip(CircleShape)
+                        Modifier.align(Alignment.End).size(62.dp).clip(CircleShape)
                             .background(KColors.Fab)
                             .border(1.dp, KColors.Line, CircleShape)
                             .clickable(onClick = onDismiss),
@@ -938,20 +911,21 @@ private fun AddWheelDialog(
 private fun AddWheelSectorItem(
     label: String,
     icon: IconKind,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Column(
-        modifier.size(width = 76.dp, height = 66.dp)
+        Modifier.size(width = 64.dp, height = 66.dp)
             .clip(RoundedCornerShape(12.dp))
+            .background(KColors.Surface)
+            .border(1.dp, KColors.Line, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        KIcon(icon, KColors.Text, Modifier.size(25.dp))
+        KIcon(icon, KColors.Text, Modifier.size(24.dp))
         Spacer(Modifier.height(4.dp))
-        Text(label, color = KColors.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = KColors.Text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
