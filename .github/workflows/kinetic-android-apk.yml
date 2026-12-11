@@ -29,7 +29,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Cache FFmpeg native libraries
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/cpp/ffmpeg/prebuilt/${{ matrix.abi }}
+          key: kinetic-ffmpeg-9.0.2-${{ matrix.abi }}-ndk26.1.10909125-v1
+
       - name: Install Android NDK and build tools
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -48,13 +56,6 @@ jobs:
             sleep 10
           done
           echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/26.1.10909125" >> "${GITHUB_ENV}"
-
-      - name: Cache FFmpeg native libraries
-        id: ffmpeg-cache
-        uses: actions/cache@v4
-        with:
-          path: app/src/main/cpp/ffmpeg/prebuilt/${{ matrix.abi }}
-          key: kinetic-ffmpeg-9.0.2-${{ matrix.abi }}-ndk26.1.10909125-v1
 
       - name: Build FFmpeg from verified upstream source
         if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
@@ -101,7 +102,6 @@ jobs:
           set -euo pipefail
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           for attempt in 1 2 3; do
-            rm -rf "${ANDROID_HOME}/ndk/26.1.10909125"
             if { yes || true; } | "${SDKMANAGER}" --install "platforms;android-36" "build-tools;36.0.0" "ndk;26.1.10909125" "cmake;3.22.1"; then
               test -x "${ANDROID_HOME}/ndk/26.1.10909125/ndk-build"
               test -d "${ANDROID_HOME}/platforms/android-36"
@@ -152,6 +152,8 @@ jobs:
             ~/.cargo/bin
             ~/.cargo/registry
             ~/.cargo/git
+            ~/.rustup/toolchains
+            ~/.rustup/update-hashes
             native/effectcraft-android/target
           key: kinetic-effectcraft-${{ hashFiles('native/effectcraft-android/Cargo.lock') }}-v1
 
