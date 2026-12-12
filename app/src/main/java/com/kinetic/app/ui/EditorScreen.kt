@@ -901,12 +901,12 @@ private fun FloatingEditingDock(
             Box(
                 Modifier.padding(start = 2.dp)
                     .size(48.dp).clip(CircleShape)
-                    .background(Color(0xFFE53935))
+                    .background(KColors.Fab)
                     .border(1.dp, KColors.Line, CircleShape)
                     .clickable { onSelect(if (wheelOpen) "Close wheel" else "Open wheel") },
                 contentAlignment = Alignment.Center
             ) {
-                KIcon(if (wheelOpen) IconKind.CLOSE else IconKind.PLUS, KColors.Text, Modifier.size(23.dp))
+                KIcon(IconKind.PLUS, KColors.Text, Modifier.size(23.dp))
             }
         }
     }
