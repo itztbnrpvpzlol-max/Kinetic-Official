@@ -41,7 +41,7 @@ class AndroidPortManager(context: Context) {
             val entries = LinkedHashMap<String, ByteArray>()
             var total = 0L
             val input = app.contentResolver.openInputStream(uri)
-                ?: return InstallResult.Failure("Cannot open selected port package.")
+                ?: throw IllegalArgumentException("Cannot open selected port package.")
             input.use { raw ->
                 ZipInputStream(raw).use { zip ->
                     var count = 0
@@ -50,7 +50,7 @@ class AndroidPortManager(context: Context) {
                         if (entry.isDirectory) continue
                         count++
                         require(count <= MAX_ENTRIES) { "Port archive contains too many files." }
-                        val name = entry.name.replace('\\\\', '/')
+                        val name = entry.name.replace('\\', '/')
                         require(!name.startsWith("/") && name.split('/').none { it == ".." || it.isBlank() }) {
                             "Unsafe path in port archive."
                         }
