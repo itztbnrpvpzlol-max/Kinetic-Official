@@ -19,7 +19,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
@@ -136,7 +135,6 @@ fun ExternalPluginPanelDialog(
     onDismiss: () -> Unit,
     onMessage: (String) -> Unit
 ) {
-    LocalContext.current
     val webViewState = remember { mutableStateOf<WebView?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
