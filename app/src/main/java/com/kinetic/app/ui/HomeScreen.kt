@@ -36,7 +36,6 @@ fun HomeScreen(
     newCompDefaults: CompSettings,
     onNewComposition: (CompSettings) -> Unit,
     onImportProject: () -> Unit,
-    onImportPlugin: () -> Unit,
     onBackupProjects: () -> Unit,
     onRestoreBackup: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -58,7 +57,6 @@ fun HomeScreen(
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ActionButton("Import Project", onImportProject, Modifier.weight(1f))
-                ActionButton("Import Plugin", onImportPlugin, Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
