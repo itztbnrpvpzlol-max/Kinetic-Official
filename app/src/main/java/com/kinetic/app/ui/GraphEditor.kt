@@ -336,7 +336,7 @@ private fun CurveEditor(
 
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(KColors.Bg)) {
-            // ---- canvas
+            // ---- graph canvas. Controls live in the separate right rail so they never cover data.
             Canvas(Modifier.fillMaxSize().clipToBounds().pointerInput(Unit) {
                 val pad = 12.dp.toPx()
                 val rail = 14.dp.toPx()
@@ -353,13 +353,17 @@ private fun CurveEditor(
                     var handle = 0
                     var valueIndex = -1
                     val hit = 46.dp.toPx()
-                    if (latestMode == GraphMode.EASE) {
+                    if (latestMode == GraphMode.EASE || latestMode == GraphMode.VALUE) {
                         if (key.family() == KeyType.BEZIER) {
                             val h = easeHandles(key)
-                            val p1 = g.pt(h[0], h[1]); val p2 = g.pt(h[2], h[3])
+                            val p1 = if (latestMode == GraphMode.EASE) g.pt(h[0], h[1])
+                                else g.valuePt(h[0], key.v + (ks[s + 1].v - key.v) * h[1])
+                            val p2 = if (latestMode == GraphMode.EASE) g.pt(h[2], h[3])
+                                else g.valuePt(h[2], key.v + (ks[s + 1].v - key.v) * h[3])
                             val d1 = (down.position - p1).getDistance(); val d2 = (down.position - p2).getDistance()
                             if (min(d1, d2) <= hit) handle = if (d1 <= d2) 1 else 2
-                        } else {
+                        }
+                        if (latestMode == GraphMode.EASE && handle == 0) {
                             val ph = paramHandles(key, g)
                             var best = hit
                             for (i in 0..1) ph[i]?.let { p ->
@@ -367,10 +371,11 @@ private fun CurveEditor(
                                 if (d <= best) { best = d; handle = 3 + i }
                             }
                         }
-                    } else if (latestMode == GraphMode.VALUE) {
-                        val p0 = g.valuePt(0f, ks[s].v); val p1 = g.valuePt(1f, ks[s + 1].v)
-                        val d0 = (down.position - p0).getDistance(); val d1 = (down.position - p1).getDistance()
-                        if (min(d0, d1) <= hit) valueIndex = if (d0 <= d1) s else s + 1
+                        if (latestMode == GraphMode.VALUE) {
+                            val p0 = g.valuePt(0f, ks[s].v); val p1 = g.valuePt(1f, ks[s + 1].v)
+                            val d0 = (down.position - p0).getDistance(); val d1 = (down.position - p1).getDistance()
+                            if (min(d0, d1) <= hit) valueIndex = if (d0 <= d1) s else s + 1
+                        }
                     }
                     if (handle == 0 && valueIndex < 0) return@awaitEachGesture
                     down.consume()
@@ -386,10 +391,16 @@ private fun CurveEditor(
                     fun move(pos: Offset) {
                         when (handle) {
                             1, 2 -> {
-                                val nx = ((pos.x - g.left) / g.w).coerceIn(0f, 1f)
-                                val ny = g.unY(pos.y).coerceIn(g.easeLo + 0.02f, g.easeHi - 0.02f)
+                                val nx = ((pos.x - g.left) / g.w).coerceIn(0.001f, 0.999f)
+                                val ny = if (latestMode == GraphMode.EASE) {
+                                    g.unY(pos.y).coerceIn(g.easeLo + 0.02f, g.easeHi - 0.02f)
+                                } else {
+                                    val delta = latestShown[s + 1].v - latestShown[s].v
+                                    if (abs(delta) < 0.0001f) 0.5f
+                                    else ((g.unValue(pos.y) - latestShown[s].v) / delta).coerceIn(-2f, 3f)
+                                }
                                 val sy = snap(ny, floatArrayOf(0f, 1f), 0.035f)
-                                val sx = snap(nx, floatArrayOf(0f, 1f / 3f, 0.5f, 2f / 3f, 1f), 0.02f)
+                                val sx = snap(nx, floatArrayOf(1f / 3f, 0.5f, 2f / 3f), 0.02f)
                                 val updated = if (handle == 1) base.copy(x1 = sx, y1 = sy) else base.copy(x2 = sx, y2 = sy)
                                 applyLive(s, updated)
                                 base = updated
@@ -423,49 +434,55 @@ private fun CurveEditor(
                 drawCurveScene(shown, seg, mode, activeHandle, dragRange)
             }
 
-            // ---- overlays
-            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { ModeSwitch(mode, onMode) }
-            Column(Modifier.align(Alignment.TopStart).padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            // ---- compact control rail on the right; graph retains the remaining width.
+            Column(Modifier.align(Alignment.CenterEnd).width(76.dp).fillMaxHeight()
+                .background(KColors.Bg).padding(horizontal = 4.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                ModeSwitch(mode, onMode)
                 if (mode == GraphMode.EASE) {
                     val family = a.family()
                     val presets = (presetsByType[family] ?: emptyList()) + userPresets.filter {
                         (if (it.type == KeyType.LINEAR || it.type == KeyType.HOLD) KeyType.BEZIER else it.type) == family
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box {
-                            Row(Modifier.clip(RoundedCornerShape(9.dp)).background(KColors.Surface)
-                                .border(1.dp, KColors.Line, RoundedCornerShape(9.dp)).clickable { typeMenu = true }
-                                .padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                CurveGlyph(a, true, Modifier.size(width = 16.dp, height = 11.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(curveTypes.first { it.first == family }.second, color = KColors.Text, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                                KIcon(IconKind.CHEVRON_DOWN, KColors.Muted, Modifier.size(10.dp))
+                            Row(Modifier.clip(RoundedCornerShape(7.dp)).background(KColors.Surface)
+                                .clickable { typeMenu = true }.padding(horizontal = 5.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                CurveGlyph(a, false, Modifier.size(width = 24.dp, height = 16.dp))
+                                KIcon(IconKind.CHEVRON_DOWN, KColors.Muted, Modifier.size(9.dp))
                             }
                             DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }, containerColor = KColors.Surface) {
                                 curveTypes.forEach { (type, label) ->
                                     DropdownMenuItem(
-                                        leadingIcon = { CurveGlyph(typeSample(type), type == family, Modifier.size(width = 22.dp, height = 14.dp)) },
-                                        text = { Text(label, color = if (type == family) Color.White else KColors.Text, fontSize = 12.sp,
-                                            fontWeight = if (type == family) FontWeight.SemiBold else FontWeight.Normal) },
+                                        leadingIcon = { CurveGlyph(typeSample(type), type == family, Modifier.size(width = 34.dp, height = 22.dp)) },
+                                        text = { Text(label, color = if (type == family) Color.White else KColors.Text, fontSize = 11.sp) },
                                         onClick = { typeMenu = false; if (type != family) applyDiscrete(switchType(a, type)) }
                                     )
                                 }
                             }
                         }
                         Box {
-                            Row(Modifier.clip(RoundedCornerShape(9.dp)).background(KColors.Surface)
-                                .border(1.dp, KColors.Line, RoundedCornerShape(9.dp)).clickable { presetMenu = true }
-                                .padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Preset", color = KColors.Text, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                                KIcon(IconKind.CHEVRON_DOWN, KColors.Muted, Modifier.size(10.dp))
+                            Row(Modifier.clip(RoundedCornerShape(7.dp)).background(KColors.Surface)
+                                .clickable { presetMenu = true }.padding(horizontal = 5.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                CurveGlyph(a, false, Modifier.size(width = 24.dp, height = 16.dp))
+                                KIcon(IconKind.CHEVRON_DOWN, KColors.Muted, Modifier.size(9.dp))
                             }
                             DropdownMenu(expanded = presetMenu, onDismissRequest = { presetMenu = false }, containerColor = KColors.Surface) {
-                                DropdownMenuItem(text = { Text("Save current", color = KColors.Text, fontSize = 12.sp) }, onClick = {
+                                DropdownMenuItem(text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        KIcon(IconKind.PLUS, KColors.Text, Modifier.size(18.dp))
+                                    }
+                                }, onClick = {
                                     userPresets.add(GraphPreset("Custom ${userPresets.size + 1}", a.type, a.x1, a.y1, a.x2, a.y2, a.p1, a.p2))
                                     presetMenu = false
                                 })
                                 presets.forEach { preset ->
-                                    DropdownMenuItem(text = { Text(preset.label, color = if (presetMatches(a, preset)) Color.White else KColors.Text, fontSize = 12.sp) }, onClick = {
+                                    DropdownMenuItem(text = {
+                                        CurveGlyph(preset.asKey(), presetMatches(a, preset), Modifier.size(width = 48.dp, height = 28.dp))
+                                    }, onClick = {
                                         applyDiscrete(a.copy(type = preset.type, x1 = preset.x1, y1 = preset.y1, x2 = preset.x2, y2 = preset.y2, p1 = preset.p1, p2 = preset.p2))
                                         presetMenu = false
                                     })
@@ -490,9 +507,6 @@ private fun CurveEditor(
                         }
                     }
                 }
-            } else {
-                Text(if (mode == GraphMode.VALUE) "Drag the end points up or down" else "Speed follows the value curve",
-                    color = KColors.Muted, fontSize = 8.sp, maxLines = 1, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
             }
         }
 
@@ -719,18 +733,14 @@ private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: Graph
     val accent = KColors.Accent
 
     // ---- grid
-    val gridMinor = KColors.Line.copy(alpha = 0.5f)
+    val gridMinor = Color(0xFF292929)
     for (i in 0..4) {
         val x = g.left + g.w * i / 4f
         drawLine(gridMinor, Offset(x, g.top), Offset(x, g.bottom), 1.dp.toPx())
     }
     if (mode == GraphMode.EASE) {
         val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
-        for (rail in floatArrayOf(0f, 1f)) {
-            val y = g.pt(0f, rail).y
-            drawLine(KColors.Muted.copy(alpha = 0.55f), Offset(g.left, y), Offset(g.right, y), 1.dp.toPx(), pathEffect = dash)
-        }
-        for (q in floatArrayOf(0.25f, 0.5f, 0.75f)) {
+        for (q in floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
             val y = g.pt(0f, q).y
             drawLine(gridMinor, Offset(g.left, y), Offset(g.right, y), 1.dp.toPx())
         }
@@ -767,15 +777,7 @@ private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: Graph
         for (i in 1..n) lineTo(pts[i * 2], pts[i * 2 + 1])
     }
     val baseline = if (mode == GraphMode.EASE) g.pt(0f, 0f).y else g.bottom
-    val fill = Path().apply {
-        moveTo(pts[0], baseline)
-        for (i in 0..n) lineTo(pts[i * 2], pts[i * 2 + 1])
-        lineTo(pts[n * 2], baseline)
-        close()
-    }
-    drawPath(fill, Brush.verticalGradient(listOf(accent.copy(alpha = 0.22f), accent.copy(alpha = 0f)), startY = g.top, endY = g.bottom))
-    drawPath(line, accent.copy(alpha = 0.22f), style = Stroke(8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-    drawPath(line, Color.White, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(line, Color.White, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 
     // ---- axes
     drawLine(KColors.Muted.copy(alpha = 0.7f), Offset(g.left, g.bottom), Offset(g.right, g.bottom), 1.dp.toPx())
@@ -787,26 +789,28 @@ private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: Graph
         if (a.family() == KeyType.BEZIER) {
             val h = easeHandles(a)
             val c1 = g.pt(h[0], h[1]); val c2 = g.pt(h[2], h[3])
-            val ghost = if (a.type == KeyType.BEZIER) 1f else 0.55f
-            drawHandle(start, c1, GreenHandle, ghost, activeHandle == 1)
-            drawHandle(end, c2, OrangeHandle, ghost, activeHandle == 2)
+            drawHandle(start, c1, GreenHandle, 1f, activeHandle == 1)
+            drawHandle(end, c2, OrangeHandle, 1f, activeHandle == 2)
         } else {
             val ph = paramHandles(a, g)
             val labels = paramLabels(a)
             ph[0]?.let { drawParamDot(it, GreenHandle, labels.first, activeHandle == 3, size.width) }
             ph[1]?.let { drawParamDot(it, OrangeHandle, labels.second, activeHandle == 4, size.width) }
         }
-        drawAnchor(start, accent, true)
-        drawAnchor(end, Color.White, false)
+        drawAnchor(start, GreenHandle, true)
+        drawAnchor(end, OrangeHandle, true)
     } else {
         val s = if (mode == GraphMode.VALUE) g.valuePt(0f, a.v) else Offset(g.left, g.bottom)
         val e = if (mode == GraphMode.VALUE) g.valuePt(1f, b.v) else Offset(g.right, g.bottom)
         if (mode == GraphMode.VALUE) {
-            drawLine(accent.copy(alpha = 0.4f), s, Offset(s.x, g.bottom), 1.dp.toPx())
-            drawLine(Color.White.copy(alpha = 0.3f), e, Offset(e.x, g.bottom), 1.dp.toPx())
+            val h = easeHandles(a)
+            val c1 = g.valuePt(h[0], a.v + (b.v - a.v) * h[1])
+            val c2 = g.valuePt(h[2], a.v + (b.v - a.v) * h[3])
+            drawHandle(s, c1, GreenHandle, 1f, activeHandle == 1)
+            drawHandle(e, c2, OrangeHandle, 1f, activeHandle == 2)
         }
-        drawAnchor(s, accent, true)
-        drawAnchor(e, Color.White, false)
+        drawAnchor(s, GreenHandle, true)
+        drawAnchor(e, OrangeHandle, true)
     }
 }
 
@@ -824,17 +828,10 @@ private fun DrawScope.drawParamDot(c: Offset, color: Color, label: String, activ
 }
 
 private fun DrawScope.drawAnchor(c: Offset, color: Color, filledInner: Boolean) {
-    drawCircle(color.copy(alpha = 0.22f), 11.dp.toPx(), c)
-    drawCircle(color, 6.dp.toPx(), c)
-    drawCircle(Color(0xFF111418), 2.6.dp.toPx(), c)
-    if (!filledInner) drawCircle(Color.White, 1.4.dp.toPx(), c)
+    drawCircle(color, 5.dp.toPx(), c)
 }
 
 private fun DrawScope.drawHandle(anchor: Offset, c: Offset, color: Color, alpha: Float, active: Boolean) {
-    drawLine(color.copy(alpha = 0.85f * alpha), anchor, c, 1.6.dp.toPx(), cap = StrokeCap.Round)
-    val scale = if (active) 1.25f else 1f
-    drawCircle(color.copy(alpha = (if (active) 0.32f else 0.18f) * alpha), 19.dp.toPx() * scale, c)
-    drawCircle(Color(0xFF0B0D10).copy(alpha = alpha), 9.5.dp.toPx() * scale, c)
-    drawCircle(color.copy(alpha = alpha), 8.dp.toPx() * scale, c)
-    drawCircle(Color.White.copy(alpha = alpha), 3.2.dp.toPx() * scale, c)
+    drawLine(color.copy(alpha = alpha), anchor, c, 1.dp.toPx(), cap = StrokeCap.Round)
+    drawCircle(color.copy(alpha = alpha), 4.dp.toPx(), c)
 }
