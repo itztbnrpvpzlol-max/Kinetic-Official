@@ -61,6 +61,31 @@ class ExternalPluginManager(context: Context) {
     private val root = File(appContext.filesDir, "external-ae-plugins").apply { mkdirs() }
     private val androidPorts = AndroidPortManager(appContext)
     private val androidPortRuntime = AndroidPortRuntime()
+    private val windowsPluginRuntime = WindowsPluginRuntime(appContext)
+
+    /** Reports readiness of both ARM64 Windows-plugin execution backends. */
+    fun windowsPluginBackendStatuses(): List<WindowsPluginRuntime.BackendStatus> =
+        windowsPluginRuntime.backendStatuses()
+
+    /** Creates a launch specification for the selected Windows runtime route. */
+    fun createWindowsPluginLaunchSpec(
+        pluginId: String,
+        backend: WindowsPluginRuntime.Backend
+    ): WindowsPluginRuntime.LaunchSpec {
+        val plugin = installedPackages().firstOrNull { it.id == pluginId }
+            ?: throw IllegalArgumentException("Imported plugin was not found.")
+        require(plugin.type == ExternalPluginType.AE_WINDOWS_NATIVE) {
+            "Only Windows .aex plugins can use the Windows compatibility runtime."
+        }
+        return windowsPluginRuntime.createLaunchSpec(backend, plugin.originalFile, plugin.id)
+    }
+
+    /** Starts the selected backend. Must be called from a worker thread. */
+    fun launchWindowsPluginRuntime(spec: WindowsPluginRuntime.LaunchSpec): Process =
+        windowsPluginRuntime.launch(spec)
+
+    fun stopWindowsPluginRuntime(process: Process): Boolean =
+        windowsPluginRuntime.terminate(process)
 
     /** Installs a Kinetic Android compatibility port from a .zip package. */
     fun installAndroidPort(uri: Uri): AndroidPortManager.InstallResult = androidPorts.install(uri)
