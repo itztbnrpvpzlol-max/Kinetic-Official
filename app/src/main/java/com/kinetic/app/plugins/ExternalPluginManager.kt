@@ -23,9 +23,10 @@ enum class ExternalPluginType(val label: String) {
 enum class ExternalPluginStatus(val label: String, val detail: String) {
     IMPORTED_NEEDS_HOST("Imported · host adapter required", "The package is stored and identified, but its Adobe host APIs are not available in Kinetic yet."),
     NATIVE_INCOMPATIBLE("Native binary · not Android compatible", "This binary targets Windows or macOS. It needs a compatible source port and a Kinetic host adapter before it can execute."),
-    SCRIPT_NEEDS_RUNTIME("Script · runtime required", "The script is preserved. It needs an ExtendScript-compatible runtime and After Effects API bridge before it can run."),
-    CEP_NEEDS_RUNTIME("CEP extension · runtime required", "The panel package is preserved. It needs a CEP-compatible web runtime and an After Effects API bridge."),
-    UXP_NEEDS_RUNTIME("UXP extension · runtime required", "The package is preserved. It needs a UXP runtime and an After Effects host API compatibility layer."),
+    SCRIPT_PARTIAL_RUNTIME("ExtendScript · partial compatibility", "Plain .jsx scripts can use Kinetic's sandboxed subset of the ExtendScript API. Adobe-only APIs and JSXBIN are not supported."),
+    JSXBIN_UNSUPPORTED("Compiled ExtendScript · unsupported", "JSXBIN is a proprietary compiled format and cannot currently be executed by Kinetic."),
+    CEP_PANEL_PREVIEW("CEP panel · sandbox preview", "HTML/CSS/JavaScript panel UI can be previewed locally. CEP services, Node modules and the After Effects scripting host are not fully implemented."),
+    UXP_PANEL_PREVIEW("UXP panel · sandbox preview", "HTML/CSS/JavaScript panel UI can be previewed locally. UXP modules and the full After Effects DOM are not yet implemented."),
     PRESET_NEEDS_TRANSLATOR("Animation preset · translator required", "The preset is preserved. Its property and animation data must be translated into Kinetic keyframes before applying."),
     UNKNOWN_INSPECTED("Imported · format not recognized", "The original file is preserved. Kinetic could not identify a supported Adobe plugin package structure.")
 }
@@ -125,7 +126,7 @@ class ExternalPluginManager(context: Context) {
         return when (ext) {
             "aex" -> Inspection(ExternalPluginType.AE_WINDOWS_NATIVE, ExternalPluginStatus.NATIVE_INCOMPATIBLE)
             "plugin" -> Inspection(ExternalPluginType.AE_MACOS_NATIVE, ExternalPluginStatus.NATIVE_INCOMPATIBLE)
-            "jsx" -> Inspection(ExternalPluginType.EXTENDSCRIPT, ExternalPluginStatus.SCRIPT_NEEDS_RUNTIME)
+            "jsx" -> Inspection(ExternalPluginType.EXTENDSCRIPT, ExternalPluginStatus.SCRIPT_PARTIAL_RUNTIME)
             "jsxbin" -> Inspection(ExternalPluginType.EXTENDSCRIPT_BINARY, ExternalPluginStatus.SCRIPT_NEEDS_RUNTIME)
             "ffx" -> Inspection(ExternalPluginType.ANIMATION_PRESET, ExternalPluginStatus.PRESET_NEEDS_TRANSLATOR)
             "zxp" -> inspectArchive(file, ExternalPluginType.CEP_EXTENSION)
@@ -175,10 +176,11 @@ class ExternalPluginManager(context: Context) {
                     author = uxpManifest.optString("author").takeIf { it.isNotBlank() }
                 }
                 val status = when (type) {
-                    ExternalPluginType.CEP_EXTENSION -> ExternalPluginStatus.CEP_NEEDS_RUNTIME
-                    ExternalPluginType.UXP_EXTENSION -> ExternalPluginStatus.UXP_NEEDS_RUNTIME
+                    ExternalPluginType.CEP_EXTENSION -> ExternalPluginStatus.CEP_PANEL_PREVIEW
+                    ExternalPluginType.UXP_EXTENSION -> ExternalPluginStatus.UXP_PANEL_PREVIEW
                     ExternalPluginType.AE_WINDOWS_NATIVE, ExternalPluginType.AE_MACOS_NATIVE -> ExternalPluginStatus.NATIVE_INCOMPATIBLE
-                    ExternalPluginType.EXTENDSCRIPT, ExternalPluginType.EXTENDSCRIPT_BINARY -> ExternalPluginStatus.SCRIPT_NEEDS_RUNTIME
+                    ExternalPluginType.EXTENDSCRIPT -> ExternalPluginStatus.SCRIPT_PARTIAL_RUNTIME
+                    ExternalPluginType.EXTENDSCRIPT_BINARY -> ExternalPluginStatus.JSXBIN_UNSUPPORTED
                     ExternalPluginType.ANIMATION_PRESET -> ExternalPluginStatus.PRESET_NEEDS_TRANSLATOR
                     else -> ExternalPluginStatus.UNKNOWN_INSPECTED
                 }
