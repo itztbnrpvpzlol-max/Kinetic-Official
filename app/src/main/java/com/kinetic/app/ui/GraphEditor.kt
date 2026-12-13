@@ -491,17 +491,15 @@ private fun CurveEditor(
                     }
                 }
                 selector()
-            }
-            if (mode == GraphMode.EASE) {
-                if (a.family() == KeyType.STEPS) {
-                    Row(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp).clip(RoundedCornerShape(9.dp))
-                        .background(KColors.Surface.copy(alpha = 0.94f)).border(1.dp, KColors.Line, RoundedCornerShape(9.dp))) {
+                if (mode == GraphMode.EASE && a.family() == KeyType.STEPS) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         listOf("End" to 0f, "Start" to 1f).forEach { (label, jump) ->
                             val on = (a.p2 >= 0.5f) == (jump >= 0.5f)
-                            Box(Modifier.height(26.dp).clip(RoundedCornerShape(9.dp))
-                                .background(if (on) KColors.Accent else Color.Transparent)
-                                .clickable { applyDiscrete(seeded(a).copy(p2 = jump)) }.padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
-                                Text(label, color = if (on) Color.White else KColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                            Box(Modifier.fillMaxWidth().height(23.dp).clickable {
+                                applyDiscrete(seeded(a).copy(p2 = jump))
+                            }, contentAlignment = Alignment.Center) {
+                                Text(label, color = if (on) KColors.Text else KColors.Muted,
+                                    fontSize = 9.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
                             }
                         }
                     }
@@ -803,8 +801,16 @@ private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: Graph
         drawAnchor(start, GreenHandle, true)
         drawAnchor(end, OrangeHandle, true)
     } else {
-        val s = if (mode == GraphMode.VALUE) g.valuePt(0f, a.v) else Offset(g.left, g.bottom)
-        val e = if (mode == GraphMode.VALUE) g.valuePt(1f, b.v) else Offset(g.right, g.bottom)
+        val s = when (mode) {
+            GraphMode.VALUE -> g.valuePt(0f, a.v)
+            GraphMode.SPEED -> Offset(g.left, g.bottom - g.h * ((speedSamples?.firstOrNull() ?: 0f) / speedPeak).coerceIn(0f, 1f))
+            else -> Offset(g.left, g.bottom)
+        }
+        val e = when (mode) {
+            GraphMode.VALUE -> g.valuePt(1f, b.v)
+            GraphMode.SPEED -> Offset(g.right, g.bottom - g.h * ((speedSamples?.lastOrNull() ?: 0f) / speedPeak).coerceIn(0f, 1f))
+            else -> Offset(g.right, g.bottom)
+        }
         if (mode == GraphMode.VALUE) {
             val h = easeHandles(a)
             val c1 = g.valuePt(h[0], a.v + (b.v - a.v) * h[1])
