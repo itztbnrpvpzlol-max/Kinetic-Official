@@ -1201,7 +1201,25 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     /** Live change (no snapshot). Call beginEdit() once at the start of a scrub. */
     fun setPropValue(layerId: String, id: PropId, value: Float) {
         if (id == PropId.SPEED) {
-            setLayerSpeed(layerId, value)
+            val selectedLayer = layers.firstOrNull { it.id == layerId } ?: return
+            val owner = selectedLayer.linkedLayerId?.let { sourceId ->
+                layers.firstOrNull { it.id == sourceId }
+            } ?: selectedLayer
+            val target = value.takeIf { it.isFinite() }?.coerceIn(0.1f, 4f) ?: return
+            val speedProp = owner.p(PropId.SPEED)
+            if (speedProp.keys.isNotEmpty()) {
+                // Animated time-remap edits are keyframe value edits, not global
+                // layer retimes. Preserve every other speed key exactly as authored.
+                val editTime = time
+                val eps = frame / 2f
+                updateLayer(owner.id, push = false) { current ->
+                    val updated = current.p(PropId.SPEED).withValueAt(editTime, target, eps)
+                    current.copy(props = current.props + (PropId.SPEED to updated))
+                }
+            } else {
+                // A non-animated speed change remains a whole-layer retime.
+                setLayerSpeed(layerId, target)
+            }
             return
         }
         val v = when {
