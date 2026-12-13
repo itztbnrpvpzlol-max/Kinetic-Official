@@ -353,7 +353,7 @@ private fun CurveEditor(
                     var valueIndex = -1
                     val hit = 46.dp.toPx()
                     if (latestMode == GraphMode.EASE || latestMode == GraphMode.VALUE) {
-                        if (key.family() == KeyType.BEZIER) {
+                        if (latestMode == GraphMode.VALUE || key.family() == KeyType.BEZIER) {
                             val h = easeHandles(key)
                             val p1 = if (latestMode == GraphMode.EASE) g.pt(h[0], h[1])
                                 else g.valuePt(h[0], key.v + (ks[s + 1].v - key.v) * h[1])
