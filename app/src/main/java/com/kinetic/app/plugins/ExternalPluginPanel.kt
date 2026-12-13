@@ -180,6 +180,41 @@ fun ExternalPluginPanelDialog(
                                     "woff", "woff2" -> "font/woff2"
                                     else -> "application/octet-stream"
                                 }
+                                if (mime == "text/html") {
+                                    val html = file.readText()
+                                    val shim = """
+                                        <script>
+                                        (function(){
+                                          if (!window.CSInterface) {
+                                            function CSInterface() {}
+                                            CSInterface.prototype.getHostEnvironment = function() {
+                                              return { appName: "Kinetic", appVersion: "0.3", appId: "KINETIC", appLocale: "en_US", isAutoUpdate: false };
+                                            };
+                                            CSInterface.prototype.evalScript = function(script, callback) {
+                                              if (typeof callback === "function") callback("EvalScript host API is not implemented in this Kinetic compatibility build.");
+                                            };
+                                            CSInterface.prototype.addEventListener = function(){};
+                                            CSInterface.prototype.removeEventListener = function(){};
+                                            CSInterface.prototype.dispatchEvent = function(){};
+                                            CSInterface.prototype.getSystemPath = function(){ return ""; };
+                                            CSInterface.prototype.openURLInDefaultBrowser = function(){ return false; };
+                                            window.CSInterface = CSInterface;
+                                          }
+                                          window.__adobe_cep__ = window.__adobe_cep__ || {
+                                            getHostEnvironment: function(){ return JSON.stringify(window.KineticHost ? JSON.parse(KineticHost.getHostInfo()) : {}); },
+                                            getExtensionId: function(){ return "kinetic-plugin"; },
+                                            addEventListener: function(){}, removeEventListener: function(){},
+                                            dispatchEvent: function(){}, closeExtension: function(){}
+                                          };
+                                        })();
+                                        </script>
+                                    """.trimIndent()
+                                    val injected = if (html.contains("</head>", true)) {
+                                        val at = html.indexOf("</head>", ignoreCase = true)
+                                        html.substring(0, at) + shim + html.substring(at)
+                                    } else shim + html
+                                    return WebResourceResponse(mime, "UTF-8", ByteArrayInputStream(injected.toByteArray(Charsets.UTF_8)))
+                                }
                                 return WebResourceResponse(mime, "UTF-8", file.inputStream())
                             }
                         }
