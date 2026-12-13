@@ -336,7 +336,7 @@ private fun CurveEditor(
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(KColors.Bg)) {
             // ---- graph canvas. Controls live in the separate right rail so they never cover data.
-            Canvas(Modifier.fillMaxWidth(0.82f).fillMaxHeight().clipToBounds().pointerInput(Unit) {
+            Canvas(Modifier.fillMaxWidth(0.76f).fillMaxHeight().clipToBounds().pointerInput(Unit) {
                 val pad = 12.dp.toPx()
                 val rail = 14.dp.toPx()
                 awaitEachGesture {
