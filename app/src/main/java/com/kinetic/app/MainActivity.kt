@@ -25,6 +25,8 @@ import com.kinetic.app.model.EditorState
 import com.kinetic.app.plugins.EffectPluginManager
 import com.kinetic.app.plugins.ExternalPluginManager
 import com.kinetic.app.plugins.ExternalPluginImportResult
+import com.kinetic.app.plugins.ExternalPluginPackage
+import com.kinetic.app.plugins.ExtendScriptRuntime
 import com.kinetic.app.ui.EditorScreen
 import com.kinetic.app.ui.HomeScreen
 import com.kinetic.app.ui.KineticTheme
@@ -165,6 +167,20 @@ class MainActivity : ComponentActivity() {
                         SettingsScreen(settings, pluginManager, externalPluginManager,
                             onImportPlugin = { pluginPicker.launch(arrayOf("*/*")) },
                             onImportAePlugin = { aePluginPicker.launch(arrayOf("*/*")) },
+                            onRunAeScript = { plugin ->
+                                val activeEditor = editor
+                                if (activeEditor == null) {
+                                    Toast.makeText(this@MainActivity, "Open a composition before running an After Effects script.", Toast.LENGTH_LONG).show()
+                                } else {
+                                    val result = runCatching {
+                                        ExtendScriptRuntime().execute(plugin.originalFile.readText(), activeEditor).getOrThrow()
+                                    }
+                                    result.fold(
+                                        { output -> Toast.makeText(this@MainActivity, "Script completed${if (output.isNotBlank()) ": $output" else "."}", Toast.LENGTH_LONG).show() },
+                                        { error -> Toast.makeText(this@MainActivity, "Script failed: ${error.message ?: "unsupported script API"}", Toast.LENGTH_LONG).show() }
+                                    )
+                                }
+                            },
                             onBack = { screen = settingsFrom })
                     }
                 }
