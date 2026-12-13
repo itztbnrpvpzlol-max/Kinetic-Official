@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kinetic.app.data.AppSettings
 import com.kinetic.app.data.MediaLoader
+import com.kinetic.app.model.EditorState
 import com.kinetic.app.plugins.EffectPluginManager
 import com.kinetic.app.plugins.ExternalPluginManager
 import com.kinetic.app.plugins.ExternalPluginPanelDialog
@@ -72,6 +73,7 @@ fun SettingsScreen(
     settings: AppSettings,
     pluginManager: EffectPluginManager,
     externalPluginManager: ExternalPluginManager,
+    activeEditor: EditorState?,
     onImportPlugin: () -> Unit,
     onImportAePlugin: () -> Unit,
     onRunAeScript: (ExternalPluginPackage) -> Unit,
@@ -354,6 +356,7 @@ fun SettingsScreen(
     activeExternalPanel?.let { panel ->
         ExternalPluginPanelDialog(
             entry = panel,
+            editor = activeEditor,
             onDismiss = { activeExternalPanel = null },
             onMessage = { message ->
                 Toast.makeText(context, message.ifBlank { "Plugin message" }, Toast.LENGTH_SHORT).show()
