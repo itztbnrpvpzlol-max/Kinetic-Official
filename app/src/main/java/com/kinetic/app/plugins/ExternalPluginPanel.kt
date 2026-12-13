@@ -90,11 +90,23 @@ class ExternalPluginPanelLoader(private val context: Context) {
             }
         }
         val relative = mainPath?.replace('\\\\', '/')?.removePrefix("./")
-        val selected = relative?.let { File(destination, it).canonicalFile }
-            ?.takeIf { it.path.startsWith(destination.path + File.separator) && it.isFile && it.extension.equals("html", true) }
-            ?: listOf("index.html", "panel.html", "index.htm").map { File(destination, it) }.firstOrNull { it.isFile }
-            ?: destination.walkTopDown().maxDepth(5).firstOrNull { it.isFile && it.name.equals("index.html", true) }
-            ?: return null
+        val declaredMain = relative?.let { File(destination, it).canonicalFile }
+            ?.takeIf { it.path.startsWith(destination.path + File.separator) && it.isFile }
+        val selected = when {
+            pkg.type == ExternalPluginType.UXP_EXTENSION && declaredMain != null &&
+                declaredMain.extension.lowercase() in setOf("js", "mjs") -> {
+                val scriptPath = declaredMain.relativeTo(destination).invariantSeparatorsPath
+                val scriptType = if (declaredMain.extension.equals("mjs", true)) " type=\"module\"" else ""
+                File(destination, "kinetic-uxp-host.html").apply {
+                    writeText("<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head>" +
+                        "<body style=\"margin:0;background:#171717;color:#eee;font-family:sans-serif\"><div id=\"kinetic-plugin-root\"></div>" +
+                        "<script" + scriptType + " src=\"" + scriptPath + "\"></script></body></html>")
+                }
+            }
+            declaredMain != null && declaredMain.extension.equals("html", true) -> declaredMain
+            else -> listOf("index.html", "panel.html", "index.htm").map { File(destination, it) }.firstOrNull { it.isFile }
+                ?: destination.walkTopDown().maxDepth(5).firstOrNull { it.isFile && it.name.equals("index.html", true) }
+        } ?: return null
         File(destination, ".entry").writeText(selected.relativeTo(destination).invariantSeparatorsPath)
         return ExternalPluginPanelEntry(pkg, destination, selected)
     }
@@ -325,7 +337,11 @@ fun ExternalPluginPanelDialog(
                                                 beginUndoGroup: function(){}, endUndoGroup: function(){} };
                                               return { app: app };
                                             }
-                                            if (moduleName === "uxp") return { host: { name: "Kinetic", version: "0.3" }, storage: { localFileSystem: {} } };
+                                            if (moduleName === "uxp") return {
+                                              host: { name: "Kinetic", version: "0.3" },
+                                              storage: { localFileSystem: { getPluginFolder: function(){ return Promise.resolve({ nativePath: "" }); } } },
+                                              entrypoints: { setup: function(config){ window.__kineticUxpEntrypoints = config || {}; } }
+                                            };
                                             throw new Error("Kinetic does not provide UXP module: " + moduleName);
                                           };
                                         })();
