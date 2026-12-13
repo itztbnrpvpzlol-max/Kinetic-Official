@@ -45,7 +45,6 @@ class WindowsPluginRuntime(context: Context) {
     private val root = File(app.filesDir, "windows-plugin-runtime")
     private val proot = File(root, "proot")
     private val bridge = File(root, "aexlo-bridge.exe")
-    private val pluginMount = File(root, "active-plugin").apply { mkdirs() }
     private val hangoverRoot = File(root, "hangover/rootfs")
     private val box64Root = File(root, "box64/rootfs")
 
@@ -103,6 +102,11 @@ class WindowsPluginRuntime(context: Context) {
         check(required.available) { required.detail }
         check(bridge.isFile) { "AEXLO Windows bridge has not been installed." }
 
+        val stagedPlugin = File(root, "plugins/$pluginId/${pluginFile.name}")
+        stagedPlugin.parentFile?.mkdirs()
+        if (stagedPlugin.canonicalFile != pluginFile.canonicalFile) {
+            pluginFile.copyTo(stagedPlugin, overwrite = true)
+        }
         val guestPlugin = "/kinetic/plugins/$pluginId/${pluginFile.name}"
         val guestBridge = "/kinetic/aexlo-bridge.exe"
         val prefix = File(root, "prefixes/$pluginId/${backend.id}").apply { mkdirs() }
