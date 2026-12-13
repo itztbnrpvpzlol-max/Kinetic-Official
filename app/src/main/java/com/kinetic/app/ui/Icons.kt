@@ -79,7 +79,11 @@ fun KIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(22.dp)
             }
             IconKind.STOPWATCH -> { outlinedCircle(.5f,.58f,.32f); line(pt(.5f,.58f),pt(.5f,.4f)); line(pt(.38f,.1f),pt(.62f,.1f)); line(pt(.5f,.1f),pt(.5f,.24f)) }
             IconKind.SELECT -> drawPath(poly(true,pt(.28f,.12f),pt(.28f,.78f),pt(.44f,.62f),pt(.56f,.9f),pt(.67f,.84f),pt(.55f,.58f),pt(.78f,.58f)),tint,style=st)
-            IconKind.SHAPES -> { outlinedCircle(.36f,.36f,.2f); rect(.42f,.42f,.46f,.46f) }
+            IconKind.SHAPES -> {
+                // Shape layer: outlined circle above/overlapping an outlined triangle.
+                outlinedCircle(.36f,.32f,.19f)
+                drawPath(poly(true,pt(.43f,.46f),pt(.88f,.88f),pt(.18f,.88f)),tint,style=st)
+            }
             IconKind.STAR -> {
                 val star=Path()
                 for(i in 0 until 10){ val r=if(i%2==0).42f else .18f; val a=-Math.PI/2+i*Math.PI/5; val x=w*(.5f+r*cos(a).toFloat()); val y=h*(.5f+r*sin(a).toFloat()); if(i==0)star.moveTo(x,y) else star.lineTo(x,y) }
@@ -131,32 +135,56 @@ fun KIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(22.dp)
             }
             IconKind.VIDEO -> { rect(.1f,.18f,.8f,.64f,.08f); drawPath(poly(true,pt(.42f,.36f),pt(.62f,.5f),pt(.42f,.64f)),tint) }
             IconKind.NULL -> {
-                rect(.22f,.22f,.56f,.56f,.08f)
-                line(pt(.5f,.02f),pt(.5f,.34f)); line(pt(.5f,.66f),pt(.5f,.98f))
-                line(pt(.02f,.5f),pt(.34f,.5f)); line(pt(.66f,.5f),pt(.98f,.5f))
-                filledCircle(.5f,.5f,.07f)
-                outlinedCircle(.5f,.5f,.16f)
+                // Null layer: four corner brackets surrounding a plus sign.
+                val corners = listOf(
+                    pt(.28f,.12f) to pt(.12f,.12f), pt(.12f,.12f) to pt(.12f,.28f),
+                    pt(.72f,.12f) to pt(.88f,.12f), pt(.88f,.12f) to pt(.88f,.28f),
+                    pt(.12f,.72f) to pt(.12f,.88f), pt(.12f,.88f) to pt(.28f,.88f),
+                    pt(.88f,.72f) to pt(.88f,.88f), pt(.72f,.88f) to pt(.88f,.88f)
+                )
+                corners.forEach { (a,b) -> line(a,b) }
+                line(pt(.5f,.34f),pt(.5f,.66f))
+                line(pt(.34f,.5f),pt(.66f,.5f))
             }
-            IconKind.ADJ -> { outlinedCircle(.5f,.5f,.36f); drawArc(tint,-90f,180f,true,pt(.14f,.14f),Size(w*.72f,h*.72f)) }
+            IconKind.ADJ -> {
+                // Adjustment layer: split circular disc with four crosshair ticks.
+                drawArc(tint, -90f, 180f, true, pt(.18f,.18f), Size(w*.64f,h*.64f))
+                outlinedCircle(.5f,.5f,.34f)
+                line(pt(.5f,.02f),pt(.5f,.18f))
+                line(pt(.5f,.82f),pt(.5f,.98f))
+                line(pt(.02f,.5f),pt(.18f,.5f))
+                line(pt(.82f,.5f),pt(.98f,.5f))
+            }
             IconKind.TEXT -> {
-                line(pt(.16f,.2f),pt(.84f,.2f)); line(pt(.5f,.2f),pt(.5f,.8f))
-                line(pt(.34f,.8f),pt(.66f,.8f)); line(pt(.24f,.43f),pt(.4f,.43f))
-                line(pt(.6f,.43f),pt(.76f,.43f)); line(pt(.24f,.58f),pt(.4f,.58f))
-                line(pt(.6f,.58f),pt(.76f,.58f))
+                // Text layer: three short leading lines and a prominent serif-free T.
+                line(pt(.12f,.3f),pt(.25f,.3f))
+                line(pt(.12f,.5f),pt(.25f,.5f))
+                line(pt(.12f,.7f),pt(.25f,.7f))
+                line(pt(.34f,.18f),pt(.88f,.18f))
+                line(pt(.61f,.18f),pt(.61f,.82f))
+                line(pt(.43f,.82f),pt(.79f,.82f))
             }
             IconKind.EDIT -> { line(pt(.2f,.82f),pt(.28f,.56f)); line(pt(.28f,.56f),pt(.66f,.18f)); line(pt(.66f,.18f),pt(.82f,.34f)); line(pt(.82f,.34f),pt(.44f,.72f)); line(pt(.44f,.72f),pt(.2f,.82f)) }
             IconKind.ALIGN_L -> { line(pt(.18f,.24f),pt(.82f,.24f)); line(pt(.18f,.42f),pt(.6f,.42f)); line(pt(.18f,.6f),pt(.82f,.6f)); line(pt(.18f,.78f),pt(.55f,.78f)) }
             IconKind.ALIGN_C -> { line(pt(.18f,.24f),pt(.82f,.24f)); line(pt(.28f,.42f),pt(.72f,.42f)); line(pt(.18f,.6f),pt(.82f,.6f)); line(pt(.3f,.78f),pt(.7f,.78f)) }
             IconKind.ALIGN_R -> { line(pt(.18f,.24f),pt(.82f,.24f)); line(pt(.4f,.42f),pt(.82f,.42f)); line(pt(.18f,.6f),pt(.82f,.6f)); line(pt(.45f,.78f),pt(.82f,.78f)) }
             IconKind.SOLID -> {
-                // Solid layer: a clean square swatch with visible horizontal fill bands.
-                rect(.13f,.13f,.74f,.74f,.035f)
-                line(pt(.25f,.34f),pt(.75f,.34f))
-                line(pt(.25f,.5f),pt(.75f,.5f))
-                line(pt(.25f,.66f),pt(.75f,.66f))
+                // Solid layer: diagonal parallel hatch marks.
+                for (i in 0..3) {
+                    val x = .22f + i * .17f
+                    line(pt(x,.84f),pt((x + .52f).coerceAtMost(.9f),.16f))
+                }
+                line(pt(.14f,.68f),pt(.52f,.18f))
+                line(pt(.48f,.84f),pt(.88f,.32f))
             }
             IconKind.CAMERA -> { rect(.08f,.28f,.56f,.44f,.06f); drawPath(poly(true,pt(.66f,.5f),pt(.92f,.3f),pt(.92f,.7f)),tint,style=st) }
-            IconKind.VECTOR -> { drawPath(poly(true,pt(.5f,.1f),pt(.74f,.36f),pt(.5f,.62f),pt(.26f,.36f)),tint,style=st); line(pt(.5f,.62f),pt(.5f,.9f)); outlinedCircle(.5f,.36f,.06f) }
+            IconKind.VECTOR -> {
+                // Vector layer: diagonal pencil with a pointed nib.
+                drawPath(poly(true,pt(.16f,.82f),pt(.28f,.56f),pt(.68f,.12f),pt(.9f,.34f),pt(.5f,.78f)),tint,style=st)
+                line(pt(.28f,.56f),pt(.5f,.78f))
+                line(pt(.16f,.82f),pt(.5f,.78f))
+                line(pt(.68f,.12f),pt(.9f,.34f))
+            }
             IconKind.LOCK, IconKind.UNLOCK -> {
                 rect(.2f,.43f,.6f,.46f,.08f)
                 val shackle=Path().apply { moveTo(w*.32f,h*.44f); lineTo(w*.32f,h*.32f); cubicTo(w*.32f,h*.08f,w*.68f,h*.08f,w*.68f,h*.32f); if(kind==IconKind.LOCK) lineTo(w*.68f,h*.44f) else lineTo(w*.58f,h*.44f) }
