@@ -2,6 +2,7 @@ package com.kinetic.app.plugins
 
 import com.kinetic.app.model.EditorState
 import com.kinetic.app.model.Layer
+import com.kinetic.app.model.PropId
 import org.mozilla.javascript.BaseFunction
 import org.mozilla.javascript.Context
 import org.mozilla.javascript.ContextFactory
@@ -127,6 +128,31 @@ class ExtendScriptRuntime(private val executionLimitMs: Long = 2_000L) {
         NativeObjectFactory.value(result, "enabled") { layer.visible }
         NativeObjectFactory.value(result, "startTime") { layer.start.toDouble() }
         NativeObjectFactory.value(result, "outPoint") { layer.end.toDouble() }
+        NativeObjectFactory.function(result, "setValue") { args ->
+            val property = args.getOrNull(0)?.toString()?.let { runCatching { PropId.valueOf(it) }.getOrNull() }
+                ?: throw EvaluatorException("Unknown Kinetic property. Use a PropId name such as POS_X or OPACITY.")
+            val value = args.getOrNull(1).numberOr(Double.NaN)
+            require(value.isFinite()) { "Property value must be a finite number." }
+            currentEditor?.setPropValue(layer.id, property, value.toFloat())
+            org.mozilla.javascript.Undefined.instance
+        }
+        NativeObjectFactory.function(result, "applyEffect") { args ->
+            val effectId = args.firstOrNull()?.toString()?.takeIf { it.isNotBlank() }
+                ?: throw EvaluatorException("An effect ID is required.")
+            val applied = currentEditor?.addEffect(layer.id, effectId) == true
+            applied
+        }
+        NativeObjectFactory.function(result, "setEnabled") { args ->
+            val enabled = args.firstOrNull()?.toString()?.equals("false", true) != true
+            currentEditor?.updateLayer(layer.id) { it.copy(visible = enabled) }
+            org.mozilla.javascript.Undefined.instance
+        }
+        NativeObjectFactory.function(result, "setName") { args ->
+            val name = args.firstOrNull()?.toString()?.takeIf { it.isNotBlank() }
+                ?: throw EvaluatorException("Layer name cannot be empty.")
+            currentEditor?.updateLayer(layer.id) { it.copy(name = name) }
+            org.mozilla.javascript.Undefined.instance
+        }
         return result
     }
 
