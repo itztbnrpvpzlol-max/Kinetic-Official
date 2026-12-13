@@ -194,6 +194,7 @@ fun GraphPanel(editor: EditorState, layer: Layer, modifier: Modifier = Modifier)
         } else {
             CurveEditor(
                 keys = keys, segment = segment, mode = mode, onMode = { mode = it }, selector = selector,
+                speedProperty = selected == PropId.SPEED,
                 modifier = Modifier.fillMaxSize(),
                 onBeginEdit = { editor.beginEdit() },
                 onKeyChange = { index, key -> editor.replaceKey(layer.id, selected, index, key, push = false) }
@@ -290,7 +291,8 @@ private fun NoCurveHint(text: String) {
 @Composable
 private fun CurveEditor(
     keys: List<Keyframe>, segment: Int, mode: GraphMode, onMode: (GraphMode) -> Unit, selector: @Composable () -> Unit,
-    modifier: Modifier, onBeginEdit: () -> Unit, onKeyChange: (Int, Keyframe) -> Unit
+    modifier: Modifier, onBeginEdit: () -> Unit, onKeyChange: (Int, Keyframe) -> Unit,
+    speedProperty: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     var dragKeys by remember { mutableStateOf<List<Keyframe>?>(null) }
@@ -345,24 +347,26 @@ private fun CurveEditor(
                     val s = latestSeg
                     if (s !in 0 until ks.lastIndex) return@awaitEachGesture
                     val key = ks[s]
-                    val range = if (latestMode == GraphMode.EASE)
-                        GraphGeometry(size.width.toFloat(), size.height.toFloat(), pad, rail, ks, s, latestMode, null).let { it.easeLo to it.easeHi }
+                    // SPEED stores playback-rate values, so its Speed view edits those values directly.
+                    val graphMode = if (latestMode == GraphMode.SPEED && speedProperty) GraphMode.VALUE else latestMode
+                    val range = if (graphMode == GraphMode.EASE)
+                        GraphGeometry(size.width.toFloat(), size.height.toFloat(), pad, rail, ks, s, graphMode, null).let { it.easeLo to it.easeHi }
                     else null
-                    val g = GraphGeometry(size.width.toFloat(), size.height.toFloat(), pad, rail, ks, s, latestMode, range)
+                    val g = GraphGeometry(size.width.toFloat(), size.height.toFloat(), pad, rail, ks, s, graphMode, range)
                     var handle = 0
                     var valueIndex = -1
                     val hit = 46.dp.toPx()
-                    if (latestMode == GraphMode.EASE || latestMode == GraphMode.VALUE) {
-                        if (latestMode == GraphMode.VALUE || key.family() == KeyType.BEZIER) {
+                    if (graphMode == GraphMode.EASE || graphMode == GraphMode.VALUE) {
+                        if (graphMode == GraphMode.VALUE || key.family() == KeyType.BEZIER) {
                             val h = easeHandles(key)
-                            val p1 = if (latestMode == GraphMode.EASE) g.pt(h[0], h[1])
+                            val p1 = if (graphMode == GraphMode.EASE) g.pt(h[0], h[1])
                                 else g.valuePt(h[0], key.v + (ks[s + 1].v - key.v) * h[1])
-                            val p2 = if (latestMode == GraphMode.EASE) g.pt(h[2], h[3])
+                            val p2 = if (graphMode == GraphMode.EASE) g.pt(h[2], h[3])
                                 else g.valuePt(h[2], key.v + (ks[s + 1].v - key.v) * h[3])
                             val d1 = (down.position - p1).getDistance(); val d2 = (down.position - p2).getDistance()
                             if (min(d1, d2) <= hit) handle = if (d1 <= d2) 1 else 2
                         }
-                        if (latestMode == GraphMode.EASE && handle == 0) {
+                        if (graphMode == GraphMode.EASE && handle == 0) {
                             val ph = paramHandles(key, g)
                             var best = hit
                             for (i in 0..1) ph[i]?.let { p ->
@@ -370,7 +374,7 @@ private fun CurveEditor(
                                 if (d <= best) { best = d; handle = 3 + i }
                             }
                         }
-                        if (latestMode == GraphMode.VALUE) {
+                        if (graphMode == GraphMode.VALUE) {
                             val p0 = g.valuePt(0f, ks[s].v); val p1 = g.valuePt(1f, ks[s + 1].v)
                             val d0 = (down.position - p0).getDistance(); val d1 = (down.position - p1).getDistance()
                             if (min(d0, d1) <= hit) valueIndex = if (d0 <= d1) s else s + 1
@@ -391,7 +395,7 @@ private fun CurveEditor(
                         when (handle) {
                             1, 2 -> {
                                 val nx = ((pos.x - g.left) / g.w).coerceIn(0.001f, 0.999f)
-                                val ny = if (latestMode == GraphMode.EASE) {
+                                val ny = if (graphMode == GraphMode.EASE) {
                                     g.unY(pos.y).coerceIn(g.easeLo + 0.02f, g.easeHi - 0.02f)
                                 } else {
                                     val delta = latestShown[s + 1].v - latestShown[s].v
@@ -430,7 +434,7 @@ private fun CurveEditor(
                     dragRange = null
                 }
             }) {
-                drawCurveScene(shown, seg, mode, activeHandle, dragRange)
+                drawCurveScene(shown, seg, mode, activeHandle, dragRange, speedProperty)
             }
 
             // ---- compact control rail on the right; graph retains the remaining width.
@@ -722,10 +726,12 @@ private val labelPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIA
     typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
 }
 
-private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: GraphMode, activeHandle: Int, fixedRange: Pair<Float, Float>?) {
+private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: GraphMode, activeHandle: Int, fixedRange: Pair<Float, Float>?, speedProperty: Boolean = false) {
     if (seg !in 0 until keys.lastIndex) return
+    // Time-remap Speed values are playback rates, not derivatives of another property.
+    val graphMode = if (graphMode == GraphMode.SPEED && speedProperty) GraphMode.VALUE else mode
     val pad = 12.dp.toPx()
-    val g = GraphGeometry(size.width, size.height, pad, 14.dp.toPx(), keys, seg, mode, fixedRange)
+    val g = GraphGeometry(size.width, size.height, pad, 14.dp.toPx(), keys, seg, graphMode, fixedRange)
     val a = keys[seg]; val b = keys[seg + 1]
     val accent = KColors.Accent
 
@@ -735,7 +741,7 @@ private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: Graph
         val x = g.left + g.w * i / 4f
         drawLine(gridMinor, Offset(x, g.top), Offset(x, g.bottom), 1.dp.toPx())
     }
-    if (mode == GraphMode.EASE) {
+    if (graphMode == GraphMode.EASE) {
         val dash = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
         for (q in floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
             val y = g.pt(0f, q).y
@@ -752,7 +758,7 @@ private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: Graph
     val n = 96
     val pts = FloatArray((n + 1) * 2)
     val duration = (b.t - a.t).coerceAtLeast(0.001f)
-    val speedSamples = if (mode == GraphMode.SPEED) FloatArray(n + 1) { i ->
+    val speedSamples = if (graphMode == GraphMode.SPEED) FloatArray(n + 1) { i ->
         val u = i / n.toFloat()
         val du = 1f / n
         val derivative = when (i) {
@@ -765,7 +771,7 @@ private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: Graph
     val speedPeak = speedSamples?.maxOrNull()?.coerceAtLeast(0.0001f) ?: 1f
     for (i in 0..n) {
         val u = i / n.toFloat()
-        val p: Offset = when (mode) {
+        val p: Offset = when (graphMode) {
             GraphMode.EASE -> g.pt(u, keyProgress(a, u))
             GraphMode.VALUE -> g.valuePt(u, a.v + (b.v - a.v) * keyProgress(a, u))
             GraphMode.SPEED -> Offset(g.left + g.w * u,
@@ -777,7 +783,7 @@ private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: Graph
         moveTo(pts[0], pts[1])
         for (i in 1..n) lineTo(pts[i * 2], pts[i * 2 + 1])
     }
-    val baseline = if (mode == GraphMode.EASE) g.pt(0f, 0f).y else g.bottom
+    val baseline = if (graphMode == GraphMode.EASE) g.pt(0f, 0f).y else g.bottom
     drawPath(line, Color.White, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 
     // ---- axes
@@ -785,7 +791,7 @@ private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: Graph
     drawLine(KColors.Muted.copy(alpha = 0.7f), Offset(g.left, g.top), Offset(g.left, g.bottom), 1.dp.toPx())
 
     // ---- anchors + handles
-    if (mode == GraphMode.EASE) {
+    if (graphMode == GraphMode.EASE) {
         val start = g.pt(0f, 0f); val end = g.pt(1f, 1f)
         if (a.family() == KeyType.BEZIER) {
             val h = easeHandles(a)
@@ -801,17 +807,17 @@ private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: Graph
         drawAnchor(start, GreenHandle, true)
         drawAnchor(end, OrangeHandle, true)
     } else {
-        val s = when (mode) {
+        val s = when (graphMode) {
             GraphMode.VALUE -> g.valuePt(0f, a.v)
             GraphMode.SPEED -> Offset(g.left, g.bottom - g.h * ((speedSamples?.firstOrNull() ?: 0f) / speedPeak).coerceIn(0f, 1f))
             else -> Offset(g.left, g.bottom)
         }
-        val e = when (mode) {
+        val e = when (graphMode) {
             GraphMode.VALUE -> g.valuePt(1f, b.v)
             GraphMode.SPEED -> Offset(g.right, g.bottom - g.h * ((speedSamples?.lastOrNull() ?: 0f) / speedPeak).coerceIn(0f, 1f))
             else -> Offset(g.right, g.bottom)
         }
-        if (mode == GraphMode.VALUE) {
+        if (graphMode == GraphMode.VALUE) {
             val h = easeHandles(a)
             val c1 = g.valuePt(h[0], a.v + (b.v - a.v) * h[1])
             val c2 = g.valuePt(h[2], a.v + (b.v - a.v) * h[3])
