@@ -169,13 +169,21 @@ fun KIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(22.dp)
             IconKind.ALIGN_C -> { line(pt(.18f,.24f),pt(.82f,.24f)); line(pt(.28f,.42f),pt(.72f,.42f)); line(pt(.18f,.6f),pt(.82f,.6f)); line(pt(.3f,.78f),pt(.7f,.78f)) }
             IconKind.ALIGN_R -> { line(pt(.18f,.24f),pt(.82f,.24f)); line(pt(.4f,.42f),pt(.82f,.42f)); line(pt(.18f,.6f),pt(.82f,.6f)); line(pt(.45f,.78f),pt(.82f,.78f)) }
             IconKind.SOLID -> {
-                // Solid layer: diagonal parallel hatch marks.
-                for (i in 0..3) {
-                    val x = .22f + i * .17f
-                    line(pt(x,.84f),pt((x + .52f).coerceAtMost(.9f),.16f))
+                // Solid layer: seven clean, evenly spaced diagonal hatch strokes.
+                // Each segment is independently bounded to the square so strokes
+                // never overlap or merge into a filled wedge at small UI sizes.
+                val hatch = arrayOf(
+                    pt(.18f,.22f) to pt(.28f,.12f),
+                    pt(.14f,.48f) to pt(.50f,.12f),
+                    pt(.14f,.72f) to pt(.74f,.12f),
+                    pt(.14f,.88f) to pt(.88f,.14f),
+                    pt(.36f,.88f) to pt(.88f,.36f),
+                    pt(.58f,.88f) to pt(.88f,.58f),
+                    pt(.78f,.88f) to pt(.88f,.78f)
+                )
+                hatch.forEach { (start, end) ->
+                    drawLine(tint, start, end, strokeWidth = sw * 1.12f, cap = StrokeCap.Round)
                 }
-                line(pt(.14f,.68f),pt(.52f,.18f))
-                line(pt(.48f,.84f),pt(.88f,.32f))
             }
             IconKind.CAMERA -> { rect(.08f,.28f,.56f,.44f,.06f); drawPath(poly(true,pt(.66f,.5f),pt(.92f,.3f),pt(.92f,.7f)),tint,style=st) }
             IconKind.VECTOR -> {
