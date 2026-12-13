@@ -3,6 +3,7 @@
 #include <android/log.h>
 #include <algorithm>
 #include <cstdint>
+#include <cmath>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -24,6 +25,7 @@ struct LoadedPort {
     std::string version;
     std::mutex mutex;
     ~LoadedPort() {
+        std::lock_guard<std::mutex> lock(mutex);
         if (release) release();
         if (library) dlclose(library);
     }
@@ -104,6 +106,7 @@ Java_com_kinetic_app_plugins_AndroidPortNative_nativeRender(
     if (width <= 0 || height <= 0 || width > 16384 || height > 16384 ||
         !std::isfinite(timeSeconds) || timeSeconds < 0.0 ||
         !std::isfinite(frameRate) || frameRate < 0.1 || frameRate > 1000.0 || frameIndex < 0) return -101;
+    if (colorSpace != 1 && colorSpace != 2) return -101;
     const uint64_t bpp = pixelFormat == 1 ? 4 : (pixelFormat == 2 ? 8 : 0);
     const uint64_t required = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * bpp;
     if (!bpp || required == 0 || required > 256ULL * 1024ULL * 1024ULL ||
