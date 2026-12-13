@@ -55,6 +55,7 @@ import com.kinetic.app.plugins.ExternalPluginPanelDialog
 import com.kinetic.app.plugins.ExternalPluginPanelEntry
 import com.kinetic.app.plugins.ExternalPluginPanelLoader
 import com.kinetic.app.plugins.ExternalPluginType
+import com.kinetic.app.plugins.ExternalPluginPackage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -73,6 +74,7 @@ fun SettingsScreen(
     externalPluginManager: ExternalPluginManager,
     onImportPlugin: () -> Unit,
     onImportAePlugin: () -> Unit,
+    onRunAeScript: (ExternalPluginPackage) -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -255,6 +257,10 @@ fun SettingsScreen(
                                                     }
                                                 }
                                             }.padding(8.dp))
+                                    }
+                                    if (plugin.type == ExternalPluginType.EXTENDSCRIPT) {
+                                        Text("RUN SCRIPT", color = KColors.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.clickable { onRunAeScript(plugin) }.padding(8.dp))
                                     }
                                     Text("REMOVE", color = KColors.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                         modifier = Modifier.clickable {
