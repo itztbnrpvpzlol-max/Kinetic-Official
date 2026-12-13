@@ -51,6 +51,12 @@ import com.kinetic.app.data.AppSettings
 import com.kinetic.app.data.MediaLoader
 import com.kinetic.app.plugins.EffectPluginManager
 import com.kinetic.app.plugins.ExternalPluginManager
+import com.kinetic.app.plugins.ExternalPluginPanelDialog
+import com.kinetic.app.plugins.ExternalPluginPanelEntry
+import com.kinetic.app.plugins.ExternalPluginPanelLoader
+import com.kinetic.app.plugins.ExternalPluginType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -77,6 +83,8 @@ fun SettingsScreen(
     var showLanguageDialog by remember { mutableStateOf(false) }
     var pluginRevision by remember { mutableIntStateOf(0) }
     val externalPackages = remember(pluginRevision) { externalPluginManager.installedPackages() }
+    val panelLoader = remember(context) { ExternalPluginPanelLoader(context) }
+    var activeExternalPanel by remember { mutableStateOf<ExternalPluginPanelEntry?>(null) }
     val installedPacks = remember(pluginRevision) { pluginManager.installedPacks() }
 
     val packageInfo = remember(context) {
@@ -233,10 +241,26 @@ fun SettingsScreen(
                                         color = KColors.Muted, fontSize = 10.sp
                                     )
                                 }
-                                Text("REMOVE", color = KColors.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.clickable {
-                                        if (externalPluginManager.remove(plugin.id)) pluginRevision++
-                                    }.padding(8.dp))
+                                Column(horizontalAlignment = Alignment.End) {
+                                    if (plugin.type == ExternalPluginType.CEP_EXTENSION || plugin.type == ExternalPluginType.UXP_EXTENSION) {
+                                        Text("OPEN PANEL", color = KColors.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.clickable {
+                                                scope.launch {
+                                                    val loaded = withContext(Dispatchers.IO) { runCatching { panelLoader.prepare(plugin) } }
+                                                    loaded.onSuccess { panel ->
+                                                        if (panel != null) activeExternalPanel = panel
+                                                        else Toast.makeText(context, "No HTML panel entry point was found in this package.", Toast.LENGTH_LONG).show()
+                                                    }.onFailure {
+                                                        Toast.makeText(context, it.message ?: "Could not open plugin panel.", Toast.LENGTH_LONG).show()
+                                                    }
+                                                }
+                                            }.padding(8.dp))
+                                    }
+                                    Text("REMOVE", color = KColors.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clickable {
+                                            if (externalPluginManager.remove(plugin.id)) pluginRevision++
+                                        }.padding(8.dp))
+                                }
                             }
                             Text(plugin.status.label, color = KColors.Accent, fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp))
@@ -319,6 +343,16 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             Spacer(Modifier.height(12.dp))
         }
+    }
+
+    activeExternalPanel?.let { panel ->
+        ExternalPluginPanelDialog(
+            entry = panel,
+            onDismiss = { activeExternalPanel = null },
+            onMessage = { message ->
+                Toast.makeText(context, message.ifBlank { "Plugin message" }, Toast.LENGTH_SHORT).show()
+            }
+        )
     }
 
     if (showLanguageDialog) {
