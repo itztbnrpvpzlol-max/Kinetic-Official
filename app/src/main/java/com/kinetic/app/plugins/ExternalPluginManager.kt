@@ -60,6 +60,7 @@ class ExternalPluginManager(context: Context) {
     private val appContext = context.applicationContext
     private val root = File(appContext.filesDir, "external-ae-plugins").apply { mkdirs() }
     private val androidPorts = AndroidPortManager(appContext)
+    private val androidPortRuntime = AndroidPortRuntime()
 
     /** Installs a Kinetic Android compatibility port from a .zip package. */
     fun installAndroidPort(uri: Uri): AndroidPortManager.InstallResult = androidPorts.install(uri)
@@ -70,6 +71,34 @@ class ExternalPluginManager(context: Context) {
         androidPorts.setTrusted(portId, trusted)
 
     fun trustedAndroidPortLibrary(portId: String): File? = androidPorts.trustedLibrary(portId)
+
+    /** Loads a trusted, integrity-verified Android-native port into the in-process host. */
+    fun activateAndroidPort(portId: String): AndroidPortRuntime.LoadedPort {
+        val library = androidPorts.trustedLibrary(portId)
+            ?: throw SecurityException("This port is not trusted or its installed library failed integrity verification.")
+        return androidPortRuntime.load(portId, library)
+    }
+
+    /** Executes one declared port effect through the v1 frame ABI. Invoke from a render worker. */
+    fun renderAndroidPortEffect(
+        portId: String,
+        effectMatchName: String,
+        input: AdobePortRenderAdapter.FrameInput,
+        parameterValues: Map<String, Float>
+    ): ByteArray {
+        val installed = androidPorts.installedPorts().firstOrNull { it.id == portId }
+            ?: throw IllegalArgumentException("Android port is not installed.")
+        val effect = installed.effects.firstOrNull { it.matchName == effectMatchName }
+            ?: throw IllegalArgumentException("Effect '$effectMatchName' is not declared by port '$portId'.")
+        val loaded = activateAndroidPort(portId)
+        val packet = AdobePortRenderAdapter.createPacket(effect, input, parameterValues)
+        val output = ByteArray(packet.outputCapacityBytes)
+        val status = androidPortRuntime.render(loaded, packet, output)
+        check(status == 0) { "Android port render failed with status $status." }
+        return output
+    }
+
+    fun deactivateAndroidPort(portId: String): Boolean = androidPortRuntime.unload(portId)
 
     fun installedPackages(): List<ExternalPluginPackage> =
         root.listFiles { f -> f.isDirectory && File(f, "metadata.json").isFile }
