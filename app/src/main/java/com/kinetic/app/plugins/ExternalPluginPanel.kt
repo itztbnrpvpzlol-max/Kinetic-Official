@@ -2,6 +2,8 @@ package com.kinetic.app.plugins
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -24,6 +26,8 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.zip.ZipFile
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 
 data class ExternalPluginPanelEntry(val packageInfo: ExternalPluginPackage, val directory: File, val entryFile: File)
 
@@ -103,15 +107,25 @@ class ExternalPluginPanelLoader(private val context: Context) {
 
 private class KineticPanelBridge(
     private val packageInfo: ExternalPluginPackage,
+    private val editor: EditorState?,
     private val onMessage: (String) -> Unit
 ) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun <T> onMain(fallback: T, block: () -> T): T {
+        if (Looper.myLooper() == Looper.getMainLooper()) return runCatching(block).getOrDefault(fallback)
+        val task = FutureTask(block)
+        mainHandler.post(task)
+        return runCatching { task.get(3, TimeUnit.SECONDS) }.getOrDefault(fallback)
+    }
+
     @JavascriptInterface
     fun getHostInfo(): String = JSONObject().apply {
         put("name", "Kinetic")
         put("version", "0.3")
         put("platform", "android")
         put("pluginType", packageInfo.type.name)
-        put("capabilities", org.json.JSONArray(listOf("panel-ui", "host-info", "notifications")))
+        put("capabilities", org.json.JSONArray(listOf("panel-ui", "host-info", "notifications", "composition-read", "layer-create", "property-write", "effect-apply", "extendscript-subset")))
     }.toString()
 
     @JavascriptInterface
@@ -123,8 +137,77 @@ private class KineticPanelBridge(
     }.toString()
 
     @JavascriptInterface
+    fun getCompositionInfo(): String = onMain("{}") {
+        val e = editor ?: return@onMain "{}"
+        JSONObject().apply {
+            put("name", e.projectName); put("width", e.compSettings.width); put("height", e.compSettings.height)
+            put("frameRate", e.fps); put("duration", e.duration); put("time", e.time); put("numLayers", e.layers.size)
+        }.toString()
+    }
+
+    @JavascriptInterface
+    fun listLayers(): String = onMain("[]") {
+        val e = editor ?: return@onMain "[]"
+        org.json.JSONArray().apply {
+            e.layers.forEach { layer ->
+                put(JSONObject().apply {
+                    put("id", layer.id); put("name", layer.name); put("type", layer.type.name)
+                    put("startTime", layer.start); put("outPoint", layer.end); put("enabled", layer.visible)
+                })
+            }
+        }.toString()
+    }
+
+    @JavascriptInterface
+    fun addLayer(type: String, name: String): String = onMain("{}") {
+        val e = editor ?: return@onMain "{}"
+        when (type.lowercase()) {
+            "null" -> e.addNull()
+            "text" -> e.addText()
+            "solid" -> e.addSolid()
+            "adjustment", "adjustmentlayer" -> e.addAdjustment()
+            "camera" -> e.addCamera(true)
+            "shape" -> e.addShape()
+            else -> return@onMain JSONObject().put("error", "Unsupported layer type: $type").toString()
+        }
+        val layer = e.selected ?: return@onMain "{}"
+        if (name.isNotBlank()) e.updateLayer(layer.id) { it.copy(name = name.take(120)) }
+        JSONObject().put("id", layer.id).put("name", e.selected?.name ?: layer.name).toString()
+    }
+
+    @JavascriptInterface
+    fun setProperty(layerId: String, property: String, value: Double): Boolean = onMain(false) {
+        val e = editor ?: return@onMain false
+        val prop = runCatching { PropId.valueOf(property) }.getOrNull() ?: return@onMain false
+        if (!value.isFinite() || e.layers.none { it.id == layerId }) return@onMain false
+        e.setPropValue(layerId, prop, value.toFloat())
+        true
+    }
+
+    @JavascriptInterface
+    fun applyEffect(layerId: String, effectId: String): Boolean = onMain(false) {
+        val e = editor ?: return@onMain false
+        if (e.layers.none { it.id == layerId }) return@onMain false
+        e.addEffect(layerId, effectId)
+    }
+
+    @JavascriptInterface
+    fun selectLayer(layerId: String): Boolean = onMain(false) {
+        val e = editor ?: return@onMain false
+        if (e.layers.none { it.id == layerId }) return@onMain false
+        e.select(layerId)
+        true
+    }
+
+    @JavascriptInterface
+    fun evalScript(script: String): String = onMain("ERROR: No composition is open.") {
+        val e = editor ?: return@onMain "ERROR: No composition is open."
+        ExtendScriptRuntime().execute(script, e).fold({ it }, { "ERROR: ${it.message ?: "Script failed."}" })
+    }
+
+    @JavascriptInterface
     fun notify(message: String) {
-        onMessage(message.take(500))
+        mainHandler.post { onMessage(message.take(500)) }
     }
 }
 
@@ -151,7 +234,7 @@ fun ExternalPluginPanelDialog(
                         settings.javaScriptCanOpenWindowsAutomatically = false
                         settings.setSupportMultipleWindows(false)
                         webChromeClient = WebChromeClient()
-                        addJavascriptInterface(KineticPanelBridge(entry.packageInfo, onMessage), "KineticHost")
+                        addJavascriptInterface(KineticPanelBridge(entry.packageInfo, editor, onMessage), "KineticHost")
                         webViewClient = object : WebViewClient() {
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                                 return request.url.scheme != "https" || request.url.host != PLUGIN_HOST
