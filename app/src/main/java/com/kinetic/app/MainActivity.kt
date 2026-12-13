@@ -165,6 +165,7 @@ class MainActivity : ComponentActivity() {
                     Screen.SETTINGS -> {
                         BackHandler { screen = settingsFrom }
                         SettingsScreen(settings, pluginManager, externalPluginManager,
+                            activeEditor = editor,
                             onImportPlugin = { pluginPicker.launch(arrayOf("*/*")) },
                             onImportAePlugin = { aePluginPicker.launch(arrayOf("*/*")) },
                             onRunAeScript = { plugin ->
