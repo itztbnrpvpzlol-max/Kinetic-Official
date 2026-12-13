@@ -180,7 +180,7 @@ class ExternalPluginManager(context: Context) {
         return try {
             ZipFile(file).use { zip ->
                 val names = zip.entries().asSequence().filterNot { it.isDirectory }
-                    .map { it.name.replace('\\\\', '/') }.take(MAX_ARCHIVE_ENTRIES + 1).toList()
+                    .map { it.name.replace('\\', '/') }.take(MAX_ARCHIVE_ENTRIES + 1).toList()
                 if (names.size > MAX_ARCHIVE_ENTRIES) throw IllegalArgumentException("Plugin archive contains too many files.")
                 if (names.any { it.startsWith("/") || it.split('/').any { part -> part == ".." } }) {
                     throw IllegalArgumentException("Plugin archive contains an unsafe path.")
