@@ -8,7 +8,9 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -134,14 +136,14 @@ fun ExternalPluginPanelDialog(
     onDismiss: () -> Unit,
     onMessage: (String) -> Unit
 ) {
-    val context = LocalContext.current
+    LocalContext.current
     val webViewState = remember { mutableStateOf<WebView?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(entry.packageInfo.manifestName ?: entry.packageInfo.fileName) },
         text = {
             AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxWidth().height(420.dp),
                 factory = { ctx ->
                     WebView(ctx).apply {
                         settings.javaScriptEnabled = true
