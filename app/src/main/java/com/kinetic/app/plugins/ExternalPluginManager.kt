@@ -127,7 +127,7 @@ class ExternalPluginManager(context: Context) {
             "aex" -> Inspection(ExternalPluginType.AE_WINDOWS_NATIVE, ExternalPluginStatus.NATIVE_INCOMPATIBLE)
             "plugin" -> Inspection(ExternalPluginType.AE_MACOS_NATIVE, ExternalPluginStatus.NATIVE_INCOMPATIBLE)
             "jsx" -> Inspection(ExternalPluginType.EXTENDSCRIPT, ExternalPluginStatus.SCRIPT_PARTIAL_RUNTIME)
-            "jsxbin" -> Inspection(ExternalPluginType.EXTENDSCRIPT_BINARY, ExternalPluginStatus.SCRIPT_NEEDS_RUNTIME)
+            "jsxbin" -> Inspection(ExternalPluginType.EXTENDSCRIPT_BINARY, ExternalPluginStatus.JSXBIN_UNSUPPORTED)
             "ffx" -> Inspection(ExternalPluginType.ANIMATION_PRESET, ExternalPluginStatus.PRESET_NEEDS_TRANSLATOR)
             "zxp" -> inspectArchive(file, ExternalPluginType.CEP_EXTENSION)
             "ccx" -> inspectArchive(file, ExternalPluginType.UXP_EXTENSION)
@@ -229,7 +229,17 @@ class ExternalPluginManager(context: Context) {
         return ExternalPluginPackage(
             json.getString("id"), json.getString("fileName"),
             ExternalPluginType.valueOf(json.getString("type")),
-            ExternalPluginStatus.valueOf(json.getString("status")),
+            runCatching { ExternalPluginStatus.valueOf(json.getString("status")) }.getOrElse {
+                when (ExternalPluginType.valueOf(json.getString("type"))) {
+                    ExternalPluginType.EXTENDSCRIPT -> ExternalPluginStatus.SCRIPT_PARTIAL_RUNTIME
+                    ExternalPluginType.EXTENDSCRIPT_BINARY -> ExternalPluginStatus.JSXBIN_UNSUPPORTED
+                    ExternalPluginType.CEP_EXTENSION -> ExternalPluginStatus.CEP_PANEL_PREVIEW
+                    ExternalPluginType.UXP_EXTENSION -> ExternalPluginStatus.UXP_PANEL_PREVIEW
+                    ExternalPluginType.AE_WINDOWS_NATIVE, ExternalPluginType.AE_MACOS_NATIVE -> ExternalPluginStatus.NATIVE_INCOMPATIBLE
+                    ExternalPluginType.ANIMATION_PRESET -> ExternalPluginStatus.PRESET_NEEDS_TRANSLATOR
+                    ExternalPluginType.UNKNOWN -> ExternalPluginStatus.UNKNOWN_INSPECTED
+                }
+            },
             json.getLong("sizeBytes"), json.getLong("importedAt"),
             (0 until json.optJSONArray("entries").length()).map { json.getJSONArray("entries").getString(it) },
             json.optString("manifestName").takeIf { it.isNotBlank() && it != "null" },
