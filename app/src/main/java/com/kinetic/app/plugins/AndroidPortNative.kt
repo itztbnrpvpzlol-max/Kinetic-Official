@@ -51,7 +51,7 @@ class AndroidPortRuntime {
         packet: AdobePortRenderAdapter.FramePacket,
         outputPixels: ByteArray
     ): Int {
-        require(packet.inputPixels.size == outputPixels.size)
+        require(outputPixels.size >= packet.inputPixels.size)
         return AndroidPortNative.nativeRender(
             port.handle, packet.effectMatchName, packet.width, packet.height,
             packet.pixelFormatCode, packet.colorSpaceCode, packet.compositionTimeSeconds,
