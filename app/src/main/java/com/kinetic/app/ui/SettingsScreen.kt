@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.kinetic.app.data.AppSettings
 import com.kinetic.app.data.MediaLoader
 import com.kinetic.app.plugins.EffectPluginManager
+import com.kinetic.app.plugins.ExternalPluginManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -63,7 +64,9 @@ private const val KINETIC_ISSUES = "https://github.com/itztbnrpvpzlol-max/Kineti
 fun SettingsScreen(
     settings: AppSettings,
     pluginManager: EffectPluginManager,
+    externalPluginManager: ExternalPluginManager,
     onImportPlugin: () -> Unit,
+    onImportAePlugin: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
@@ -73,6 +76,7 @@ fun SettingsScreen(
     var cacheCleared by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var pluginRevision by remember { mutableIntStateOf(0) }
+    val externalPackages = remember(pluginRevision) { externalPluginManager.installedPackages() }
     val installedPacks = remember(pluginRevision) { pluginManager.installedPacks() }
 
     val packageInfo = remember(context) {
@@ -199,6 +203,48 @@ fun SettingsScreen(
                     "Removes cached preview frames stored on this device",
                     "CLEAR"
                 ) { showClearCacheDialog = true }
+            }
+
+            SettingsSection("After Effects plugins")
+            SettingsCard {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Text(
+                        "Import your own After Effects plugin files and packages. Kinetic identifies the format, keeps the original file, and reports what runtime or compatibility layer is still required.",
+                        color = KColors.Muted, fontSize = 12.sp, lineHeight = 17.sp
+                    )
+                    SettingsActionRow(
+                        "Import After Effects plugin",
+                        "AEX, JSX, JSXBIN, FFX, ZXP, CCX and ZIP packages",
+                        "IMPORT",
+                        onImportAePlugin
+                    )
+                    if (externalPackages.isEmpty()) {
+                        Text("No After Effects plugins imported.", color = KColors.Dim, fontSize = 12.sp,
+                            modifier = Modifier.padding(vertical = 8.dp))
+                    } else externalPackages.forEach { plugin ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(plugin.manifestName ?: plugin.fileName, color = KColors.Text,
+                                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        listOfNotNull(plugin.type.label, plugin.manifestVersion?.let { "v$it" }, plugin.manifestAuthor)
+                                            .joinToString(" • "),
+                                        color = KColors.Muted, fontSize = 10.sp
+                                    )
+                                }
+                                Text("REMOVE", color = KColors.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable {
+                                        if (externalPluginManager.remove(plugin.id)) pluginRevision++
+                                    }.padding(8.dp))
+                            }
+                            Text(plugin.status.label, color = KColors.Accent, fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 5.dp))
+                            Text(plugin.status.detail, color = KColors.Muted, fontSize = 10.sp, lineHeight = 14.sp,
+                                modifier = Modifier.padding(top = 2.dp))
+                        }
+                    }
+                }
             }
 
             SettingsSection("Effect plugins")
