@@ -729,7 +729,7 @@ private val labelPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIA
 private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: GraphMode, activeHandle: Int, fixedRange: Pair<Float, Float>?, speedProperty: Boolean = false) {
     if (seg !in 0 until keys.lastIndex) return
     // Time-remap Speed values are playback rates, not derivatives of another property.
-    val graphMode = if (graphMode == GraphMode.SPEED && speedProperty) GraphMode.VALUE else mode
+    val graphMode = if (mode == GraphMode.SPEED && speedProperty) GraphMode.VALUE else mode
     val pad = 12.dp.toPx()
     val g = GraphGeometry(size.width, size.height, pad, 14.dp.toPx(), keys, seg, graphMode, fixedRange)
     val a = keys[seg]; val b = keys[seg + 1]
