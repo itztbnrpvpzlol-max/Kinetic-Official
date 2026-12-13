@@ -59,6 +59,17 @@ sealed class ExternalPluginImportResult {
 class ExternalPluginManager(context: Context) {
     private val appContext = context.applicationContext
     private val root = File(appContext.filesDir, "external-ae-plugins").apply { mkdirs() }
+    private val androidPorts = AndroidPortManager(appContext)
+
+    /** Installs a Kinetic Android compatibility port from a .zip package. */
+    fun installAndroidPort(uri: Uri): AndroidPortManager.InstallResult = androidPorts.install(uri)
+
+    fun installedAndroidPorts(): List<AndroidPortManager.InstalledPort> = androidPorts.installedPorts()
+
+    fun trustAndroidPort(portId: String, trusted: Boolean): Boolean =
+        androidPorts.setTrusted(portId, trusted)
+
+    fun trustedAndroidPortLibrary(portId: String): File? = androidPorts.trustedLibrary(portId)
 
     fun installedPackages(): List<ExternalPluginPackage> =
         root.listFiles { f -> f.isDirectory && File(f, "metadata.json").isFile }
