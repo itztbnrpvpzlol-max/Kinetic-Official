@@ -22,11 +22,6 @@ import com.kinetic.app.data.AppSettings
 import com.kinetic.app.data.MediaLoader
 import com.kinetic.app.data.ProjectStore
 import com.kinetic.app.model.EditorState
-import com.kinetic.app.plugins.EffectPluginManager
-import com.kinetic.app.plugins.ExternalPluginManager
-import com.kinetic.app.plugins.ExternalPluginImportResult
-import com.kinetic.app.plugins.ExternalPluginPackage
-import com.kinetic.app.plugins.ExtendScriptRuntime
 import com.kinetic.app.ui.EditorScreen
 import com.kinetic.app.ui.HomeScreen
 import com.kinetic.app.ui.KineticTheme
@@ -61,29 +56,6 @@ class MainActivity : ComponentActivity() {
                         fontScale = deviceDensity.fontScale * settings.interfaceScale
                     )
                 ) {
-                val pluginManager = remember { EffectPluginManager(applicationContext) }
-                val externalPluginManager = remember { ExternalPluginManager(applicationContext) }
-                val aePluginPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) when (val result = externalPluginManager.import(uri)) {
-                        is ExternalPluginImportResult.Success -> Toast.makeText(
-                            this@MainActivity,
-                            "Imported ${result.packageInfo.fileName} • ${result.packageInfo.status.label}",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        is ExternalPluginImportResult.Failure ->
-                            Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
-                    }
-                }
-                val pluginPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) when (val result = pluginManager.install(uri)) {
-                        is com.kinetic.app.plugins.PluginInstallResult.Success -> {
-                            val verb = if (result.updated) "Updated" else "Installed"
-                            Toast.makeText(this@MainActivity, "$verb ${result.pack.name}", Toast.LENGTH_LONG).show()
-                        }
-                        is com.kinetic.app.plugins.PluginInstallResult.Failure ->
-                            Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
-                    }
-                }
                 var screen by remember { mutableStateOf(Screen.HOME) }
                 var settingsFrom by remember { mutableStateOf(Screen.HOME) }
                 var editor by remember { mutableStateOf<EditorState?>(null) }
@@ -128,7 +100,7 @@ class MainActivity : ComponentActivity() {
                             editor = EditorState(settings, projectName = cs.name).also { it.applyComp(cs) }
                             screen = Screen.EDITOR
                         },
-                        onImportProject = { }, onImportPlugin = { pluginPicker.launch(arrayOf("*/*")) },
+                        onImportProject = { },
                         onBackupProjects = { backupExport.launch("Kinetic-Projects-Backup.zip") },
                         onRestoreBackup = { backupImport.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                         onOpenSettings = { settingsFrom = Screen.HOME; screen = Screen.SETTINGS },
@@ -164,25 +136,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Screen.SETTINGS -> {
                         BackHandler { screen = settingsFrom }
-                        SettingsScreen(settings, pluginManager, externalPluginManager,
-                            activeEditor = editor,
-                            onImportPlugin = { pluginPicker.launch(arrayOf("*/*")) },
-                            onImportAePlugin = { aePluginPicker.launch(arrayOf("*/*")) },
-                            onRunAeScript = { plugin ->
-                                val activeEditor = editor
-                                if (activeEditor == null) {
-                                    Toast.makeText(this@MainActivity, "Open a composition before running an After Effects script.", Toast.LENGTH_LONG).show()
-                                } else {
-                                    val result = runCatching {
-                                        ExtendScriptRuntime().execute(plugin.originalFile.readText(), activeEditor).getOrThrow()
-                                    }
-                                    result.fold(
-                                        { output -> Toast.makeText(this@MainActivity, "Script completed${if (output.isNotBlank()) ": $output" else "."}", Toast.LENGTH_LONG).show() },
-                                        { error -> Toast.makeText(this@MainActivity, "Script failed: ${error.message ?: "unsupported script API"}", Toast.LENGTH_LONG).show() }
-                                    )
-                                }
-                            },
-                            onBack = { screen = settingsFrom })
+                        SettingsScreen(settings, onBack = { screen = settingsFrom })
                     }
                 }
                 }
