@@ -1,0 +1,223 @@
+package com.kinetic.app.plugins
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.util.UUID
+import java.util.zip.ZipFile
+
+enum class ExternalPluginType(val label: String) {
+    AE_WINDOWS_NATIVE("After Effects native effect (.aex)"),
+    AE_MACOS_NATIVE("After Effects native bundle (.plugin)"),
+    EXTENDSCRIPT("ExtendScript script (.jsx)"),
+    EXTENDSCRIPT_BINARY("Compiled ExtendScript (.jsxbin)"),
+    CEP_EXTENSION("CEP panel / extension (.zxp)"),
+    UXP_EXTENSION("UXP plugin (.ccx)"),
+    ANIMATION_PRESET("After Effects animation preset (.ffx)"),
+    UNKNOWN("Unrecognized plugin package")
+}
+
+enum class ExternalPluginStatus(val label: String, val detail: String) {
+    IMPORTED_NEEDS_HOST("Imported · host adapter required", "The package is stored and identified, but its Adobe host APIs are not available in Kinetic yet."),
+    NATIVE_INCOMPATIBLE("Native binary · not Android compatible", "This binary targets Windows or macOS. It needs a compatible source port and a Kinetic host adapter before it can execute."),
+    SCRIPT_NEEDS_RUNTIME("Script · runtime required", "The script is preserved. It needs an ExtendScript-compatible runtime and After Effects API bridge before it can run."),
+    CEP_NEEDS_RUNTIME("CEP extension · runtime required", "The panel package is preserved. It needs a CEP-compatible web runtime and an After Effects API bridge."),
+    UXP_NEEDS_RUNTIME("UXP extension · runtime required", "The package is preserved. It needs a UXP runtime and an After Effects host API compatibility layer."),
+    PRESET_NEEDS_TRANSLATOR("Animation preset · translator required", "The preset is preserved. Its property and animation data must be translated into Kinetic keyframes before applying."),
+    UNKNOWN_INSPECTED("Imported · format not recognized", "The original file is preserved. Kinetic could not identify a supported Adobe plugin package structure.")
+}
+
+data class ExternalPluginPackage(
+    val id: String,
+    val fileName: String,
+    val type: ExternalPluginType,
+    val status: ExternalPluginStatus,
+    val sizeBytes: Long,
+    val importedAt: Long,
+    val packageEntries: List<String>,
+    val manifestName: String?,
+    val manifestVersion: String?,
+    val manifestAuthor: String?,
+    val originalFile: File
+)
+
+sealed class ExternalPluginImportResult {
+    data class Success(val packageInfo: ExternalPluginPackage) : ExternalPluginImportResult()
+    data class Failure(val message: String) : ExternalPluginImportResult()
+}
+
+/**
+ * Safe intake and inventory for user-supplied Adobe plugin packages.
+ *
+ * This deliberately does not load native code, execute scripts, or run Adobe host APIs.
+ * Importing a file is kept separate from claiming that its runtime is supported.
+ */
+class ExternalPluginManager(context: Context) {
+    private val appContext = context.applicationContext
+    private val root = File(appContext.filesDir, "external-ae-plugins").apply { mkdirs() }
+
+    fun installedPackages(): List<ExternalPluginPackage> =
+        root.listFiles { f -> f.isDirectory && File(f, "metadata.json").isFile }
+            ?.mapNotNull { runCatching { readPackage(it) }.getOrNull() }
+            ?.sortedByDescending { it.importedAt } ?: emptyList()
+
+    fun import(uri: Uri): ExternalPluginImportResult {
+        val id = UUID.randomUUID().toString()
+        val staging = File(root, ".$id.importing")
+        return try {
+            staging.mkdirs()
+            val displayName = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "plugin-package"
+            val safeName = displayName.substringAfterLast('/').substringAfterLast('\\')
+                .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "plugin-package" }
+            val original = File(staging, safeName)
+            val input = appContext.contentResolver.openInputStream(uri)
+                ?: return ExternalPluginImportResult.Failure("Kinetic couldn't open the selected file.")
+            input.use { source ->
+                original.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > MAX_FILE_BYTES) throw IllegalArgumentException("Plugin package exceeds the 256 MB import limit.")
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            if (!original.isFile || original.length() == 0L) throw IllegalArgumentException("The selected plugin file is empty.")
+            val inspection = inspect(original)
+            val pkg = ExternalPluginPackage(
+                id, safeName, inspection.type, inspection.status, original.length(), System.currentTimeMillis(),
+                inspection.entries, inspection.name, inspection.version, inspection.author, original
+            )
+            writeMetadata(staging, pkg)
+            val destination = File(root, id)
+            if (!staging.renameTo(destination)) throw IllegalStateException("Kinetic couldn't finish storing this plugin.")
+            ExternalPluginImportResult.Success(readPackage(destination))
+        } catch (error: Exception) {
+            staging.deleteRecursively()
+            ExternalPluginImportResult.Failure(error.message ?: "Plugin import failed.")
+        }
+    }
+
+    fun remove(id: String): Boolean {
+        if (!Regex("[A-Fa-f0-9-]{36}").matches(id)) return false
+        return File(root, id).deleteRecursively()
+    }
+
+    private data class Inspection(
+        val type: ExternalPluginType,
+        val status: ExternalPluginStatus,
+        val entries: List<String> = emptyList(),
+        val name: String? = null,
+        val version: String? = null,
+        val author: String? = null
+    )
+
+    private fun inspect(file: File): Inspection {
+        val ext = file.extension.lowercase()
+        return when (ext) {
+            "aex" -> Inspection(ExternalPluginType.AE_WINDOWS_NATIVE, ExternalPluginStatus.NATIVE_INCOMPATIBLE)
+            "plugin" -> Inspection(ExternalPluginType.AE_MACOS_NATIVE, ExternalPluginStatus.NATIVE_INCOMPATIBLE)
+            "jsx" -> Inspection(ExternalPluginType.EXTENDSCRIPT, ExternalPluginStatus.SCRIPT_NEEDS_RUNTIME)
+            "jsxbin" -> Inspection(ExternalPluginType.EXTENDSCRIPT_BINARY, ExternalPluginStatus.SCRIPT_NEEDS_RUNTIME)
+            "ffx" -> Inspection(ExternalPluginType.ANIMATION_PRESET, ExternalPluginStatus.PRESET_NEEDS_TRANSLATOR)
+            "zxp" -> inspectArchive(file, ExternalPluginType.CEP_EXTENSION)
+            "ccx" -> inspectArchive(file, ExternalPluginType.UXP_EXTENSION)
+            "zip" -> inspectArchive(file, null)
+            else -> Inspection(ExternalPluginType.UNKNOWN, ExternalPluginStatus.UNKNOWN_INSPECTED)
+        }
+    }
+
+    private fun inspectArchive(file: File, expected: ExternalPluginType?): Inspection {
+        return try {
+            ZipFile(file).use { zip ->
+                val names = zip.entries().asSequence().filterNot { it.isDirectory }
+                    .map { it.name.replace('\\\\', '/') }.take(MAX_ARCHIVE_ENTRIES + 1).toList()
+                if (names.size > MAX_ARCHIVE_ENTRIES) throw IllegalArgumentException("Plugin archive contains too many files.")
+                if (names.any { it.startsWith("/") || it.split('/').any { part -> part == ".." } }) {
+                    throw IllegalArgumentException("Plugin archive contains an unsafe path.")
+                }
+                val type = when {
+                    names.any { it.equals("CSXS/manifest.xml", true) } -> ExternalPluginType.CEP_EXTENSION
+                    names.any { it.substringAfterLast('/') == "manifest.json" } &&
+                        (expected == ExternalPluginType.UXP_EXTENSION || names.any { it.contains("uxp", true) }) ->
+                        ExternalPluginType.UXP_EXTENSION
+                    expected != null -> expected
+                    else -> ExternalPluginType.UNKNOWN
+                }
+                val manifestPath = when (type) {
+                    ExternalPluginType.CEP_EXTENSION -> names.firstOrNull { it.equals("CSXS/manifest.xml", true) }
+                    ExternalPluginType.UXP_EXTENSION -> names.firstOrNull { it.substringAfterLast('/') == "manifest.json" }
+                    else -> null
+                }
+                var name: String? = null
+                var version: String? = null
+                var author: String? = null
+                if (manifestPath != null && type == ExternalPluginType.UXP_EXTENSION) {
+                    val entry = zip.getEntry(manifestPath)
+                    val json = entry?.let { zip.getInputStream(it).bufferedReader().use { reader -> reader.readText().take(256 * 1024) } }
+                    if (!json.isNullOrBlank()) {
+                        val root = JSONObject(json)
+                        name = root.optString("name").takeIf { it.isNotBlank() }
+                        version = root.optString("version").takeIf { it.isNotBlank() }
+                        author = root.optString("author").takeIf { it.isNotBlank() }
+                    }
+                }
+                val status = when (type) {
+                    ExternalPluginType.CEP_EXTENSION -> ExternalPluginStatus.CEP_NEEDS_RUNTIME
+                    ExternalPluginType.UXP_EXTENSION -> ExternalPluginStatus.UXP_NEEDS_RUNTIME
+                    else -> ExternalPluginStatus.UNKNOWN_INSPECTED
+                }
+                Inspection(type, status, names.take(80), name, version, author)
+            }
+        } catch (error: IllegalArgumentException) {
+            throw error
+        } catch (_: Exception) {
+            Inspection(expected ?: ExternalPluginType.UNKNOWN, ExternalPluginStatus.UNKNOWN_INSPECTED)
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? =
+        appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+
+    private fun writeMetadata(directory: File, pkg: ExternalPluginPackage) {
+        val json = JSONObject().apply {
+            put("id", pkg.id); put("fileName", pkg.fileName); put("type", pkg.type.name)
+            put("status", pkg.status.name); put("sizeBytes", pkg.sizeBytes); put("importedAt", pkg.importedAt)
+            put("entries", org.json.JSONArray(pkg.packageEntries))
+            put("manifestName", pkg.manifestName ?: JSONObject.NULL)
+            put("manifestVersion", pkg.manifestVersion ?: JSONObject.NULL)
+            put("manifestAuthor", pkg.manifestAuthor ?: JSONObject.NULL)
+        }
+        File(directory, "metadata.json").writeText(json.toString())
+    }
+
+    private fun readPackage(directory: File): ExternalPluginPackage {
+        val json = JSONObject(File(directory, "metadata.json").readText())
+        val original = File(directory, json.getString("fileName"))
+        require(original.isFile && original.canonicalFile.parentFile == directory.canonicalFile) { "Plugin file is missing." }
+        return ExternalPluginPackage(
+            json.getString("id"), json.getString("fileName"),
+            ExternalPluginType.valueOf(json.getString("type")),
+            ExternalPluginStatus.valueOf(json.getString("status")),
+            json.getLong("sizeBytes"), json.getLong("importedAt"),
+            (0 until json.optJSONArray("entries").length()).map { json.getJSONArray("entries").getString(it) },
+            json.optString("manifestName").takeIf { it.isNotBlank() && it != "null" },
+            json.optString("manifestVersion").takeIf { it.isNotBlank() && it != "null" },
+            json.optString("manifestAuthor").takeIf { it.isNotBlank() && it != "null" },
+            original
+        )
+    }
+
+    companion object {
+        private const val MAX_FILE_BYTES = 256L * 1024L * 1024L
+        private const val MAX_ARCHIVE_ENTRIES = 4096
+    }
+}
