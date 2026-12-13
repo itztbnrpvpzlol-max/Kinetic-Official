@@ -140,4 +140,7 @@ dependencies {
     implementation("androidx.media3:media3-transformer:1.5.1")
     implementation("androidx.media3:media3-effect:1.5.1")
 
+    // Sandboxed JavaScript interpreter used for user-authored ExtendScript-compatible scripts.
+    implementation("org.mozilla:rhino:1.7.15")
+
 }
