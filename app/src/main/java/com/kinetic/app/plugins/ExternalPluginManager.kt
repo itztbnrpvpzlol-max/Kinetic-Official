@@ -5,8 +5,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import org.json.JSONObject
 import java.io.File
-import java.security.MessageDigest
 import java.util.UUID
+import java.io.ByteArrayOutputStream
 import java.util.zip.ZipFile
 
 enum class ExternalPluginType(val label: String) {
@@ -70,8 +70,9 @@ class ExternalPluginManager(context: Context) {
         return try {
             staging.mkdirs()
             val displayName = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "plugin-package"
-            val safeName = displayName.substringAfterLast('/').substringAfterLast('\\')
-                .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120).ifBlank { "plugin-package" }
+            val candidateName = displayName.substringAfterLast('/').substringAfterLast('\\')
+                .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120)
+            val safeName = candidateName.takeUnless { it == "." || it == ".." }.orEmpty().ifBlank { "plugin-package" }
             val original = File(staging, safeName)
             val input = appContext.contentResolver.openInputStream(uri)
                 ?: return ExternalPluginImportResult.Failure("Kinetic couldn't open the selected file.")
@@ -144,9 +145,12 @@ class ExternalPluginManager(context: Context) {
                 }
                 val type = when {
                     names.any { it.equals("CSXS/manifest.xml", true) } -> ExternalPluginType.CEP_EXTENSION
-                    names.any { it.substringAfterLast('/') == "manifest.json" } &&
-                        (expected == ExternalPluginType.UXP_EXTENSION || names.any { it.contains("uxp", true) }) ->
-                        ExternalPluginType.UXP_EXTENSION
+                    names.any { it.endsWith(".aex", true) } -> ExternalPluginType.AE_WINDOWS_NATIVE
+                    names.any { it.endsWith(".plugin/Contents/Info.plist", true) || it.contains(".plugin/") } -> ExternalPluginType.AE_MACOS_NATIVE
+                    names.any { it.endsWith(".jsxbin", true) } -> ExternalPluginType.EXTENDSCRIPT_BINARY
+                    names.any { it.endsWith(".jsx", true) } -> ExternalPluginType.EXTENDSCRIPT
+                    names.any { it.endsWith(".ffx", true) } -> ExternalPluginType.ANIMATION_PRESET
+                    expected == ExternalPluginType.UXP_EXTENSION -> ExternalPluginType.UXP_EXTENSION
                     expected != null -> expected
                     else -> ExternalPluginType.UNKNOWN
                 }
@@ -160,7 +164,7 @@ class ExternalPluginManager(context: Context) {
                 var author: String? = null
                 if (manifestPath != null && type == ExternalPluginType.UXP_EXTENSION) {
                     val entry = zip.getEntry(manifestPath)
-                    val json = entry?.let { zip.getInputStream(it).bufferedReader().use { reader -> reader.readText().take(256 * 1024) } }
+                    val json = entry?.let { zip.getInputStream(it).use { stream -> readLimitedText(stream, 256 * 1024) } }
                     if (!json.isNullOrBlank()) {
                         val root = JSONObject(json)
                         name = root.optString("name").takeIf { it.isNotBlank() }
@@ -171,6 +175,9 @@ class ExternalPluginManager(context: Context) {
                 val status = when (type) {
                     ExternalPluginType.CEP_EXTENSION -> ExternalPluginStatus.CEP_NEEDS_RUNTIME
                     ExternalPluginType.UXP_EXTENSION -> ExternalPluginStatus.UXP_NEEDS_RUNTIME
+                    ExternalPluginType.AE_WINDOWS_NATIVE, ExternalPluginType.AE_MACOS_NATIVE -> ExternalPluginStatus.NATIVE_INCOMPATIBLE
+                    ExternalPluginType.EXTENDSCRIPT, ExternalPluginType.EXTENDSCRIPT_BINARY -> ExternalPluginStatus.SCRIPT_NEEDS_RUNTIME
+                    ExternalPluginType.ANIMATION_PRESET -> ExternalPluginStatus.PRESET_NEEDS_TRANSLATOR
                     else -> ExternalPluginStatus.UNKNOWN_INSPECTED
                 }
                 Inspection(type, status, names.take(80), name, version, author)
@@ -180,6 +187,18 @@ class ExternalPluginManager(context: Context) {
         } catch (_: Exception) {
             Inspection(expected ?: ExternalPluginType.UNKNOWN, ExternalPluginStatus.UNKNOWN_INSPECTED)
         }
+    }
+
+    private fun readLimitedText(input: java.io.InputStream, limit: Int): String {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (output.size() + count > limit) throw IllegalArgumentException("Plugin manifest exceeds the 256 KB inspection limit.")
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray().toString(Charsets.UTF_8)
     }
 
     private fun queryDisplayName(uri: Uri): String? =
