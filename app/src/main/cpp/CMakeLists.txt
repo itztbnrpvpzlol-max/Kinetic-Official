@@ -28,7 +28,10 @@ foreach(ffmpeg_library avformat avcodec swscale avutil)
         IMPORTED_LOCATION "${FFMPEG_ROOT}/lib${ffmpeg_library}.so")
 endforeach()
 
-target_include_directories(kinetic_engine PRIVATE "${FFMPEG_ROOT}/include")
+target_include_directories(kinetic_engine PRIVATE
+    "${FFMPEG_ROOT}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../../native/plugin-port/include"
+)
 find_library(log-lib log)
 find_library(android-lib android)
 find_library(glesv3-lib GLESv3)
