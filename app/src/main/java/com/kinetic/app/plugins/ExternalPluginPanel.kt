@@ -227,6 +227,7 @@ private class KineticPanelBridge(
 @Composable
 fun ExternalPluginPanelDialog(
     entry: ExternalPluginPanelEntry,
+    editor: EditorState?,
     onDismiss: () -> Unit,
     onMessage: (String) -> Unit
 ) {
