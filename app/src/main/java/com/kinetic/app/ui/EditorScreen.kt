@@ -974,12 +974,12 @@ private fun AddWheelDialog(
                     Spacer(Modifier.height(8.dp))
                     Box(
                         Modifier.align(Alignment.End).size(62.dp).clip(CircleShape)
-                            .background(KColors.Fab)
+                            .background(Color(0xFFE53935))
                             .border(1.dp, KColors.Line, CircleShape)
                             .clickable(onClick = onDismiss),
                         contentAlignment = Alignment.Center
                     ) {
-                        KIcon(IconKind.PLUS, KColors.Text, Modifier.size(29.dp))
+                        KIcon(IconKind.CLOSE, Color.White, Modifier.size(29.dp))
                     }
                 }
             }
