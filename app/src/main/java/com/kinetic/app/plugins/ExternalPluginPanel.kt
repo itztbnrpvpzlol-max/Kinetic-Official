@@ -50,7 +50,7 @@ class ExternalPluginPanelLoader(private val context: Context) {
             require(entries.size <= MAX_ENTRIES) { "Plugin panel contains too many files." }
             var total = 0L
             entries.forEach { item ->
-                val normalized = item.name.replace('\\\\', '/')
+                val normalized = item.name.replace('\\', '/')
                 require(!normalized.startsWith("/") && normalized.split('/').none { it == ".." }) {
                     "Plugin panel contains an unsafe path."
                 }
@@ -72,7 +72,7 @@ class ExternalPluginPanelLoader(private val context: Context) {
                 }
             }
             entries.forEach { item ->
-                val normalized = item.name.replace('\\\\', '/')
+                val normalized = item.name.replace('\\', '/')
                 if (normalized.endsWith("/")) return@forEach
                 val target = File(destination, normalized).canonicalFile
                 require(target.path.startsWith(destination.path + File.separator)) { "Unsafe plugin file path." }
@@ -91,7 +91,7 @@ class ExternalPluginPanelLoader(private val context: Context) {
                 }
             }
         }
-        val relative = mainPath?.replace('\\\\', '/')?.removePrefix("./")
+        val relative = mainPath?.replace('\\', '/')?.removePrefix("./")
         val declaredMain = relative?.let { File(destination, it).canonicalFile }
             ?.takeIf { it.path.startsWith(destination.path + File.separator) && it.isFile }
         val selected = when {
