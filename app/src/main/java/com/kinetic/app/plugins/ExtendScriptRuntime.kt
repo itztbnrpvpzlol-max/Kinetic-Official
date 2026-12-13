@@ -2,7 +2,6 @@ package com.kinetic.app.plugins
 
 import com.kinetic.app.model.EditorState
 import com.kinetic.app.model.Layer
-import com.kinetic.app.model.VectorPoint
 import org.mozilla.javascript.BaseFunction
 import org.mozilla.javascript.Context
 import org.mozilla.javascript.ContextFactory
@@ -17,13 +16,14 @@ import org.mozilla.javascript.ScriptableObject
  */
 class ExtendScriptRuntime(private val executionLimitMs: Long = 2_000L) {
     private val deadline = ThreadLocal<Long>()
+    private var currentEditor: EditorState? = null
 
     private val factory = object : ContextFactory() {
         override fun makeContext(): Context = super.makeContext().apply {
             optimizationLevel = -1
             languageVersion = Context.VERSION_ES6
             instructionObserverThreshold = 10_000
-            classShutter = org.mozilla.javascript.ClassShutter { false }
+            setClassShutter(org.mozilla.javascript.ClassShutter { false })
         }
 
         override fun observeInstructionCount(cx: Context, instructionCount: Int) {
@@ -34,6 +34,7 @@ class ExtendScriptRuntime(private val executionLimitMs: Long = 2_000L) {
     }
 
     fun execute(source: String, editor: EditorState): Result<String> = runCatching {
+        currentEditor = editor
         require(source.length <= MAX_SCRIPT_CHARS) { "Script exceeds the 1 MB source limit." }
         factory.call { cx ->
             deadline.set(System.nanoTime() + executionLimitMs * 1_000_000L)
@@ -44,6 +45,7 @@ class ExtendScriptRuntime(private val executionLimitMs: Long = 2_000L) {
                 Context.toString(result).take(MAX_RESULT_CHARS)
             } finally {
                 deadline.remove()
+                currentEditor = null
             }
         }
     }
@@ -57,28 +59,28 @@ class ExtendScriptRuntime(private val executionLimitMs: Long = 2_000L) {
         NativeObjectFactory.value(comp, "name") { editor.projectName }
         NativeObjectFactory.value(comp, "duration") { editor.duration.toDouble() }
         NativeObjectFactory.value(comp, "frameRate") { editor.fps }
-        NativeObjectFactory.value(comp, "width") { editor.compWidth }
-        NativeObjectFactory.value(comp, "height") { editor.compHeight }
+        NativeObjectFactory.value(comp, "width") { editor.compSettings.width }
+        NativeObjectFactory.value(comp, "height") { editor.compSettings.height }
         NativeObjectFactory.value(comp, "numLayers") { editor.layers.size }
         NativeObjectFactory.value(comp, "time") { editor.time.toDouble() }
         NativeObjectFactory.value(project, "activeItem") { comp }
         NativeObjectFactory.value(project, "numItems") { 1 }
         NativeObjectFactory.value(app, "project") { project }
-        NativeObjectFactory.function(app, "beginUndoGroup") { _, _ -> UndefinedValue }
-        NativeObjectFactory.function(app, "endUndoGroup") { _, _ -> UndefinedValue }
+        NativeObjectFactory.function(app, "beginUndoGroup") { _ -> org.mozilla.javascript.Undefined.instance }
+        NativeObjectFactory.function(app, "endUndoGroup") { _ -> org.mozilla.javascript.Undefined.instance }
         NativeObjectFactory.value(comp, "layers") { layers }
         NativeObjectFactory.value(layers, "length") { editor.layers.size }
 
-        NativeObjectFactory.function(layers, "addNull") { _, args ->
+        NativeObjectFactory.function(layers, "addNull") { args ->
             editor.addNull()
             layerObject(scope, editor.selected)
         }
-        NativeObjectFactory.function(layers, "addText") { _, args ->
+        NativeObjectFactory.function(layers, "addText") { args ->
             editor.addText()
             args.firstOrNull()?.toString()?.takeIf { it.isNotBlank() }?.let { editor.selected?.let { l -> editor.setText(l.id, it) } }
             layerObject(scope, editor.selected)
         }
-        NativeObjectFactory.function(layers, "addSolid") { _, args ->
+        NativeObjectFactory.function(layers, "addSolid") { args ->
             val color = (args.getOrNull(0) as? Scriptable)?.let { colorArray ->
                 val r = ScriptableObject.getProperty(colorArray, 0).numberOr(1.0)
                 val g = ScriptableObject.getProperty(colorArray, 1).numberOr(1.0)
@@ -89,27 +91,27 @@ class ExtendScriptRuntime(private val executionLimitMs: Long = 2_000L) {
             editor.addSolid(color)
             layerObject(scope, editor.selected)
         }
-        NativeObjectFactory.function(layers, "addAdjustmentLayer") { _, _ ->
+        NativeObjectFactory.function(layers, "addAdjustmentLayer") { _ ->
             editor.addAdjustment()
             layerObject(scope, editor.selected)
         }
-        NativeObjectFactory.function(layers, "addCamera") { _, args ->
+        NativeObjectFactory.function(layers, "addCamera") { args ->
             val name = args.getOrNull(0)?.toString()?.takeIf { it.isNotBlank() } ?: "Camera"
             val twoNode = args.getOrNull(1)?.toString()?.equals("false", true) != true
             editor.addCamera(twoNode)
             editor.selected?.let { layer -> editor.updateLayer(layer.id) { it.copy(name = name) } }
             layerObject(scope, editor.selected)
         }
-        NativeObjectFactory.function(layers, "addShape") { _, args ->
+        NativeObjectFactory.function(layers, "addShape") { args ->
             val shape = args.getOrNull(0)?.toString()?.takeIf { it.isNotBlank() } ?: "Rectangle"
             editor.addShape(shape)
             layerObject(scope, editor.selected)
         }
-        NativeObjectFactory.function(layers, "item") { _, args ->
+        NativeObjectFactory.function(layers, "item") { args ->
             val index = args.firstOrNull().numberOr(1.0).toInt() - 1
             layerObject(scope, editor.layers.getOrNull(index))
         }
-        NativeObjectFactory.function(layers, "add") { _, _ ->
+        NativeObjectFactory.function(layers, "add") { _ ->
             throw EvaluatorException("Use addNull(), addText(), addSolid(), addCamera(), or addShape() in Kinetic.")
         }
         ScriptableObject.putProperty(scope, "app", app)
@@ -121,7 +123,7 @@ class ExtendScriptRuntime(private val executionLimitMs: Long = 2_000L) {
         val result = NativeObjectFactory.objectIn(scope)
         NativeObjectFactory.value(result, "id") { layer.id }
         NativeObjectFactory.value(result, "name") { layer.name }
-        NativeObjectFactory.value(result, "index") { layer.index }
+        NativeObjectFactory.value(result, "index") { currentEditor?.layers?.indexOfFirst { it.id == layer.id }?.plus(1) ?: 0 }
         NativeObjectFactory.value(result, "enabled") { layer.visible }
         NativeObjectFactory.value(result, "startTime") { layer.start.toDouble() }
         NativeObjectFactory.value(result, "outPoint") { layer.end.toDouble() }
@@ -133,16 +135,13 @@ class ExtendScriptRuntime(private val executionLimitMs: Long = 2_000L) {
             ScriptableObject.getTopLevelScope(parent).let { NativeObject().apply { parentScope = it; prototype = ScriptableObject.getObjectPrototype(it) } }
 
         fun value(target: ScriptableObject, name: String, getter: () -> Any?) {
-            define(target, name, object : BaseFunction() {
-                override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable, args: Array<out Any>): Any =
-                    Context.javaToJS(getter(), scope)
-            })
+            ScriptableObject.putProperty(target, name, Context.javaToJS(getter(), target))
         }
 
-        fun function(target: ScriptableObject, name: String, callback: (Scriptable, Array<out Any>) -> Any?) {
+        fun function(target: ScriptableObject, name: String, callback: (Array<out Any>) -> Any?) {
             define(target, name, object : BaseFunction() {
                 override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable, args: Array<out Any>): Any =
-                    Context.javaToJS(callback(thisObj, args), scope)
+                    Context.javaToJS(callback(args), scope)
             })
         }
 
@@ -154,10 +153,6 @@ class ExtendScriptRuntime(private val executionLimitMs: Long = 2_000L) {
     }
 
     private fun Any?.numberOr(fallback: Double): Double = (this as? Number)?.toDouble() ?: fallback
-
-    private object UndefinedValue {
-        override fun toString(): String = ""
-    }
 
     companion object {
         private const val MAX_SCRIPT_CHARS = 1_000_000
