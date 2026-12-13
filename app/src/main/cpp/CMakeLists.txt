@@ -17,7 +17,6 @@ endforeach()
 
 add_library(kinetic_engine SHARED
     kinetic_engine.cpp
-    android_port_runtime.cpp
     ffmpeg_decoder.cpp
     kre_engine.cpp
 )
@@ -30,7 +29,6 @@ endforeach()
 
 target_include_directories(kinetic_engine PRIVATE
     "${FFMPEG_ROOT}/include"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../../../native/plugin-port/include"
 )
 find_library(log-lib log)
 find_library(android-lib android)
