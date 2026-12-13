@@ -22,6 +22,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import com.kinetic.app.model.EditorState
+import com.kinetic.app.model.PropId
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
