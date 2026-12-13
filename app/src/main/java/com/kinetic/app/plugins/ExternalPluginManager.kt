@@ -72,10 +72,11 @@ class ExternalPluginManager(context: Context) {
             val displayName = queryDisplayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "plugin-package"
             val candidateName = displayName.substringAfterLast('/').substringAfterLast('\\')
                 .replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120)
-            val safeName = candidateName.takeUnless { it == "." || it == ".." }.orEmpty().ifBlank { "plugin-package" }
+            val safeName = candidateName.takeUnless { it == "." || it == ".." || it.equals("metadata.json", true) }
+                .orEmpty().ifBlank { "plugin-package" }
             val original = File(staging, safeName)
             val input = appContext.contentResolver.openInputStream(uri)
-                ?: return ExternalPluginImportResult.Failure("Kinetic couldn't open the selected file.")
+                ?: throw IllegalArgumentException("Kinetic couldn't open the selected file.")
             input.use { source ->
                 original.outputStream().buffered().use { output ->
                     val buffer = ByteArray(64 * 1024)
@@ -143,6 +144,17 @@ class ExternalPluginManager(context: Context) {
                 if (names.any { it.startsWith("/") || it.split('/').any { part -> part == ".." } }) {
                     throw IllegalArgumentException("Plugin archive contains an unsafe path.")
                 }
+                val manifestPath = names.firstOrNull { it.substringAfterLast('/') == "manifest.json" }
+                val uxpManifest = manifestPath?.let { path ->
+                    zip.getEntry(path)?.let { entry ->
+                        runCatching {
+                            zip.getInputStream(entry).use { stream -> JSONObject(readLimitedText(stream, 256 * 1024)) }
+                        }.getOrNull()
+                    }
+                }
+                val uxpTargetsAfterEffects = uxpManifest?.optJSONArray("host")?.let { hosts ->
+                    (0 until hosts.length()).any { hosts.optJSONObject(it)?.optString("app") == "AEFT" }
+                } == true
                 val type = when {
                     names.any { it.equals("CSXS/manifest.xml", true) } -> ExternalPluginType.CEP_EXTENSION
                     names.any { it.endsWith(".aex", true) } -> ExternalPluginType.AE_WINDOWS_NATIVE
@@ -150,27 +162,17 @@ class ExternalPluginManager(context: Context) {
                     names.any { it.endsWith(".jsxbin", true) } -> ExternalPluginType.EXTENDSCRIPT_BINARY
                     names.any { it.endsWith(".jsx", true) } -> ExternalPluginType.EXTENDSCRIPT
                     names.any { it.endsWith(".ffx", true) } -> ExternalPluginType.ANIMATION_PRESET
-                    expected == ExternalPluginType.UXP_EXTENSION -> ExternalPluginType.UXP_EXTENSION
+                    expected == ExternalPluginType.UXP_EXTENSION || uxpTargetsAfterEffects -> ExternalPluginType.UXP_EXTENSION
                     expected != null -> expected
                     else -> ExternalPluginType.UNKNOWN
-                }
-                val manifestPath = when (type) {
-                    ExternalPluginType.CEP_EXTENSION -> names.firstOrNull { it.equals("CSXS/manifest.xml", true) }
-                    ExternalPluginType.UXP_EXTENSION -> names.firstOrNull { it.substringAfterLast('/') == "manifest.json" }
-                    else -> null
                 }
                 var name: String? = null
                 var version: String? = null
                 var author: String? = null
-                if (manifestPath != null && type == ExternalPluginType.UXP_EXTENSION) {
-                    val entry = zip.getEntry(manifestPath)
-                    val json = entry?.let { zip.getInputStream(it).use { stream -> readLimitedText(stream, 256 * 1024) } }
-                    if (!json.isNullOrBlank()) {
-                        val root = JSONObject(json)
-                        name = root.optString("name").takeIf { it.isNotBlank() }
-                        version = root.optString("version").takeIf { it.isNotBlank() }
-                        author = root.optString("author").takeIf { it.isNotBlank() }
-                    }
+                if (manifestPath != null && type == ExternalPluginType.UXP_EXTENSION && uxpManifest != null) {
+                    name = uxpManifest.optString("name").takeIf { it.isNotBlank() }
+                    version = uxpManifest.optString("version").takeIf { it.isNotBlank() }
+                    author = uxpManifest.optString("author").takeIf { it.isNotBlank() }
                 }
                 val status = when (type) {
                     ExternalPluginType.CEP_EXTENSION -> ExternalPluginStatus.CEP_NEEDS_RUNTIME
