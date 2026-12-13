@@ -17,6 +17,7 @@ endforeach()
 
 add_library(kinetic_engine SHARED
     kinetic_engine.cpp
+    android_port_runtime.cpp
     ffmpeg_decoder.cpp
     kre_engine.cpp
 )
