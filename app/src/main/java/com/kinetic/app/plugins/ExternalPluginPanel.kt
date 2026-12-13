@@ -114,7 +114,7 @@ private class KineticPanelBridge(
 
     private fun <T> onMain(fallback: T, block: () -> T): T {
         if (Looper.myLooper() == Looper.getMainLooper()) return runCatching(block).getOrDefault(fallback)
-        val task = FutureTask(block)
+        val task = FutureTask<T> { block() }
         mainHandler.post(task)
         return runCatching { task.get(3, TimeUnit.SECONDS) }.getOrDefault(fallback)
     }
@@ -274,7 +274,8 @@ fun ExternalPluginPanelDialog(
                                               return { appName: "Kinetic", appVersion: "0.3", appId: "KINETIC", appLocale: "en_US", isAutoUpdate: false };
                                             };
                                             CSInterface.prototype.evalScript = function(script, callback) {
-                                              if (typeof callback === "function") callback("EvalScript host API is not implemented in this Kinetic compatibility build.");
+                                              var result = window.KineticHost ? KineticHost.evalScript(String(script)) : "ERROR: Kinetic bridge unavailable.";
+                                              if (typeof callback === "function") callback(result);
                                             };
                                             CSInterface.prototype.addEventListener = function(){};
                                             CSInterface.prototype.removeEventListener = function(){};
@@ -288,6 +289,44 @@ fun ExternalPluginPanelDialog(
                                             getExtensionId: function(){ return "kinetic-plugin"; },
                                             addEventListener: function(){}, removeEventListener: function(){},
                                             dispatchEvent: function(){}, closeExtension: function(){}
+                                          };
+                                          if (!window.require) window.require = function(moduleName) {
+                                            if (moduleName === "aftereffects") {
+                                              function wrapLayer(raw) {
+                                                if (!raw) return null;
+                                                var layer = typeof raw === "string" ? JSON.parse(raw) : raw;
+                                                layer.setValue = function(property, value) { return KineticHost.setProperty(layer.id, String(property), Number(value)); };
+                                                layer.applyEffect = function(effectId) { return KineticHost.applyEffect(layer.id, String(effectId)); };
+                                                layer.select = function() { return KineticHost.selectLayer(layer.id); };
+                                                return layer;
+                                              }
+                                              var layers = {
+                                                get length() { return JSON.parse(KineticHost.listLayers()).length; },
+                                                item: function(index) { var all = JSON.parse(KineticHost.listLayers()); return wrapLayer(all[Number(index)-1]); },
+                                                addNull: function() { return wrapLayer(KineticHost.addLayer("null", "Null")); },
+                                                addText: function(text) { return wrapLayer(KineticHost.addLayer("text", String(text || "Text"))); },
+                                                addSolid: function(color, name) { return wrapLayer(KineticHost.addLayer("solid", String(name || "Solid"))); },
+                                                addShape: function(name) { return wrapLayer(KineticHost.addLayer("shape", String(name || "Rectangle"))); },
+                                                addCamera: function(name) { return wrapLayer(KineticHost.addLayer("camera", String(name || "Camera"))); },
+                                                addAdjustmentLayer: function() { return wrapLayer(KineticHost.addLayer("adjustment", "Adjustment Layer")); }
+                                              };
+                                              var comp = {};
+                                              Object.defineProperties(comp, {
+                                                name: { get: function(){ return JSON.parse(KineticHost.getCompositionInfo()).name; } },
+                                                width: { get: function(){ return JSON.parse(KineticHost.getCompositionInfo()).width; } },
+                                                height: { get: function(){ return JSON.parse(KineticHost.getCompositionInfo()).height; } },
+                                                duration: { get: function(){ return JSON.parse(KineticHost.getCompositionInfo()).duration; } },
+                                                frameRate: { get: function(){ return JSON.parse(KineticHost.getCompositionInfo()).frameRate; } },
+                                                time: { get: function(){ return JSON.parse(KineticHost.getCompositionInfo()).time; } },
+                                                numLayers: { get: function(){ return layers.length; } },
+                                                layers: { get: function(){ return layers; } }
+                                              });
+                                              var app = { project: { get activeItem(){ return comp; }, numItems: 1 },
+                                                beginUndoGroup: function(){}, endUndoGroup: function(){} };
+                                              return { app: app };
+                                            }
+                                            if (moduleName === "uxp") return { host: { name: "Kinetic", version: "0.3" }, storage: { localFileSystem: {} } };
+                                            throw new Error("Kinetic does not provide UXP module: " + moduleName);
                                           };
                                         })();
                                         </script>
