@@ -23,6 +23,8 @@ import com.kinetic.app.data.MediaLoader
 import com.kinetic.app.data.ProjectStore
 import com.kinetic.app.model.EditorState
 import com.kinetic.app.plugins.EffectPluginManager
+import com.kinetic.app.plugins.ExternalPluginManager
+import com.kinetic.app.plugins.ExternalPluginImportResult
 import com.kinetic.app.ui.EditorScreen
 import com.kinetic.app.ui.HomeScreen
 import com.kinetic.app.ui.KineticTheme
@@ -58,6 +60,18 @@ class MainActivity : ComponentActivity() {
                     )
                 ) {
                 val pluginManager = remember { EffectPluginManager(applicationContext) }
+                val externalPluginManager = remember { ExternalPluginManager(applicationContext) }
+                val aePluginPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) when (val result = externalPluginManager.import(uri)) {
+                        is ExternalPluginImportResult.Success -> Toast.makeText(
+                            this@MainActivity,
+                            "Imported ${result.packageInfo.fileName} • ${result.packageInfo.status.label}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        is ExternalPluginImportResult.Failure ->
+                            Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                    }
+                }
                 val pluginPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) when (val result = pluginManager.install(uri)) {
                         is com.kinetic.app.plugins.PluginInstallResult.Success -> {
@@ -148,7 +162,10 @@ class MainActivity : ComponentActivity() {
                     }
                     Screen.SETTINGS -> {
                         BackHandler { screen = settingsFrom }
-                        SettingsScreen(settings, pluginManager, onImportPlugin = { pluginPicker.launch(arrayOf("*/*")) }, onBack = { screen = settingsFrom })
+                        SettingsScreen(settings, pluginManager, externalPluginManager,
+                            onImportPlugin = { pluginPicker.launch(arrayOf("*/*")) },
+                            onImportAePlugin = { aePluginPicker.launch(arrayOf("*/*")) },
+                            onBack = { screen = settingsFrom })
                     }
                 }
                 }
