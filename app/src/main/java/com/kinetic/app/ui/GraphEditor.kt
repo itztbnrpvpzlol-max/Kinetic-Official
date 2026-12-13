@@ -261,13 +261,12 @@ private fun PillDropdown(label: String, items: List<Pair<String, () -> Unit>>) {
 
 @Composable
 private fun ModeSwitch(mode: GraphMode, onMode: (GraphMode) -> Unit) {
-    val shape = RoundedCornerShape(9.dp)
-    Row(Modifier.clip(shape).background(KColors.Surface.copy(alpha = 0.92f)).border(1.dp, KColors.Line, shape)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         listOf(GraphMode.EASE to "Ease", GraphMode.VALUE to "Value", GraphMode.SPEED to "Speed").forEach { (m, label) ->
-            Box(Modifier.height(26.dp).clip(shape)
-                .background(if (mode == m) KColors.Accent else Color.Transparent)
-                .clickable { onMode(m) }.padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
-                Text(label, color = if (mode == m) Color.White else KColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+            Box(Modifier.fillMaxWidth().height(25.dp).clickable { onMode(m) },
+                contentAlignment = Alignment.Center) {
+                Text(label, color = if (mode == m) KColors.Text else KColors.Muted,
+                    fontSize = 9.sp, fontWeight = if (mode == m) FontWeight.SemiBold else FontWeight.Normal)
             }
         }
     }
@@ -337,7 +336,7 @@ private fun CurveEditor(
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(KColors.Bg)) {
             // ---- graph canvas. Controls live in the separate right rail so they never cover data.
-            Canvas(Modifier.fillMaxSize().clipToBounds().pointerInput(Unit) {
+            Canvas(Modifier.fillMaxWidth(0.82f).fillMaxHeight().clipToBounds().pointerInput(Unit) {
                 val pad = 12.dp.toPx()
                 val rail = 14.dp.toPx()
                 awaitEachGesture {
@@ -754,21 +753,25 @@ private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: Graph
     // ---- sample curve
     val n = 96
     val pts = FloatArray((n + 1) * 2)
-    val prop = if (mode != GraphMode.EASE) Prop(0f, listOf(a, b)) else null
+    val duration = (b.t - a.t).coerceAtLeast(0.001f)
+    val speedSamples = if (mode == GraphMode.SPEED) FloatArray(n + 1) { i ->
+        val u = i / n.toFloat()
+        val du = 1f / n
+        val derivative = when (i) {
+            0 -> (keyProgress(a, du) - keyProgress(a, 0f)) / du
+            n -> (keyProgress(a, 1f) - keyProgress(a, 1f - du)) / du
+            else -> (keyProgress(a, u + du) - keyProgress(a, u - du)) / (2f * du)
+        }
+        abs((b.v - a.v) * derivative / duration)
+    } else null
+    val speedPeak = speedSamples?.maxOrNull()?.coerceAtLeast(0.0001f) ?: 1f
     for (i in 0..n) {
         val u = i / n.toFloat()
         val p: Offset = when (mode) {
             GraphMode.EASE -> g.pt(u, keyProgress(a, u))
-            GraphMode.VALUE -> g.valuePt(u, prop!!.valueAt(a.t + (b.t - a.t) * u))
-            GraphMode.SPEED -> {
-                val t = a.t + (b.t - a.t) * u
-                val dt = max((b.t - a.t) / 400f, 0.0005f)
-                val before = prop!!.valueAt((t - dt).coerceAtLeast(a.t))
-                val after = prop.valueAt((t + dt).coerceAtMost(b.t))
-                val speed = abs(after - before) / max(2f * dt, 0.0001f)
-                val peak = abs(b.v - a.v) / max(b.t - a.t, 0.001f)
-                Offset(g.left + g.w * u, g.bottom - g.h * (speed / max(peak * 3f, 1f)).coerceIn(0f, 1f))
-            }
+            GraphMode.VALUE -> g.valuePt(u, a.v + (b.v - a.v) * keyProgress(a, u))
+            GraphMode.SPEED -> Offset(g.left + g.w * u,
+                g.bottom - g.h * (speedSamples!![i] / speedPeak).coerceIn(0f, 1f))
         }
         pts[i * 2] = p.x; pts[i * 2 + 1] = p.y
     }
@@ -815,16 +818,7 @@ private fun DrawScope.drawCurveScene(keys: List<Keyframe>, seg: Int, mode: Graph
 }
 
 private fun DrawScope.drawParamDot(c: Offset, color: Color, label: String, active: Boolean, canvasWidth: Float) {
-    val scale = if (active) 1.25f else 1f
-    drawCircle(color.copy(alpha = if (active) 0.34f else 0.2f), 17.dp.toPx() * scale, c)
-    drawCircle(color, 8.dp.toPx() * scale, c)
-    drawCircle(Color.White, 3.dp.toPx() * scale, c)
-    if (label.isNotEmpty()) {
-        labelPaint.textSize = 10.sp.toPx()
-        val width = labelPaint.measureText(label)
-        val x = if (c.x + 14.dp.toPx() + width > canvasWidth - 6.dp.toPx()) c.x - 14.dp.toPx() - width else c.x + 14.dp.toPx()
-        drawContext.canvas.nativeCanvas.drawText(label, x, c.y + 4.dp.toPx(), labelPaint)
-    }
+    drawCircle(color, 4.dp.toPx(), c)
 }
 
 private fun DrawScope.drawAnchor(c: Offset, color: Color, filledInner: Boolean) {
