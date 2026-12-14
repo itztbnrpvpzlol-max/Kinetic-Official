@@ -477,6 +477,9 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                         saveDockItems(reordered)
                     }
                 },
+                onRemove = { index ->
+                    if (index in dockItems.indices) saveDockItems(dockItems.toMutableList().also { it.removeAt(index) })
+                },
                 onSelect = { tool ->
                 dockTool = tool
                 when (tool) {
@@ -558,12 +561,11 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                         showPropertiesPanel = false
                         showShapePanel = activeLayer == null
                     }
-                    "Layers" -> showLayers = true
+                    "Layers" -> { showAddWheel = false; showLayers = true }
                     "Import" -> showImport = true
                     "Open wheel" -> showAddWheel = true
                     "Close wheel" -> showAddWheel = false
                     "Media" -> { showAddWheel = false; showImport = true }
-                    "Layers" -> { showAddWheel = false; showLayers = true }
                     "3D" -> { showAddWheel = false; show3DMenu = true }
                 }
             }
@@ -839,6 +841,7 @@ private fun FloatingEditingDock(
     items: List<String>,
     wheelOpen: Boolean,
     onReorder: (Int, Int) -> Unit,
+    onRemove: (Int) -> Unit,
     onSelect: (String) -> Unit
 ) {
     val icons = mapOf(
@@ -868,18 +871,23 @@ private fun FloatingEditingDock(
             ) {
                 items.forEachIndexed { index, label ->
                     var dragDistance by remember(label) { mutableFloatStateOf(0f) }
+                    var dragVertical by remember(label) { mutableFloatStateOf(0f) }
                     val selected = active == label
                     Column(
                         Modifier.width(62.dp).height(46.dp).clip(RoundedCornerShape(9.dp))
                             .background(if (selected) KColors.Accent else Color.Transparent)
                             .pointerInput(index, items) {
                                 detectDragGesturesAfterLongPress(
-                                    onDragStart = { dragDistance = 0f },
-                                    onDragEnd = { dragDistance = 0f },
-                                    onDragCancel = { dragDistance = 0f },
+                                    onDragStart = { dragDistance = 0f; dragVertical = 0f },
+                                    onDragEnd = {
+                                        if (dragVertical < -with(density) { 36.dp.toPx() }) onRemove(index)
+                                        dragDistance = 0f; dragVertical = 0f
+                                    },
+                                    onDragCancel = { dragDistance = 0f; dragVertical = 0f },
                                     onDrag = { change, amount ->
                                         change.consume()
                                         dragDistance += amount.x
+                                        dragVertical += amount.y
                                         val step = with(density) { 62.dp.toPx() }
                                         if (kotlin.math.abs(dragDistance) >= step) {
                                             val target = (index + if (dragDistance > 0f) 1 else -1).coerceIn(0, items.lastIndex)
