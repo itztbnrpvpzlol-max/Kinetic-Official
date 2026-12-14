@@ -834,6 +834,7 @@ private fun TopBar(
 }
 
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FloatingEditingDock(
     active: String,
