@@ -995,7 +995,7 @@ private fun FloatingEditingDock(
                                     // the same shortcut as its index changes. Start at the old
                                     // slot and spring into the new slot; do not reset it from a
                                     // cancellation finally block during rapid consecutive moves.
-                                    itemShift.snapTo((oldIndex - index) * with(androidx.compose.ui.platform.LocalDensity.current) { 62.dp.toPx() })
+                                    itemShift.snapTo((oldIndex - index) * 62.dp.value * density)
                                     itemShift.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 380f))
                                 }
                             }
