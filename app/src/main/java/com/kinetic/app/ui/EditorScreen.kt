@@ -142,6 +142,20 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     var maskTool by remember { mutableStateOf("Pen") }
     var rotoForeground by remember { mutableStateOf(true) }
     var showEffectsScreen by remember { mutableStateOf(false) }
+    val dockPreferences = remember(ctx) { ctx.getSharedPreferences("kinetic_custom_dock", Context.MODE_PRIVATE) }
+    val availableDockTools = listOf("Select","Properties","Speed","Volume","Effects","Blending","Extract audio","Text","Shapes","Layers","Camera","Solid","Null","Adjustment","Edit","Animate","Masking","Particles","3D Particles","Import")
+    var dockItems by remember {
+        mutableStateOf(dockPreferences.getString("items", null)?.split("|")
+            ?.filter { it in availableDockTools }?.distinct()?.takeIf { it.isNotEmpty() }
+            ?: listOf("Properties","Speed","Effects","Blending","Extract audio"))
+    }
+    fun saveDockItems(items: List<String>) {
+        dockItems = items.distinct().filter { it in availableDockTools }
+        dockPreferences.edit().putString("items", dockItems.joinToString("|")).apply()
+    }
+    fun pinDockItem(item: String) {
+        if (item in availableDockTools && item !in dockItems) saveDockItems(dockItems + item)
+    }
     fun closeVector() {
         val id = editVectorId
         if (id != null) {
@@ -450,13 +464,18 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 )
             }
             FloatingEditingDock(
-                dockTool,
-                activeLayer != null,
-                activeLayer?.type == LayerType.CAMERA,
-                activeLayer?.type == LayerType.TEXT,
-                activeLayer?.type == LayerType.PARTICULAR,
-                showAddWheel
-            ) { tool ->
+                active = dockTool,
+                items = dockItems,
+                wheelOpen = showAddWheel,
+                onReorder = { from, to ->
+                    if (from in dockItems.indices && to in dockItems.indices) {
+                        val reordered = dockItems.toMutableList()
+                        val moved = reordered.removeAt(from)
+                        reordered.add(to, moved)
+                        saveDockItems(reordered)
+                    }
+                },
+                onSelect = { tool ->
                 dockTool = tool
                 when (tool) {
                     "Select" -> { editor.select(null); showShapePanel = false; showToolPanel = false }
@@ -546,6 +565,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                     "3D" -> { showAddWheel = false; show3DMenu = true }
                 }
             }
+            )
         }
         }
         if (showEffectsScreen) {
@@ -581,6 +601,8 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
 
     if (showAddWheel) {
         AddWheelDialog(
+            pinnedItems = dockItems.toSet(),
+            onPin = { pinDockItem(it) },
             onDismiss = { showAddWheel = false },
             onChoose = { choice ->
                 when (choice) {
@@ -809,105 +831,80 @@ private fun TopBar(
 
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun FloatingEditingDock(
     active: String,
-    hasSelection: Boolean,
-    cameraSelected: Boolean,
-    textSelected: Boolean,
-    particleSelected: Boolean,
+    items: List<String>,
     wheelOpen: Boolean,
+    onReorder: (Int, Int) -> Unit,
     onSelect: (String) -> Unit
 ) {
-    // Creation shortcuts move into the radial + wheel. Contextual controls for
-    // an already-selected layer remain visible in the dock.
-    val tools = when {
-        !hasSelection -> emptyList()
-        textSelected -> listOf(
-            "Properties" to IconKind.SLIDERS,
-            "Edit" to IconKind.EDIT,
-            "Animate" to IconKind.MOTION,
-            "Effects" to IconKind.EFFECTS
-        )
-        cameraSelected -> listOf(
-            "Camera" to IconKind.CAMERA,
-            "Properties" to IconKind.SLIDERS
-        )
-        particleSelected -> listOf(
-            "Properties" to IconKind.SLIDERS,
-            "Particles" to IconKind.PARTICLES,
-            "Effects" to IconKind.EFFECTS
-        )
-        else -> listOf(
-            "Properties" to IconKind.SLIDERS,
-            "Speed" to IconKind.STOPWATCH,
-            "Volume" to IconKind.VOLUME,
-            "Effects" to IconKind.EFFECTS,
-            "Blending" to IconKind.BLEND,
-            "Extract audio" to IconKind.WAVEFORM
-        )
-    }
-    val shape = RoundedCornerShape(32.dp)
-    Box(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
+    val icons = mapOf(
+        "Select" to IconKind.SELECT, "Properties" to IconKind.SLIDERS,
+        "Speed" to IconKind.STOPWATCH, "Volume" to IconKind.VOLUME,
+        "Effects" to IconKind.EFFECTS, "Blending" to IconKind.BLEND,
+        "Extract audio" to IconKind.WAVEFORM, "Text" to IconKind.TEXT,
+        "Shapes" to IconKind.SHAPES, "Layers" to IconKind.LAYERS,
+        "Camera" to IconKind.CAMERA, "Solid" to IconKind.SOLID,
+        "Null" to IconKind.NULL, "Adjustment" to IconKind.ADJ,
+        "Edit" to IconKind.EDIT, "Animate" to IconKind.MOTION,
+        "Masking" to IconKind.MASK, "Particles" to IconKind.PARTICLES,
+        "3D Particles" to IconKind.THREE_D, "Import" to IconKind.IMPORT
+    )
+    val density = LocalDensity.current
+    Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
         Row(
             Modifier.widthIn(max = 720.dp).fillMaxWidth().height(64.dp)
-                .clip(shape)
-                .background(KColors.Row)
-                .border(1.dp, KColors.Line, shape)
-                .padding(horizontal = 6.dp, vertical = 5.dp),
+                .clip(RoundedCornerShape(32.dp)).background(KColors.Row)
+                .border(1.dp, KColors.Line, RoundedCornerShape(32.dp)).padding(horizontal = 6.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (tools.isNotEmpty()) {
-                Row(
-                    Modifier.weight(1f).fillMaxHeight()
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    tools.forEach { (label, icon) ->
-                        val selected = active == label
-                        Column(
-                            Modifier.width(62.dp).height(44.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (selected) KColors.Accent else Color.Transparent)
-                                .clickable { onSelect(label) }
-                                .padding(vertical = 3.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            val itemColor = if (selected) Color.White
-                                else if (label == "Extract audio") Color(0xFF438BFF)
-                                else KColors.Muted
-                            KIcon(icon, itemColor, Modifier.size(20.dp))
-                            Text(
-                                label,
-                                color = itemColor,
-                                fontSize = 8.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+            Row(
+                Modifier.weight(1f).fillMaxHeight().horizontalScroll(rememberScrollState())
+                    .pointerInput(wheelOpen) { detectTapGestures(onLongPress = { if (!wheelOpen) onSelect("Open wheel") }) },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEachIndexed { index, label ->
+                    var dragDistance by remember(label) { mutableFloatStateOf(0f) }
+                    val selected = active == label
+                    Column(
+                        Modifier.width(62.dp).height(46.dp).clip(RoundedCornerShape(9.dp))
+                            .background(if (selected) KColors.Accent else Color.Transparent)
+                            .pointerInput(index, items) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { dragDistance = 0f },
+                                    onDragEnd = { dragDistance = 0f },
+                                    onDragCancel = { dragDistance = 0f },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragDistance += amount.x
+                                        val step = with(density) { 62.dp.toPx() }
+                                        if (kotlin.math.abs(dragDistance) >= step) {
+                                            val target = (index + if (dragDistance > 0f) 1 else -1).coerceIn(0, items.lastIndex)
+                                            if (target != index) onReorder(index, target)
+                                            dragDistance = 0f
+                                        }
+                                    }
+                                )
+                            }
+                            .clickable { onSelect(label) }.padding(vertical = 3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        val tint = if (selected) Color.White else if (label == "Extract audio") Color(0xFF438BFF) else KColors.Muted
+                        KIcon(icons[label] ?: IconKind.SLIDERS, tint, Modifier.size(20.dp))
+                        Text(label, color = tint, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Box(
-                    Modifier.padding(horizontal = 7.dp)
-                        .width(1.dp).height(34.dp)
-                        .background(KColors.Line)
-                )
-            } else {
-                Spacer(Modifier.weight(1f))
             }
+            Box(Modifier.padding(horizontal = 7.dp).width(1.dp).height(34.dp).background(KColors.Line))
             Box(
-                Modifier.padding(start = 2.dp)
-                    .size(48.dp).clip(CircleShape)
-                    .background(KColors.Fab)
+                Modifier.padding(start = 2.dp).size(48.dp).clip(CircleShape).background(KColors.Fab)
                     .border(1.dp, KColors.Line, CircleShape)
-                    .clickable { onSelect(if (wheelOpen) "Close wheel" else "Open wheel") },
+                    .combinedClickable(onClick = { onSelect(if (wheelOpen) "Close wheel" else "Open wheel") },
+                        onLongClick = { onSelect(if (wheelOpen) "Close wheel" else "Open wheel") }),
                 contentAlignment = Alignment.Center
-            ) {
-                KIcon(IconKind.PLUS, KColors.Text, Modifier.size(23.dp))
-            }
+            ) { KIcon(IconKind.PLUS, KColors.Text, Modifier.size(23.dp)) }
         }
     }
 }
@@ -935,52 +932,63 @@ private fun AddLayerWheelButton(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun AddWheelDialog(
+    pinnedItems: Set<String>,
+    onPin: (String) -> Unit,
     onDismiss: () -> Unit,
     onChoose: (String) -> Unit
 ) {
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entered = true }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            Modifier.fillMaxSize().clickable(
-                indication = null,
-                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-            ) { onDismiss() }
-        ) {
-            // Compact menu sits directly above the dock control and stays on-screen.
-            AnimatedVisibility(
-                visible = entered,
-                enter = fadeIn() + scaleIn(initialScale = 0.88f),
-                modifier = Modifier.align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 24.dp)
+    val entries = listOf(
+        "Media" to IconKind.VIDEO, "Layers" to IconKind.GRID, "3D" to IconKind.THREE_D,
+        "Select" to IconKind.SELECT, "Properties" to IconKind.SLIDERS, "Speed" to IconKind.STOPWATCH,
+        "Volume" to IconKind.VOLUME, "Effects" to IconKind.EFFECTS, "Blending" to IconKind.BLEND,
+        "Extract audio" to IconKind.WAVEFORM, "Text" to IconKind.TEXT, "Shapes" to IconKind.SHAPES,
+        "Camera" to IconKind.CAMERA, "Solid" to IconKind.SOLID, "Null" to IconKind.NULL,
+        "Adjustment" to IconKind.ADJ, "Edit" to IconKind.EDIT, "Animate" to IconKind.MOTION,
+        "Masking" to IconKind.MASK, "Particles" to IconKind.PARTICLES, "3D Particles" to IconKind.THREE_D,
+        "Import" to IconKind.IMPORT
+    )
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().clickable(
+            indication = null,
+            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        ) { onDismiss() }) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp).widthIn(max = 360.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp)).background(KColors.Surface)
+                    .border(1.dp, KColors.Line, RoundedCornerShape(22.dp)).padding(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier.width(216.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                Text("ADD TO DOCK", color = KColors.Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Spacer(Modifier.height(10.dp))
+                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
+                    modifier = Modifier.height(250.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AddWheelSectorItem("Media", IconKind.VIDEO) { onChoose("Media") }
-                        AddWheelSectorItem("Layers", IconKind.GRID) { onChoose("Layers") }
-                        AddWheelSectorItem("3D", IconKind.CAMERA) { onChoose("3D") }
+                    items(entries.size) { index ->
+                        val (label, icon) = entries[index]
+                        Column(
+                            Modifier.height(58.dp).clip(RoundedCornerShape(10.dp))
+                                .combinedClickable(onClick = { onChoose(label) },
+                                    onLongClick = { if (label !in pinnedItems) onPin(label) })
+                                .padding(3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            KIcon(icon, if (label in pinnedItems) KColors.Accent else KColors.Text, Modifier.size(22.dp))
+                            Text(label, color = if (label in pinnedItems) KColors.Accent else KColors.Text,
+                                fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Box(
-                        Modifier.align(Alignment.End).size(62.dp).clip(CircleShape)
-                            .background(Color(0xFFE53935))
-                            .border(1.dp, KColors.Line, CircleShape)
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        KIcon(IconKind.CLOSE, Color.White, Modifier.size(29.dp))
-                    }
+                }
+                Text("Tap to use · hold to pin to dock", color = KColors.Muted, fontSize = 9.sp)
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0xFFE53935))
+                    .clickable(onClick = onDismiss), contentAlignment = Alignment.Center) {
+                    KIcon(IconKind.CLOSE, Color.White, Modifier.size(23.dp))
                 }
             }
         }
