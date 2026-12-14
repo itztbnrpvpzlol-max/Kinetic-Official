@@ -972,10 +972,24 @@ private fun AddWheelDialog(
                 ) {
                     items(entries.size) { index ->
                         val (label, icon) = entries[index]
+                        var dragY by remember(label) { mutableFloatStateOf(0f) }
                         Column(
                             Modifier.height(58.dp).clip(RoundedCornerShape(10.dp))
-                                .combinedClickable(onClick = { onChoose(label) },
-                                    onLongClick = { if (label !in pinnedItems) onPin(label) })
+                                .pointerInput(label, pinnedItems) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { dragY = 0f },
+                                        onDragEnd = {
+                                            if (dragY > 18.dp.toPx() && label !in pinnedItems) onPin(label)
+                                            dragY = 0f
+                                        },
+                                        onDragCancel = { dragY = 0f },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            dragY += amount.y
+                                        }
+                                    )
+                                }
+                                .clickable { onChoose(label) }
                                 .padding(3.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
@@ -986,7 +1000,7 @@ private fun AddWheelDialog(
                         }
                     }
                 }
-                Text("Tap to use · hold to pin to dock", color = KColors.Muted, fontSize = 9.sp)
+                Text("Tap to use · hold and drag down to add to dock", color = KColors.Muted, fontSize = 9.sp)
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0xFFE53935))
                     .clickable(onClick = onDismiss), contentAlignment = Alignment.Center) {
