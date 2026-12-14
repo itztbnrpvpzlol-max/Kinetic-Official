@@ -15,12 +15,12 @@ import kotlin.math.ceil
 import kotlin.math.max
 
 /**
- * One persistent, sequential video decoder for the interactive preview.
+ * Persistent sequential preview decoders, isolated by source identity.
  *
- * Calls are made from KineticPreviewDecoder. Keeping the extractor and codec
- * alive avoids paying codec startup costs for every sampled frame. A backwards
- * seek or a large discontinuity recreates the session at the preceding sync
- * sample, then decodes forward to the requested presentation timestamp.
+ * Keeping a small LRU of source sessions is essential when two different
+ * videos are visible at once: a single global extractor would be torn down and
+ * reopened on every alternating frame request, pinning both clips to opening
+ * frames. Each source keeps its own extractor/codec and advances independently.
  */
 internal class SequentialVideoFrameDecoder {
     private data class Session(
@@ -35,14 +35,20 @@ internal class SequentialVideoFrameDecoder {
         var lastOutputUs: Long = -1L
     )
 
-    private var session: Session? = null
+    // Keep only the currently useful source sessions. Two are enough for
+    // overlapping video layers on constrained phones without retaining an
+    // unbounded number of MediaCodec instances for the whole project.
+    private val sessions = LinkedHashMap<String, Session>(4, 0.75f, true)
+    private val maxSourceSessions = if (MediaWorkers.isConstrainedDevice) 2 else 3
 
     companion object {
         private const val TAG = "KineticSequentialDecoder"
     }
-    @Volatile private var fallbackIdentity: String? = null
+    private val fallbackIdentities = HashSet<String>()
 
-    fun shouldUseRetrieverFallback(identity: String): Boolean = fallbackIdentity == identity
+    fun shouldUseRetrieverFallback(identity: String): Boolean = synchronized(this) {
+        identity in fallbackIdentities
+    }
 
     private var sharedFrame: Bitmap? = null
     private var sharedIdentity: String? = null
@@ -70,74 +76,71 @@ internal class SequentialVideoFrameDecoder {
         sharedIdentity = identity
         sharedEdge = maxEdge
         sharedRequestedUs = target
-        sharedPresentationUs = (session?.lastOutputUs ?: target).coerceAtLeast(target)
+        sharedPresentationUs = (sessions[identity]?.lastOutputUs ?: target).coerceAtLeast(target)
         return frame
     }
 
     @Synchronized
     fun decodeFrame(context: Context, uri: Uri, identity: String, targetUs: Long, maxEdge: Int): Bitmap? {
         val target = targetUs.coerceAtLeast(0L)
-        if (fallbackIdentity == identity) return null
-        if (fallbackIdentity != null && fallbackIdentity != identity) fallbackIdentity = null
+        if (identity in fallbackIdentities) return null
         try {
-            var active = session
-            val needsNewSource = active == null || active.identity != identity
-            if (needsNewSource) {
-                closeSession()
+            var decoder = sessions[identity]
+            if (decoder == null) {
                 if (sharedIdentity != identity) clearSharedFrame()
-                active = openSession(context, uri, identity, target)
-                session = active
+                while (sessions.size >= maxSourceSessions) {
+                    val oldestIdentity = sessions.keys.firstOrNull() ?: break
+                    closeSession(oldestIdentity)
+                }
+                decoder = openSession(context, uri, identity, target)
+                if (decoder != null) sessions[identity] = decoder
             } else {
-                val current = checkNotNull(active)
-                val needsSeek = (current.lastRequestedUs >= 0L && target + 20_000L < current.lastRequestedUs) ||
-                    (current.lastOutputUs >= 0L && target - current.lastOutputUs > 5_000_000L) ||
-                    current.outputEnded
+                val needsSeek = (decoder.lastRequestedUs >= 0L && target + 20_000L < decoder.lastRequestedUs) ||
+                    (decoder.lastOutputUs >= 0L && target - decoder.lastOutputUs > 5_000_000L) ||
+                    decoder.outputEnded
                 if (needsSeek) {
                     // Reuse the configured codec. In synchronous mode flush()
                     // returns it to the executing state; recreating the codec
                     // for every backward scrub adds avoidable startup latency.
-                    val reused = try {
-                        current.extractor.seekTo(target, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-                        current.codec.flush()
-                        current.inputEnded = false
-                        current.outputEnded = false
-                        current.lastOutputUs = -1L
-                        current.lastRequestedUs = -1L
-                        current
+                    decoder = try {
+                        decoder.extractor.seekTo(target, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                        decoder.codec.flush()
+                        decoder.inputEnded = false
+                        decoder.outputEnded = false
+                        decoder.lastOutputUs = -1L
+                        decoder.lastRequestedUs = -1L
+                        decoder
                     } catch (error: Exception) {
-                        Log.w(TAG, "Codec flush failed; rebuilding decoder session", error)
-                        closeSession()
-                        openSession(context, uri, identity, target)
+                        Log.w(TAG, "Codec flush failed; rebuilding decoder session for $identity", error)
+                        closeSession(identity)
+                        openSession(context, uri, identity, target)?.also { sessions[identity] = it }
                     }
-                    active = reused
-                    session = reused
                 }
             }
-            val decoder = active ?: return null
-            decoder.lastRequestedUs = target
-            val decoded = decodeUntil(decoder, target, maxEdge)
+            val active = decoder ?: return null
+            active.lastRequestedUs = target
+            val decoded = decodeUntil(active, target, maxEdge)
             if (decoded == null) {
-                // A timeout/empty output is not necessarily an exception, but returning
-                // null here leaves the preview permanently blank because callers only
-                // activate the retriever fallback after an explicit failure signal.
-                fallbackIdentity = identity
-                closeSession()
-                clearSharedFrame()
+                // Mark only this source as failed; other active clips keep their
+                // own decoder sessions and do not inherit its fallback state.
+                fallbackIdentities.add(identity)
+                closeSession(identity)
+                if (sharedIdentity == identity) clearSharedFrame()
             }
             return decoded
         } catch (error: Exception) {
-            Log.w(TAG, "Sequential MediaCodec decode failed; enabling retriever fallback", error)
-            fallbackIdentity = identity
-            closeSession()
-            clearSharedFrame()
+            Log.w(TAG, "Sequential MediaCodec decode failed for $identity; enabling retriever fallback", error)
+            fallbackIdentities.add(identity)
+            closeSession(identity)
+            if (sharedIdentity == identity) clearSharedFrame()
             return null
         }
     }
 
     @Synchronized
     fun release() {
-        closeSession()
-        fallbackIdentity = null
+        closeAllSessions()
+        fallbackIdentities.clear()
         clearSharedFrame()
     }
 
@@ -316,9 +319,9 @@ internal class SequentialVideoFrameDecoder {
                             } finally {
                                 image.close()
                             }
-                            if (bitmap == null) fallbackIdentity = session.identity
+                            if (bitmap == null) fallbackIdentities.add(session.identity)
                         } else {
-                            fallbackIdentity = session.identity
+                            fallbackIdentities.add(session.identity)
                         }
                     }
                     if (hasFrame) session.lastOutputUs = presentationUs
@@ -432,13 +435,14 @@ internal class SequentialVideoFrameDecoder {
         return bitmap
     }
 
-    private fun closeSession() {
-        val old = session
-        session = null
-        if (old != null) {
-            runCatching { old.codec.stop() }
-            runCatching { old.codec.release() }
-            runCatching { old.extractor.release() }
-        }
+    private fun closeSession(identity: String) {
+        val old = sessions.remove(identity) ?: return
+        runCatching { old.codec.stop() }
+        runCatching { old.codec.release() }
+        runCatching { old.extractor.release() }
+    }
+
+    private fun closeAllSessions() {
+        sessions.keys.toList().forEach(::closeSession)
     }
 }
