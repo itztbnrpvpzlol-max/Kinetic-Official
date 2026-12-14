@@ -1053,8 +1053,22 @@ private class GpuPreviewSurfaceView(
     private val attachedPlayers = ConcurrentHashMap<String, com.kinetic.app.engine.FfmpegVideoPlayer>()
     private val frameNotifications = AtomicInteger(0)
     private val pendingSurfaceDetaches = AtomicInteger(0)
+    // A new source can become active at the exact moment the previous clip's
+    // native decoder is still shutting down. Queue its Surface until teardown
+    // completes so low-end devices never have two MediaCodec sessions racing
+    // for their single hardware decoder slot.
+    private val pendingVideoSurfaces = ConcurrentHashMap<String, Surface>()
     @Volatile private var rendererReleaseRequested = false
     @Volatile private var videoLayerIds: Set<String> = emptySet()
+
+    private fun attachPendingVideoSurfaces() {
+        if (rendererReleaseRequested || pendingSurfaceDetaches.get() != 0) return
+        pendingVideoSurfaces.entries.toList().forEach { (id, surface) ->
+            val player = attachedPlayers[id] ?: return@forEach
+            if (pendingVideoSurfaces.remove(id, surface)) player.attachSurface(surface)
+        }
+    }
+
     private val gpuRenderer = CompositionGlRenderer(
         videoOutputWidth = videoOutputWidth,
         videoOutputHeight = videoOutputHeight,
@@ -1062,7 +1076,11 @@ private class GpuPreviewSurfaceView(
         onVideoSurfaceAvailable = { id, surface ->
             mainHandler.post {
                 Log.i("KineticVideo", "GL output Surface ready for layer $id")
-                attachedPlayers[id]?.attachSurface(surface)
+                if (pendingSurfaceDetaches.get() != 0) {
+                    pendingVideoSurfaces[id] = surface
+                } else {
+                    attachedPlayers[id]?.attachSurface(surface)
+                }
             }
         },
         onFrameAvailable = { id ->
@@ -1101,11 +1119,20 @@ private class GpuPreviewSurfaceView(
         player.detachSurface {
             val remaining = pendingSurfaceDetaches.decrementAndGet()
             if (rendererReleaseRequested) {
-                if (remaining == 0) queueEvent { gpuRenderer.release() }
+                if (remaining == 0) {
+                    pendingVideoSurfaces.clear()
+                    queueEvent { gpuRenderer.release() }
+                }
             } else {
+                mainHandler.post {
+                    if (remaining == 0) attachPendingVideoSurfaces()
+                }
                 queueEvent {
                     // A new player may already have claimed this layer ID.
-                    if (attachedPlayers[id] == null) gpuRenderer.releaseVideoOutput(id)
+                    if (attachedPlayers[id] == null) {
+                        pendingVideoSurfaces.remove(id)
+                        gpuRenderer.releaseVideoOutput(id)
+                    }
                 }
             }
         }
@@ -1123,6 +1150,7 @@ private class GpuPreviewSurfaceView(
             pendingSurfaceDetaches.incrementAndGet()
             player.detachSurface {
                 if (pendingSurfaceDetaches.decrementAndGet() == 0) {
+                    pendingVideoSurfaces.clear()
                     queueEvent { gpuRenderer.release() }
                 }
             }
