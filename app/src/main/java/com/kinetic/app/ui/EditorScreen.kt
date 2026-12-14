@@ -1017,7 +1017,6 @@ private fun FloatingEditingDock(
                                                     dragY += delta.y
                                                     change.consume()
                                                 }
-                                                if (!change.pressed) break
                                                 val heldFor = SystemClock.uptimeMillis() - start
                                                 if (!moved && heldFor >= 500L) holdingToDelete = true
                                                 if (!moved && heldFor >= 1000L) {
@@ -1025,6 +1024,7 @@ private fun FloatingEditingDock(
                                                     removed = true
                                                     break
                                                 }
+                                                if (!change.pressed) break
                                             }
                                             if (moved && !removed) {
                                                 val step = 62.dp.toPx()
