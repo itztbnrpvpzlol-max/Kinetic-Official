@@ -973,7 +973,13 @@ private fun FloatingEditingDock(
                                 if (previousIndex != index) {
                                     itemShift.snapTo((previousIndex - index) * 62.dp.value * density)
                                     previousIndex = index
-                                    itemShift.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 380f))
+                                    try {
+                                        itemShift.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 380f))
+                                    } finally {
+                                        // A recomposition or dock removal can cancel the spring.
+                                        // Never leave an item translated after cancellation.
+                                        itemShift.snapTo(0f)
+                                    }
                                 }
                             }
                             val scale by animateFloatAsState(if (dragging || holdingToDelete) 1.18f else if (!appeared) 0.72f else 1f, spring(dampingRatio = 0.58f, stiffness = 420f), label = "dockItemScale")
@@ -989,50 +995,62 @@ private fun FloatingEditingDock(
                                         shadowElevation = elevation
                                         alpha = if (dragging) 0.92f else if (!appeared) 0.6f else 1f
                                     }
-                                    .pointerInput(index, customItems) {
+                                    .pointerInput(label, customItems) {
                                         awaitEachGesture {
                                             val down = awaitFirstDown(requireUnconsumed = false)
-                                            val start = SystemClock.uptimeMillis()
+                                            val startedAt = SystemClock.uptimeMillis()
                                             var moved = false
                                             var removed = false
-                                            dragX = 0f; dragY = 0f; dragging = false; holdingToDelete = false
-                                            while (true) {
-                                                val event = withTimeoutOrNull(60L) { awaitPointerEvent() }
-                                                if (event == null) {
-                                                    val heldFor = SystemClock.uptimeMillis() - start
+                                            var totalDragX = 0f
+                                            try {
+                                                dragX = 0f
+                                                dragY = 0f
+                                                dragging = false
+                                                holdingToDelete = false
+                                                while (true) {
+                                                    val event = withTimeoutOrNull(60L) { awaitPointerEvent() }
+                                                    val heldFor = SystemClock.uptimeMillis() - startedAt
+                                                    if (event == null) {
+                                                        if (!moved && heldFor >= 500L) holdingToDelete = true
+                                                        if (!moved && heldFor >= 1000L) {
+                                                            onRemoveCustom(index)
+                                                            removed = true
+                                                            break
+                                                        }
+                                                        continue
+                                                    }
+                                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                    val delta = change.positionChange()
+                                                    if (delta != Offset.Zero) {
+                                                        moved = true
+                                                        dragging = true
+                                                        totalDragX += delta.x
+                                                        dragX = totalDragX
+                                                        dragY += delta.y
+                                                        change.consume()
+                                                    }
                                                     if (!moved && heldFor >= 500L) holdingToDelete = true
                                                     if (!moved && heldFor >= 1000L) {
                                                         onRemoveCustom(index)
                                                         removed = true
                                                         break
                                                     }
-                                                    continue
+                                                    if (!change.pressed) break
                                                 }
-                                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                                val delta = change.positionChange()
-                                                if (delta != Offset.Zero) {
-                                                    moved = true
-                                                    dragging = true
-                                                    dragX += delta.x
-                                                    dragY += delta.y
-                                                    change.consume()
+                                                if (moved && !removed) {
+                                                    val step = 62.dp.toPx()
+                                                    val steps = (totalDragX / step).toInt()
+                                                    val target = (index + steps).coerceIn(0, customItems.lastIndex)
+                                                    if (target != index) onReorderCustom(index, target)
                                                 }
-                                                val heldFor = SystemClock.uptimeMillis() - start
-                                                if (!moved && heldFor >= 500L) holdingToDelete = true
-                                                if (!moved && heldFor >= 1000L) {
-                                                    onRemoveCustom(index)
-                                                    removed = true
-                                                    break
-                                                }
-                                                if (!change.pressed) break
+                                            } finally {
+                                                // Gesture cancellation (for example, the wheel opening or
+                                                // item removal) must always return the shortcut to rest.
+                                                dragX = 0f
+                                                dragY = 0f
+                                                dragging = false
+                                                holdingToDelete = false
                                             }
-                                            if (moved && !removed) {
-                                                val step = 62.dp.toPx()
-                                                val steps = (dragX / step).toInt()
-                                                val target = (index + steps).coerceIn(0, customItems.lastIndex)
-                                                if (target != index) onReorderCustom(index, target)
-                                            }
-                                            dragX = 0f; dragY = 0f; dragging = false; holdingToDelete = false
                                         }
                                     }
                                     .clickable { onSelect(if (label == "Shape") "Shapes" else label) },
