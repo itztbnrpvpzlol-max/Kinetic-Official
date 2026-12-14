@@ -741,28 +741,11 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             id = rightId, start = t,
             duration = l.end - t, srcOffset = l.srcOffset + l.sourceElapsedAt(t)
         )
-        val linkedAudio = if (l.type == LayerType.VIDEO) {
-            layers.filter { it.type == LayerType.AUDIO && it.linkedLayerId == l.id &&
-                t > it.start + frame && t < it.end - frame }
-        } else emptyList()
-        val audioSplits = linkedAudio.associate { audio ->
-            val left = audio.copy(duration = t - audio.start)
-            val right = audio.copy(
-                id = UUID.randomUUID().toString(),
-                linkedLayerId = rightId,
-                start = t,
-                duration = audio.end - t,
-                srcOffset = audio.srcOffset + audio.sourceElapsedAt(t)
-            )
-            audio.id to (right to left)
-        }
+        // Extracted audio is an independent timeline layer. Cutting its
+        // originating video must never split or otherwise alter the audio.
         commit { ls ->
             ls.flatMap { item ->
-                when {
-                    item.id == l.id -> listOf(b, a)
-                    item.id in audioSplits -> audioSplits[item.id]?.let { (right, left) -> listOf(right, left) } ?: listOf(item)
-                    else -> listOf(item)
-                }
+                if (item.id == l.id) listOf(b, a) else listOf(item)
             }
         }
         select(b.id)
