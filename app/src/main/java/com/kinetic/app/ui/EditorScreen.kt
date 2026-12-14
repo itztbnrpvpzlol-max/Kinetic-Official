@@ -978,6 +978,7 @@ private fun FloatingEditingDock(
                             "Shape" to IconKind.SHAPES, "Vector" to IconKind.VECTOR
                         )
                         customItems.forEachIndexed { index, label ->
+                            key(label) {
                             var dragX by remember(label) { mutableFloatStateOf(0f) }
                             var dragY by remember(label) { mutableFloatStateOf(0f) }
                             var dragging by remember(label) { mutableStateOf(false) }
@@ -988,15 +989,14 @@ private fun FloatingEditingDock(
                             var previousIndex by remember(label) { mutableIntStateOf(index) }
                             LaunchedEffect(index) {
                                 if (previousIndex != index) {
-                                    itemShift.snapTo((previousIndex - index) * 62.dp.value * density)
+                                    val oldIndex = previousIndex
                                     previousIndex = index
-                                    try {
-                                        itemShift.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 380f))
-                                    } finally {
-                                        // A recomposition or dock removal can cancel the spring.
-                                        // Never leave an item translated after cancellation.
-                                        itemShift.snapTo(0f)
-                                    }
+                                    // The stable key(label) keeps this Animatable attached to
+                                    // the same shortcut as its index changes. Start at the old
+                                    // slot and spring into the new slot; do not reset it from a
+                                    // cancellation finally block during rapid consecutive moves.
+                                    itemShift.snapTo((oldIndex - index) * with(androidx.compose.ui.platform.LocalDensity.current) { 62.dp.toPx() })
+                                    itemShift.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 380f))
                                 }
                             }
                             val scale by animateFloatAsState(if (dragging || holdingToDelete) 1.18f else if (!appeared) 0.72f else 1f, spring(dampingRatio = 0.58f, stiffness = 420f), label = "dockItemScale")
@@ -1076,6 +1076,7 @@ private fun FloatingEditingDock(
                             ) {
                                 KIcon(customIcons[label] ?: IconKind.GRID, iconColor, Modifier.size(21.dp))
                                 Text(label, color = KColors.Muted, fontSize = 8.sp, maxLines = 1)
+                            }
                             }
                         }
                     }
