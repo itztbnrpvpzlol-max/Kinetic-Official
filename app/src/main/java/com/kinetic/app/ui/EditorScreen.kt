@@ -964,6 +964,8 @@ private fun FloatingEditingDock(
                             var dragX by remember(label) { mutableFloatStateOf(0f) }
                             var dragY by remember(label) { mutableFloatStateOf(0f) }
                             var dragging by remember(label) { mutableStateOf(false) }
+                            var appeared by remember(label) { mutableStateOf(false) }
+                            LaunchedEffect(Unit) { appeared = true }
                             var holdingToDelete by remember(label) { mutableStateOf(false) }
                             val itemShift = remember(label) { Animatable(0f) }
                             var previousIndex by remember(label) { mutableIntStateOf(index) }
@@ -974,7 +976,7 @@ private fun FloatingEditingDock(
                                     itemShift.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 380f))
                                 }
                             }
-                            val scale by animateFloatAsState(if (dragging || holdingToDelete) 1.18f else 1f, spring(dampingRatio = 0.58f, stiffness = 420f), label = "dockItemScale")
+                            val scale by animateFloatAsState(if (dragging || holdingToDelete) 1.18f else if (!appeared) 0.72f else 1f, spring(dampingRatio = 0.58f, stiffness = 420f), label = "dockItemScale")
                             val elevation by animateFloatAsState(if (dragging || holdingToDelete) 9f else 0f, spring(stiffness = 420f), label = "dockItemElevation")
                             val iconColor by animateColorAsState(if (holdingToDelete) Color(0xFFFF5555) else KColors.Muted, tween(180), label = "dockItemDeleteColor")
                             Column(
@@ -985,7 +987,7 @@ private fun FloatingEditingDock(
                                         translationX = dragX + itemShift.value
                                         translationY = dragY
                                         shadowElevation = elevation
-                                        alpha = if (dragging) 0.92f else 1f
+                                        alpha = if (dragging) 0.92f else if (!appeared) 0.6f else 1f
                                     }
                                     .pointerInput(index, customItems) {
                                         awaitEachGesture {
@@ -993,7 +995,7 @@ private fun FloatingEditingDock(
                                             val start = SystemClock.uptimeMillis()
                                             var moved = false
                                             var removed = false
-                                            dragX = 0f; dragY = 0f; dragging = false; holdingToDelete = false; holdingToDelete = false
+                                            dragX = 0f; dragY = 0f; dragging = false; holdingToDelete = false
                                             while (true) {
                                                 val event = withTimeoutOrNull(60L) { awaitPointerEvent() }
                                                 if (event == null) {
@@ -1030,7 +1032,7 @@ private fun FloatingEditingDock(
                                                 val target = (index + steps).coerceIn(0, customItems.lastIndex)
                                                 if (target != index) onReorderCustom(index, target)
                                             }
-                                            dragX = 0f; dragY = 0f; dragging = false
+                                            dragX = 0f; dragY = 0f; dragging = false; holdingToDelete = false
                                         }
                                     }
                                     .clickable { onSelect(if (label == "Shape") "Shapes" else label) },
