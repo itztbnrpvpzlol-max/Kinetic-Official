@@ -38,11 +38,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.positionChange
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.window.Dialog
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.material3.DropdownMenu
@@ -75,6 +84,8 @@ import com.kinetic.app.engine.EffectCraftNative
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -125,6 +136,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     var editVectorId by remember { mutableStateOf<String?>(null) }
     val vecState = remember(editVectorId) { VectorEditState() }
     var showLayers by remember { mutableStateOf(false) }
+    var customizingDock by remember { mutableStateOf(false) }
     var showLeave by remember { mutableStateOf(false) }
     var panelTab by remember { mutableIntStateOf(0) }
     var showPropertiesPanel by remember { mutableStateOf(false) }
@@ -470,7 +482,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 activeLayer?.type == LayerType.PARTICULAR,
                 showAddWheel,
                 customItems = customDockItems,
-                onCustomize = { showLayers = true },
+                onCustomize = { customizingDock = true; showLayers = true },
                 onReorderCustom = { from, to ->
                     if (from in customDockItems.indices && to in customDockItems.indices) {
                         val reordered = customDockItems.toMutableList()
@@ -710,7 +722,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     }
     if (showLayers) {
         Dialog(
-            onDismissRequest = { showLayers = false },
+            onDismissRequest = { showLayers = false; customizingDock = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Box(
@@ -733,32 +745,34 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                             drawCircle(KColors.Surface, 43.dp.toPx(), center)
                             drawCircle(KColors.Line, 43.dp.toPx(), center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
                         }
-                        AddLayerWheelButton("Text", IconKind.TEXT, Modifier.align(Alignment.TopCenter).offset(y = 23.dp), onPin = { pinLayerTypeToDock("Text"); showLayers = false }) {
-                            showLayers = false; pendingTextTool = "Edit"; editor.addText()
+                        AddLayerWheelButton("Text", IconKind.TEXT, Modifier.align(Alignment.TopCenter).offset(y = 23.dp), onPin = if (customizingDock) ({ pinLayerTypeToDock("Text"); showLayers = false; customizingDock = false }) else null) {
+                            if (!customizingDock) { showLayers = false; pendingTextTool = "Edit"; editor.addText() }
                         }
-                        AddLayerWheelButton("Solid", IconKind.SOLID, Modifier.align(Alignment.TopEnd).offset(x = (-26).dp, y = 68.dp), onPin = { pinLayerTypeToDock("Solid"); showLayers = false }) {
-                            showLayers = false; editor.addSolid()
+                        AddLayerWheelButton("Solid", IconKind.SOLID, Modifier.align(Alignment.TopEnd).offset(x = (-26).dp, y = 68.dp), onPin = if (customizingDock) ({ pinLayerTypeToDock("Solid"); showLayers = false; customizingDock = false }) else null) {
+                            if (!customizingDock) { showLayers = false; editor.addSolid() }
                         }
-                        AddLayerWheelButton("Adjustment", IconKind.ADJ, Modifier.align(Alignment.BottomEnd).offset(x = (-26).dp, y = (-68).dp), onPin = { pinLayerTypeToDock("Adjustment"); showLayers = false }) {
-                            showLayers = false; editor.addAdjustment()
+                        AddLayerWheelButton("Adjustment", IconKind.ADJ, Modifier.align(Alignment.BottomEnd).offset(x = (-26).dp, y = (-68).dp), onPin = if (customizingDock) ({ pinLayerTypeToDock("Adjustment"); showLayers = false; customizingDock = false }) else null) {
+                            if (!customizingDock) { showLayers = false; editor.addAdjustment() }
                         }
-                        AddLayerWheelButton("Null", IconKind.NULL, Modifier.align(Alignment.BottomCenter).offset(y = (-23).dp), onPin = { pinLayerTypeToDock("Null"); showLayers = false }) {
-                            showLayers = false; editor.addNull()
+                        AddLayerWheelButton("Null", IconKind.NULL, Modifier.align(Alignment.BottomCenter).offset(y = (-23).dp), onPin = if (customizingDock) ({ pinLayerTypeToDock("Null"); showLayers = false; customizingDock = false }) else null) {
+                            if (!customizingDock) { showLayers = false; editor.addNull() }
                         }
-                        AddLayerWheelButton("Shape", IconKind.SHAPES, Modifier.align(Alignment.BottomStart).offset(x = 26.dp, y = (-68).dp), onPin = { pinLayerTypeToDock("Shape"); showLayers = false }) {
+                        AddLayerWheelButton("Shape", IconKind.SHAPES, Modifier.align(Alignment.BottomStart).offset(x = 26.dp, y = (-68).dp), onPin = if (customizingDock) ({ pinLayerTypeToDock("Shape"); showLayers = false; customizingDock = false }) else null) {
+                            if (!customizingDock) {
                             showLayers = false
                             showToolPanel = false
                             showPropertiesPanel = false
                             dockTool = "Select"
                             showShapePanel = true
+                            }
                         }
-                        AddLayerWheelButton("Vector", IconKind.VECTOR, Modifier.align(Alignment.TopStart).offset(x = 26.dp, y = 68.dp), onPin = { pinLayerTypeToDock("Vector"); showLayers = false }) {
-                            showLayers = false; editVectorId = editor.addVectorLayer()
+                        AddLayerWheelButton("Vector", IconKind.VECTOR, Modifier.align(Alignment.TopStart).offset(x = 26.dp, y = 68.dp), onPin = if (customizingDock) ({ pinLayerTypeToDock("Vector"); showLayers = false; customizingDock = false }) else null) {
+                            if (!customizingDock) { showLayers = false; editVectorId = editor.addVectorLayer() }
                         }
                         Box(
                             Modifier.size(58.dp).clip(CircleShape)
                                 .background(androidx.compose.ui.graphics.Color(0xFFE53935))
-                                .clickable(onClick = { showLayers = false }),
+                                .clickable(onClick = { showLayers = false; customizingDock = false }),
                             contentAlignment = Alignment.Center
                         ) {
                             KIcon(IconKind.CLOSE, KColors.Text, Modifier.size(27.dp))
@@ -936,7 +950,8 @@ private fun FloatingEditingDock(
                 ) {
                     if (customItems.isEmpty()) {
                         Text("click and hold to customize the dock", color = KColors.Muted,
-                            fontSize = 10.sp, maxLines = 1)
+                            fontSize = 10.sp, maxLines = 1,
+                            modifier = Modifier.animateContentSize())
                     } else {
                         val customIcons = mapOf(
                             "Text" to IconKind.TEXT, "Solid" to IconKind.SOLID,
@@ -946,28 +961,60 @@ private fun FloatingEditingDock(
                         customItems.forEachIndexed { index, label ->
                             var dragX by remember(label) { mutableFloatStateOf(0f) }
                             var dragY by remember(label) { mutableFloatStateOf(0f) }
+                            var dragging by remember(label) { mutableStateOf(false) }
+                            val scale by animateFloatAsState(if (dragging) 1.18f else 1f, spring(dampingRatio = 0.58f, stiffness = 420f), label = "dockItemScale")
+                            val elevation by animateFloatAsState(if (dragging) 9f else 0f, spring(stiffness = 420f), label = "dockItemElevation")
                             Column(
                                 Modifier.width(62.dp).fillMaxHeight()
+                                    .graphicsLayer {
+                                        scaleX = scale
+                                        scaleY = scale
+                                        translationX = dragX
+                                        translationY = dragY
+                                        shadowElevation = elevation
+                                        alpha = if (dragging) 0.92f else 1f
+                                    }
                                     .pointerInput(index, customItems) {
-                                        detectDragGesturesAfterLongPress(
-                                            onDragStart = { dragX = 0f; dragY = 0f },
-                                            onDragEnd = {
-                                                if (dragY < -34.dp.toPx()) onRemoveCustom(index)
-                                                dragX = 0f; dragY = 0f
-                                            },
-                                            onDragCancel = { dragX = 0f; dragY = 0f },
-                                            onDrag = { change, amount ->
-                                                change.consume()
-                                                dragX += amount.x
-                                                dragY += amount.y
-                                                val step = 62.dp.toPx()
-                                                if (kotlin.math.abs(dragX) >= step) {
-                                                    val target = (index + if (dragX > 0f) 1 else -1).coerceIn(0, customItems.lastIndex)
-                                                    if (target != index) onReorderCustom(index, target)
-                                                    dragX = 0f
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            val start = SystemClock.uptimeMillis()
+                                            var moved = false
+                                            var removed = false
+                                            dragX = 0f; dragY = 0f; dragging = false
+                                            while (true) {
+                                                val event = withTimeoutOrNull(60L) { awaitPointerEvent() }
+                                                if (event == null) {
+                                                    if (!moved && SystemClock.uptimeMillis() - start >= 1000L) {
+                                                        onRemoveCustom(index)
+                                                        removed = true
+                                                        break
+                                                    }
+                                                    continue
+                                                }
+                                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                val delta = change.positionChange()
+                                                if (delta != Offset.Zero) {
+                                                    moved = true
+                                                    dragging = true
+                                                    dragX += delta.x
+                                                    dragY += delta.y
+                                                    change.consume()
+                                                }
+                                                if (!change.pressed) break
+                                                if (!moved && SystemClock.uptimeMillis() - start >= 1000L) {
+                                                    onRemoveCustom(index)
+                                                    removed = true
+                                                    break
                                                 }
                                             }
-                                        )
+                                            if (moved && !removed) {
+                                                val step = 62.dp.toPx()
+                                                val steps = (dragX / step).toInt()
+                                                val target = (index + steps).coerceIn(0, customItems.lastIndex)
+                                                if (target != index) onReorderCustom(index, target)
+                                            }
+                                            dragX = 0f; dragY = 0f; dragging = false
+                                        }
                                     }
                                     .clickable { onSelect(if (label == "Shape") "Shapes" else label) },
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1004,20 +1051,26 @@ private fun AddLayerWheelButton(
     onClick: () -> Unit
 ) {
     var dragDistance by remember(label) { mutableFloatStateOf(0f) }
+    var dragging by remember(label) { mutableStateOf(false) }
+    val scale by animateFloatAsState(if (dragging) 1.22f else 1f, spring(dampingRatio = 0.52f, stiffness = 360f), label = "wheelItemScale")
+    val lift by animateFloatAsState(if (dragging) -18f else 0f, spring(dampingRatio = 0.62f, stiffness = 360f), label = "wheelItemLift")
     Column(
         modifier.size(width = 76.dp, height = 58.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale; translationY = lift; shadowElevation = if (dragging) 14f else 0f }
             .clip(CircleShape)
             .pointerInput(label, onPin) {
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { dragDistance = 0f },
+                    onDragStart = { dragDistance = 0f; dragging = true },
                     onDragEnd = {
-                        if (dragDistance > 140.dp.toPx()) onPin?.invoke()
+                        if (dragDistance > 90.dp.toPx()) onPin?.invoke()
                         dragDistance = 0f
+                        dragging = false
                     },
-                    onDragCancel = { dragDistance = 0f },
+                    onDragCancel = { dragDistance = 0f; dragging = false },
                     onDrag = { change, amount ->
                         change.consume()
                         dragDistance += amount.y
+                        lift = lift
                     }
                 )
             }
