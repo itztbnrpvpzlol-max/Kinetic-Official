@@ -37,6 +37,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -142,6 +143,18 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     var maskTool by remember { mutableStateOf("Pen") }
     var rotoForeground by remember { mutableStateOf(true) }
     var showEffectsScreen by remember { mutableStateOf(false) }
+    val dockPrefs = remember(ctx) { ctx.getSharedPreferences("kinetic_layer_type_dock", Context.MODE_PRIVATE) }
+    val dockLayerTypes = listOf("Text", "Solid", "Adjustment", "Null", "Shape", "Vector")
+    var customDockItems by remember {
+        mutableStateOf(dockPrefs.getString("items", "")!!.split("|").filter { it in dockLayerTypes }.distinct())
+    }
+    fun saveCustomDock(items: List<String>) {
+        customDockItems = items.distinct().filter { it in dockLayerTypes }
+        dockPrefs.edit().putString("items", customDockItems.joinToString("|")).apply()
+    }
+    fun pinLayerTypeToDock(type: String) {
+        if (type in dockLayerTypes && type !in customDockItems) saveCustomDock(customDockItems + type)
+    }
     fun closeVector() {
         val id = editVectorId
         if (id != null) {
@@ -455,7 +468,20 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 activeLayer?.type == LayerType.CAMERA,
                 activeLayer?.type == LayerType.TEXT,
                 activeLayer?.type == LayerType.PARTICULAR,
-                showAddWheel
+                showAddWheel,
+                customItems = customDockItems,
+                onCustomize = { showLayers = true },
+                onReorderCustom = { from, to ->
+                    if (from in customDockItems.indices && to in customDockItems.indices) {
+                        val reordered = customDockItems.toMutableList()
+                        val moved = reordered.removeAt(from)
+                        reordered.add(to, moved)
+                        saveCustomDock(reordered)
+                    }
+                },
+                onRemoveCustom = { index ->
+                    if (index in customDockItems.indices) saveCustomDock(customDockItems.toMutableList().also { it.removeAt(index) })
+                }
             ) { tool ->
                 dockTool = tool
                 when (tool) {
@@ -707,26 +733,26 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                             drawCircle(KColors.Surface, 43.dp.toPx(), center)
                             drawCircle(KColors.Line, 43.dp.toPx(), center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
                         }
-                        AddLayerWheelButton("Text", IconKind.TEXT, Modifier.align(Alignment.TopCenter).offset(y = 23.dp)) {
+                        AddLayerWheelButton("Text", IconKind.TEXT, Modifier.align(Alignment.TopCenter).offset(y = 23.dp), onPin = { pinLayerTypeToDock("Text"); showLayers = false }) {
                             showLayers = false; pendingTextTool = "Edit"; editor.addText()
                         }
-                        AddLayerWheelButton("Solid", IconKind.SOLID, Modifier.align(Alignment.TopEnd).offset(x = (-26).dp, y = 68.dp)) {
+                        AddLayerWheelButton("Solid", IconKind.SOLID, Modifier.align(Alignment.TopEnd).offset(x = (-26).dp, y = 68.dp), onPin = { pinLayerTypeToDock("Solid"); showLayers = false }) {
                             showLayers = false; editor.addSolid()
                         }
-                        AddLayerWheelButton("Adjustment", IconKind.ADJ, Modifier.align(Alignment.BottomEnd).offset(x = (-26).dp, y = (-68).dp)) {
+                        AddLayerWheelButton("Adjustment", IconKind.ADJ, Modifier.align(Alignment.BottomEnd).offset(x = (-26).dp, y = (-68).dp), onPin = { pinLayerTypeToDock("Adjustment"); showLayers = false }) {
                             showLayers = false; editor.addAdjustment()
                         }
-                        AddLayerWheelButton("Null", IconKind.NULL, Modifier.align(Alignment.BottomCenter).offset(y = (-23).dp)) {
+                        AddLayerWheelButton("Null", IconKind.NULL, Modifier.align(Alignment.BottomCenter).offset(y = (-23).dp), onPin = { pinLayerTypeToDock("Null"); showLayers = false }) {
                             showLayers = false; editor.addNull()
                         }
-                        AddLayerWheelButton("Shape", IconKind.SHAPES, Modifier.align(Alignment.BottomStart).offset(x = 26.dp, y = (-68).dp)) {
+                        AddLayerWheelButton("Shape", IconKind.SHAPES, Modifier.align(Alignment.BottomStart).offset(x = 26.dp, y = (-68).dp), onPin = { pinLayerTypeToDock("Shape"); showLayers = false }) {
                             showLayers = false
                             showToolPanel = false
                             showPropertiesPanel = false
                             dockTool = "Select"
                             showShapePanel = true
                         }
-                        AddLayerWheelButton("Vector", IconKind.VECTOR, Modifier.align(Alignment.TopStart).offset(x = 26.dp, y = 68.dp)) {
+                        AddLayerWheelButton("Vector", IconKind.VECTOR, Modifier.align(Alignment.TopStart).offset(x = 26.dp, y = 68.dp), onPin = { pinLayerTypeToDock("Vector"); showLayers = false }) {
                             showLayers = false; editVectorId = editor.addVectorLayer()
                         }
                         Box(
@@ -816,6 +842,10 @@ private fun FloatingEditingDock(
     textSelected: Boolean,
     particleSelected: Boolean,
     wheelOpen: Boolean,
+    customItems: List<String>,
+    onCustomize: () -> Unit,
+    onReorderCustom: (Int, Int) -> Unit,
+    onRemoveCustom: (Int) -> Unit,
     onSelect: (String) -> Unit
 ) {
     // Creation shortcuts move into the radial + wheel. Contextual controls for
@@ -896,7 +926,58 @@ private fun FloatingEditingDock(
                         .background(KColors.Line)
                 )
             } else {
-                Spacer(Modifier.weight(1f))
+                Row(
+                    Modifier.weight(1f).fillMaxHeight()
+                        .combinedClickable(onClick = {}, onLongClick = onCustomize)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    if (customItems.isEmpty()) {
+                        Text("Click and hold to customize the dock", color = KColors.Muted,
+                            fontSize = 10.sp, maxLines = 1)
+                    } else {
+                        val customIcons = mapOf(
+                            "Text" to IconKind.TEXT, "Solid" to IconKind.SOLID,
+                            "Adjustment" to IconKind.ADJ, "Null" to IconKind.NULL,
+                            "Shape" to IconKind.SHAPES, "Vector" to IconKind.VECTOR
+                        )
+                        customItems.forEachIndexed { index, label ->
+                            var dragX by remember(label) { mutableFloatStateOf(0f) }
+                            var dragY by remember(label) { mutableFloatStateOf(0f) }
+                            Column(
+                                Modifier.width(62.dp).fillMaxHeight()
+                                    .pointerInput(index, customItems) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = { dragX = 0f; dragY = 0f },
+                                            onDragEnd = {
+                                                if (dragY < -with(LocalDensity.current) { 34.dp.toPx() }) onRemoveCustom(index)
+                                                dragX = 0f; dragY = 0f
+                                            },
+                                            onDragCancel = { dragX = 0f; dragY = 0f },
+                                            onDrag = { change, amount ->
+                                                change.consume()
+                                                dragX += amount.x
+                                                dragY += amount.y
+                                                val step = 62.dp.toPx()
+                                                if (kotlin.math.abs(dragX) >= step) {
+                                                    val target = (index + if (dragX > 0f) 1 else -1).coerceIn(0, customItems.lastIndex)
+                                                    if (target != index) onReorderCustom(index, target)
+                                                    dragX = 0f
+                                                }
+                                            }
+                                        )
+                                    }
+                                    .clickable { onSelect(label) },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                KIcon(customIcons[label] ?: IconKind.GRID, KColors.Muted, Modifier.size(21.dp))
+                                Text(label, color = KColors.Muted, fontSize = 8.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
             Box(
                 Modifier.padding(start = 2.dp)
@@ -913,15 +994,32 @@ private fun FloatingEditingDock(
 }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun AddLayerWheelButton(
     label: String,
     icon: IconKind,
     modifier: Modifier = Modifier,
+    onPin: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    var dragDistance by remember(label) { mutableFloatStateOf(0f) }
     Column(
         modifier.size(width = 76.dp, height = 58.dp)
             .clip(CircleShape)
+            .pointerInput(label, onPin) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { dragDistance = 0f },
+                    onDragEnd = {
+                        if (dragDistance > 70.dp.toPx()) onPin?.invoke()
+                        dragDistance = 0f
+                    },
+                    onDragCancel = { dragDistance = 0f },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        dragDistance += amount.y
+                    }
+                )
+            }
             .clickable(onClick = onClick)
             .padding(horizontal = 2.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
