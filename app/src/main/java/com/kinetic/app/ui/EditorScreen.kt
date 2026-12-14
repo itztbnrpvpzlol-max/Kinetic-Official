@@ -1112,7 +1112,7 @@ private fun AddLayerWheelButton(
     var itemHeight by remember(label, onPin) { mutableFloatStateOf(0f) }
     val scale by animateFloatAsState(if (dragging) 1.22f else 1f, spring(dampingRatio = 0.52f, stiffness = 360f), label = "wheelItemScale")
     val lift by animateFloatAsState(if (dragging) 10f else 0f, spring(dampingRatio = 0.62f, stiffness = 360f), label = "wheelItemLift")
-    var dragModifier = Modifier
+    var dragModifier: Modifier = Modifier
     if (onPin != null) {
         dragModifier = Modifier.onGloballyPositioned {
             rootLeft = it.positionOnScreen().x
