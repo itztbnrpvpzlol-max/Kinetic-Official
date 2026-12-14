@@ -1052,25 +1052,27 @@ private fun AddLayerWheelButton(
 ) {
     var dragDistance by remember(label) { mutableFloatStateOf(0f) }
     var dragging by remember(label) { mutableStateOf(false) }
+    var dragOffsetY by remember(label) { mutableFloatStateOf(0f) }
     val scale by animateFloatAsState(if (dragging) 1.22f else 1f, spring(dampingRatio = 0.52f, stiffness = 360f), label = "wheelItemScale")
-    val lift by animateFloatAsState(if (dragging) -18f else 0f, spring(dampingRatio = 0.62f, stiffness = 360f), label = "wheelItemLift")
+    val lift by animateFloatAsState(if (dragging) -10f else 0f, spring(dampingRatio = 0.62f, stiffness = 360f), label = "wheelItemLift")
     Column(
         modifier.size(width = 76.dp, height = 58.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale; translationY = lift; shadowElevation = if (dragging) 14f else 0f }
+            .graphicsLayer { scaleX = scale; scaleY = scale; translationY = dragOffsetY + lift; shadowElevation = if (dragging) 14f else 0f }
             .clip(CircleShape)
             .pointerInput(label, onPin) {
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { dragDistance = 0f; dragging = true },
+                    onDragStart = { dragDistance = 0f; dragOffsetY = 0f; dragging = true },
                     onDragEnd = {
                         if (dragDistance > 90.dp.toPx()) onPin?.invoke()
                         dragDistance = 0f
+                        dragOffsetY = 0f
                         dragging = false
                     },
-                    onDragCancel = { dragDistance = 0f; dragging = false },
+                    onDragCancel = { dragDistance = 0f; dragOffsetY = 0f; dragging = false },
                     onDrag = { change, amount ->
                         change.consume()
                         dragDistance += amount.y
-                        lift = lift
+                        dragOffsetY += amount.y
                     }
                 )
             }
