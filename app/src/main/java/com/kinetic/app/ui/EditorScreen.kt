@@ -934,7 +934,7 @@ private fun FloatingEditingDock(
                     horizontalArrangement = Arrangement.Center
                 ) {
                     if (customItems.isEmpty()) {
-                        Text("Click and hold to customize the dock", color = KColors.Muted,
+                        Text("click and hold to customize the dock", color = KColors.Muted,
                             fontSize = 10.sp, maxLines = 1)
                     } else {
                         val customIcons = mapOf(
@@ -1010,7 +1010,7 @@ private fun AddLayerWheelButton(
                 detectDragGesturesAfterLongPress(
                     onDragStart = { dragDistance = 0f },
                     onDragEnd = {
-                        if (dragDistance > 70.dp.toPx()) onPin?.invoke()
+                        if (dragDistance > 140.dp.toPx()) onPin?.invoke()
                         dragDistance = 0f
                     },
                     onDragCancel = { dragDistance = 0f },
