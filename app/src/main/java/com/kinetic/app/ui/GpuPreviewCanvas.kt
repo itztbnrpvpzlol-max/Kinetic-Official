@@ -49,6 +49,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -1027,7 +1028,10 @@ private fun GpuVideoPlayerLayer(
     // editor.time recreated it on every frame for every video layer.
     LaunchedEffect(editor.playing, layer.id, player, layer.start, layer.srcOffset, layer.p(PropId.SPEED)) {
         var previousTimelineTime = editor.time
-        androidx.compose.runtime.snapshotFlow { editor.time }.collect { time ->
+        // Scrubbing can emit positions faster than a decoder can seek. Cancel
+        // obsolete requests immediately and let FfmpegVideoPlayer coalesce to
+        // the newest source timestamp instead of walking through stale positions.
+        androidx.compose.runtime.snapshotFlow { editor.time }.collectLatest { time ->
             val positionMs = (
                 (layer.sourceElapsedAt(time) + layer.srcOffset).coerceAtLeast(0f) * 1000f
             ).toLong()
@@ -1035,7 +1039,6 @@ private fun GpuVideoPlayerLayer(
             if (editor.playing) {
                 if (time + 0.05f < previousTimelineTime) player.seekTo(positionMs)
             } else {
-                kotlinx.coroutines.delay(24)
                 player.seekTo(positionMs)
             }
             previousTimelineTime = time
