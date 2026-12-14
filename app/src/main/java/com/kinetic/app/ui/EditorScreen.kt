@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -143,7 +145,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     var rotoForeground by remember { mutableStateOf(true) }
     var showEffectsScreen by remember { mutableStateOf(false) }
     val dockPreferences = remember(ctx) { ctx.getSharedPreferences("kinetic_custom_dock", Context.MODE_PRIVATE) }
-    val availableDockTools = listOf("Select","Properties","Speed","Volume","Effects","Blending","Extract audio","Text","Shapes","Layers","Camera","Solid","Null","Adjustment","Edit","Animate","Masking","Particles","3D Particles","Import")
+    val availableDockTools = listOf("Media","3D","Select","Properties","Speed","Volume","Effects","Blending","Extract audio","Text","Shapes","Layers","Camera","Solid","Null","Adjustment","Edit","Animate","Masking","Particles","3D Particles","Import")
     var dockItems by remember {
         mutableStateOf(dockPreferences.getString("items", null)?.split("|")
             ?.filter { it in availableDockTools }?.distinct()?.takeIf { it.isNotEmpty() }
