@@ -92,6 +92,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -168,11 +169,14 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
         dockPrefs.edit().putString("items", customDockItems.joinToString("|")).apply()
     }
     var dockRootStartX by remember { mutableFloatStateOf(0f) }
+    var dockRootStartY by remember { mutableFloatStateOf(0f) }
     var dockRootWidth by remember { mutableFloatStateOf(0f) }
-    fun pinLayerTypeToDock(type: String, dropRootX: Float) {
+    var dockRootHeight by remember { mutableFloatStateOf(0f) }
+    fun pinLayerTypeToDock(type: String, dropX: Float, dropY: Float) {
         if (type !in dockLayerTypes || type in customDockItems) return
+        if (dropY < dockRootStartY || dropY > dockRootStartY + dockRootHeight) return
         val usableWidth = (dockRootWidth - 58.dp.value * density).coerceAtLeast(1f)
-        val fraction = ((dropRootX - dockRootStartX) / usableWidth).coerceIn(0f, 1f)
+        val fraction = ((dropX - dockRootStartX) / usableWidth).coerceIn(0f, 1f)
         val insertion = (fraction * (customDockItems.size + 1)).toInt().coerceIn(0, customDockItems.size)
         saveCustomDock(customDockItems.toMutableList().also { it.add(insertion, type) })
     }
@@ -503,7 +507,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 onRemoveCustom = { index ->
                     if (index in customDockItems.indices) saveCustomDock(customDockItems.toMutableList().also { it.removeAt(index) })
                 },
-                onDockBounds = { left, width -> dockRootStartX = left; dockRootWidth = width }
+                onDockBounds = { left, top, width, height -> dockRootStartX = left; dockRootStartY = top; dockRootWidth = width; dockRootHeight = height }
             ) { tool ->
                 dockTool = tool
                 when (tool) {
@@ -755,19 +759,19 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                             drawCircle(KColors.Surface, 43.dp.toPx(), center)
                             drawCircle(KColors.Line, 43.dp.toPx(), center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
                         }
-                        AddLayerWheelButton("Text", IconKind.TEXT, Modifier.align(Alignment.TopCenter).offset(y = 23.dp), onPin = if (customizingDock) ({ x -> pinLayerTypeToDock("Text", x) }) else null) {
+                        AddLayerWheelButton("Text", IconKind.TEXT, Modifier.align(Alignment.TopCenter).offset(y = 23.dp), onPin = if (customizingDock) ({ x, y -> pinLayerTypeToDock("Text", x, y) }) else null) {
                             if (!customizingDock) { showLayers = false; pendingTextTool = "Edit"; editor.addText() }
                         }
-                        AddLayerWheelButton("Solid", IconKind.SOLID, Modifier.align(Alignment.TopEnd).offset(x = (-26).dp, y = 68.dp), onPin = if (customizingDock) ({ x -> pinLayerTypeToDock("Solid", x) }) else null) {
+                        AddLayerWheelButton("Solid", IconKind.SOLID, Modifier.align(Alignment.TopEnd).offset(x = (-26).dp, y = 68.dp), onPin = if (customizingDock) ({ x, y -> pinLayerTypeToDock("Solid", x, y) }) else null) {
                             if (!customizingDock) { showLayers = false; editor.addSolid() }
                         }
-                        AddLayerWheelButton("Adjustment", IconKind.ADJ, Modifier.align(Alignment.BottomEnd).offset(x = (-26).dp, y = (-68).dp), onPin = if (customizingDock) ({ x -> pinLayerTypeToDock("Adjustment", x) }) else null) {
+                        AddLayerWheelButton("Adjustment", IconKind.ADJ, Modifier.align(Alignment.BottomEnd).offset(x = (-26).dp, y = (-68).dp), onPin = if (customizingDock) ({ x, y -> pinLayerTypeToDock("Adjustment", x, y) }) else null) {
                             if (!customizingDock) { showLayers = false; editor.addAdjustment() }
                         }
-                        AddLayerWheelButton("Null", IconKind.NULL, Modifier.align(Alignment.BottomCenter).offset(y = (-23).dp), onPin = if (customizingDock) ({ x -> pinLayerTypeToDock("Null", x) }) else null) {
+                        AddLayerWheelButton("Null", IconKind.NULL, Modifier.align(Alignment.BottomCenter).offset(y = (-23).dp), onPin = if (customizingDock) ({ x, y -> pinLayerTypeToDock("Null", x, y) }) else null) {
                             if (!customizingDock) { showLayers = false; editor.addNull() }
                         }
-                        AddLayerWheelButton("Shape", IconKind.SHAPES, Modifier.align(Alignment.BottomStart).offset(x = 26.dp, y = (-68).dp), onPin = if (customizingDock) ({ x -> pinLayerTypeToDock("Shape", x) }) else null) {
+                        AddLayerWheelButton("Shape", IconKind.SHAPES, Modifier.align(Alignment.BottomStart).offset(x = 26.dp, y = (-68).dp), onPin = if (customizingDock) ({ x, y -> pinLayerTypeToDock("Shape", x, y) }) else null) {
                             if (!customizingDock) {
                             showLayers = false
                             showToolPanel = false
@@ -776,7 +780,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                             showShapePanel = true
                             }
                         }
-                        AddLayerWheelButton("Vector", IconKind.VECTOR, Modifier.align(Alignment.TopStart).offset(x = 26.dp, y = 68.dp), onPin = if (customizingDock) ({ x -> pinLayerTypeToDock("Vector", x) }) else null) {
+                        AddLayerWheelButton("Vector", IconKind.VECTOR, Modifier.align(Alignment.TopStart).offset(x = 26.dp, y = 68.dp), onPin = if (customizingDock) ({ x, y -> pinLayerTypeToDock("Vector", x, y) }) else null) {
                             if (!customizingDock) { showLayers = false; editVectorId = editor.addVectorLayer() }
                         }
                         Box(
@@ -871,7 +875,7 @@ private fun FloatingEditingDock(
     onCustomize: () -> Unit,
     onReorderCustom: (Int, Int) -> Unit,
     onRemoveCustom: (Int) -> Unit,
-    onDockBounds: (Float, Float) -> Unit,
+    onDockBounds: (Float, Float, Float, Float) -> Unit,
     onSelect: (String) -> Unit
 ) {
     // Creation shortcuts move into the radial + wheel. Contextual controls for
@@ -911,7 +915,7 @@ private fun FloatingEditingDock(
         Row(
             Modifier.widthIn(max = 720.dp).fillMaxWidth().height(64.dp)
                 .onGloballyPositioned { coordinates ->
-                    onDockBounds(coordinates.positionInRoot().x, coordinates.size.width.toFloat())
+                    onDockBounds(coordinates.positionOnScreen().x, coordinates.positionOnScreen().y, coordinates.size.width.toFloat(), coordinates.size.height.toFloat())
                 }
                 .clip(shape)
                 .background(KColors.Row)
@@ -1097,25 +1101,29 @@ private fun AddLayerWheelButton(
     label: String,
     icon: IconKind,
     modifier: Modifier = Modifier,
-    onPin: ((Float) -> Unit)? = null,
+    onPin: ((Float, Float) -> Unit)? = null,
     onClick: () -> Unit
 ) {
     var dragging by remember(label, onPin) { mutableStateOf(false) }
     var dragOffset by remember(label, onPin) { mutableStateOf(Offset.Zero) }
     var rootLeft by remember(label, onPin) { mutableFloatStateOf(0f) }
+    var itemTop by remember(label, onPin) { mutableFloatStateOf(0f) }
     var itemWidth by remember(label, onPin) { mutableFloatStateOf(0f) }
+    var itemHeight by remember(label, onPin) { mutableFloatStateOf(0f) }
     val scale by animateFloatAsState(if (dragging) 1.22f else 1f, spring(dampingRatio = 0.52f, stiffness = 360f), label = "wheelItemScale")
     val lift by animateFloatAsState(if (dragging) 10f else 0f, spring(dampingRatio = 0.62f, stiffness = 360f), label = "wheelItemLift")
     var dragModifier = Modifier
     if (onPin != null) {
         dragModifier = Modifier.onGloballyPositioned {
-            rootLeft = it.positionInRoot().x
+            rootLeft = it.positionOnScreen().x
+            itemTop = it.positionOnScreen().y
             itemWidth = it.size.width.toFloat()
+            itemHeight = it.size.height.toFloat()
         }.pointerInput(label, onPin) {
             detectDragGesturesAfterLongPress(
                 onDragStart = { dragging = true; dragOffset = Offset.Zero },
                 onDragEnd = {
-                    if (dragging && dragOffset.getDistance() > 70.dp.toPx()) onPin(rootLeft + itemWidth / 2f + dragOffset.x)
+                    if (dragging && dragOffset.getDistance() > 70.dp.toPx()) onPin(rootLeft + itemWidth / 2f + dragOffset.x, itemTop + itemHeight / 2f + dragOffset.y)
                     dragging = false
                     dragOffset = Offset.Zero
                 },
