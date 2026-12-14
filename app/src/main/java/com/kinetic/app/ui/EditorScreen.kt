@@ -951,7 +951,7 @@ private fun FloatingEditingDock(
                                         detectDragGesturesAfterLongPress(
                                             onDragStart = { dragX = 0f; dragY = 0f },
                                             onDragEnd = {
-                                                if (dragY < -with(LocalDensity.current) { 34.dp.toPx() }) onRemoveCustom(index)
+                                                if (dragY < -34.dp.toPx()) onRemoveCustom(index)
                                                 dragX = 0f; dragY = 0f
                                             },
                                             onDragCancel = { dragX = 0f; dragY = 0f },
@@ -968,7 +968,7 @@ private fun FloatingEditingDock(
                                             }
                                         )
                                     }
-                                    .clickable { onSelect(label) },
+                                    .clickable { onSelect(if (label == "Shape") "Shapes" else label) },
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
