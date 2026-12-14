@@ -48,6 +48,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.window.Dialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -729,7 +730,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 Modifier.fillMaxSize().clickable(
                     indication = null,
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                ) { showLayers = false },
+                ) { showLayers = false; customizingDock = false },
                 contentAlignment = Alignment.Center
             ) {
                 AnimatedVisibility(visible = true, enter = fadeIn() + scaleIn(initialScale = 0.82f)) {
@@ -892,6 +893,7 @@ private fun FloatingEditingDock(
         )
     }
     val shape = RoundedCornerShape(32.dp)
+    val density = LocalDensity.current.density
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
@@ -962,14 +964,25 @@ private fun FloatingEditingDock(
                             var dragX by remember(label) { mutableFloatStateOf(0f) }
                             var dragY by remember(label) { mutableFloatStateOf(0f) }
                             var dragging by remember(label) { mutableStateOf(false) }
-                            val scale by animateFloatAsState(if (dragging) 1.18f else 1f, spring(dampingRatio = 0.58f, stiffness = 420f), label = "dockItemScale")
-                            val elevation by animateFloatAsState(if (dragging) 9f else 0f, spring(stiffness = 420f), label = "dockItemElevation")
+                            var holdingToDelete by remember(label) { mutableStateOf(false) }
+                            val itemShift = remember(label) { Animatable(0f) }
+                            var previousIndex by remember(label) { mutableIntStateOf(index) }
+                            LaunchedEffect(index) {
+                                if (previousIndex != index) {
+                                    itemShift.snapTo((previousIndex - index) * 62.dp.value * density)
+                                    previousIndex = index
+                                    itemShift.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 380f))
+                                }
+                            }
+                            val scale by animateFloatAsState(if (dragging || holdingToDelete) 1.18f else 1f, spring(dampingRatio = 0.58f, stiffness = 420f), label = "dockItemScale")
+                            val elevation by animateFloatAsState(if (dragging || holdingToDelete) 9f else 0f, spring(stiffness = 420f), label = "dockItemElevation")
+                            val iconColor by animateColorAsState(if (holdingToDelete) Color(0xFFFF5555) else KColors.Muted, tween(180), label = "dockItemDeleteColor")
                             Column(
                                 Modifier.width(62.dp).fillMaxHeight()
                                     .graphicsLayer {
                                         scaleX = scale
                                         scaleY = scale
-                                        translationX = dragX
+                                        translationX = dragX + itemShift.value
                                         translationY = dragY
                                         shadowElevation = elevation
                                         alpha = if (dragging) 0.92f else 1f
@@ -980,11 +993,13 @@ private fun FloatingEditingDock(
                                             val start = SystemClock.uptimeMillis()
                                             var moved = false
                                             var removed = false
-                                            dragX = 0f; dragY = 0f; dragging = false
+                                            dragX = 0f; dragY = 0f; dragging = false; holdingToDelete = false; holdingToDelete = false
                                             while (true) {
                                                 val event = withTimeoutOrNull(60L) { awaitPointerEvent() }
                                                 if (event == null) {
-                                                    if (!moved && SystemClock.uptimeMillis() - start >= 1000L) {
+                                                    val heldFor = SystemClock.uptimeMillis() - start
+                                                    if (!moved && heldFor >= 500L) holdingToDelete = true
+                                                    if (!moved && heldFor >= 1000L) {
                                                         onRemoveCustom(index)
                                                         removed = true
                                                         break
@@ -1001,7 +1016,9 @@ private fun FloatingEditingDock(
                                                     change.consume()
                                                 }
                                                 if (!change.pressed) break
-                                                if (!moved && SystemClock.uptimeMillis() - start >= 1000L) {
+                                                val heldFor = SystemClock.uptimeMillis() - start
+                                                if (!moved && heldFor >= 500L) holdingToDelete = true
+                                                if (!moved && heldFor >= 1000L) {
                                                     onRemoveCustom(index)
                                                     removed = true
                                                     break
@@ -1020,7 +1037,7 @@ private fun FloatingEditingDock(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                KIcon(customIcons[label] ?: IconKind.GRID, KColors.Muted, Modifier.size(21.dp))
+                                KIcon(customIcons[label] ?: IconKind.GRID, iconColor, Modifier.size(21.dp))
                                 Text(label, color = KColors.Muted, fontSize = 8.sp, maxLines = 1)
                             }
                         }
