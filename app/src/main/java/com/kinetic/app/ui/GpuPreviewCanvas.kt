@@ -950,7 +950,10 @@ private fun GpuVideoPlayerLayer(
         }
     }
 
-    LaunchedEffect(player, layer.id) {
+    LaunchedEffect(player, layer.id, outputId, surfaceView) {
+        // A new timeline clip must never inherit the previous clip's held OES
+        // frame, even when adjacent segments intentionally share one decoder.
+        surfaceView.invalidateVideoOutput(outputId)
         // A decoder being initialized is not proof that it produced a frame.
         // Wait for the SurfaceTexture callback; otherwise a stalled FFmpeg
         // surface/output failure can leave the preview black indefinitely.
@@ -1107,6 +1110,10 @@ private class GpuPreviewSurfaceView(
         attachedPlayers[id] = player
         queueEvent { gpuRenderer.ensureVideoOutput(id) }
     }
+    fun invalidateVideoOutput(id: String) {
+        queueEvent { gpuRenderer.invalidateVideoOutput(id) }
+        requestRender()
+    }
     fun detachVideo(id: String, player: com.kinetic.app.engine.FfmpegVideoPlayer) {
         attachedPlayers.remove(id, player)
         pendingSurfaceDetaches.incrementAndGet()
@@ -1216,6 +1223,7 @@ private class CompositionGlRenderer(
         val surface: Surface,
         val transform: FloatArray = FloatArray(16),
         @Volatile var hasFrame: Boolean = false,
+        val framePending: java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean(false),
         var tracedFrameCount: Long = 0L,
         var lastTracedTimestampNs: Long = -1L
     )
@@ -1251,6 +1259,7 @@ private class CompositionGlRenderer(
         videoOutputs[id] = output
         texture.setOnFrameAvailableListener {
             output.hasFrame = true
+            output.framePending.set(true)
             onFrameAvailable(id)
         }
         Log.i("KineticVideo", "Created OES output for layer $id at ${videoOutputWidth}x${videoOutputHeight}")
@@ -1263,10 +1272,16 @@ private class CompositionGlRenderer(
         runCatching { output.texture.release() }
         GLES20.glDeleteTextures(1, intArrayOf(output.textureId), 0)
     }
+    fun invalidateVideoOutput(id: String) {
+        val output = videoOutputs[id] ?: return
+        output.hasFrame = false
+        output.framePending.set(false)
+        output.lastTracedTimestampNs = -1L
+    }
     private fun refreshVideoFrames(): Long {
         var signature = -3750763034362895579L
         videoOutputs.forEach { (id, output) ->
-            if (output.hasFrame) {
+            if (output.framePending.getAndSet(false)) {
                 try {
                     output.texture.updateTexImage()
                     output.texture.getTransformMatrix(output.transform)
