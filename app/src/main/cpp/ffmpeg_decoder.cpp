@@ -71,6 +71,7 @@ struct DecoderSession {
     int64_t localAnchorNs = 0;
     ClockSnapshot clock;
     int64_t lastRenderedPtsUs = -1;
+    uint64_t traceFrameCount = 0;
 
     AVFormatContext* format = nullptr;
     AVCodecContext* codec = nullptr;
@@ -527,6 +528,33 @@ static bool renderSoftwareFrame(DecoderSession* session, AVFrame* frame) {
 }
 
 static bool renderFrame(DecoderSession* session, AVFrame* frame) {
+    // Trace the actual decoded timestamps before presentation. This separates
+    // demux/decode timestamp failures from SurfaceTexture/GLES presentation bugs.
+    const int64_t ptsUs = frameSourceTimeUs(session, frame);
+    int64_t expectedUs = 0;
+    bool playing = false;
+    bool seekPending = false;
+    bool stepPending = false;
+    {
+        std::lock_guard<std::mutex> lock(session->mutex);
+        expectedUs = expectedSourceUsLocked(session, monotonicNs());
+        playing = session->playing;
+        seekPending = session->seekPending;
+        stepPending = session->stepPending;
+    }
+    const uint64_t frameNumber = ++session->traceFrameCount;
+    if (frameNumber <= 8 || frameNumber % 30 == 0) {
+        __android_log_print(ANDROID_LOG_INFO, "KineticFrameTrace",
+            "decoded=%llu decoder=%s hw=%d source=%s ptsUs=%lld expectedUs=%lld deltaUs=%lld playing=%d seek=%d step=%d streamStart=%lld tb=%d/%d",
+            static_cast<unsigned long long>(frameNumber),
+            session->decoderName.c_str(), session->hardwareDecoder ? 1 : 0,
+            session->source.c_str(), static_cast<long long>(ptsUs),
+            static_cast<long long>(expectedUs),
+            static_cast<long long>(ptsUs >= 0 ? ptsUs - expectedUs : 0),
+            playing ? 1 : 0, seekPending ? 1 : 0, stepPending ? 1 : 0,
+            static_cast<long long>(session->streamStart),
+            session->timeBase.num, session->timeBase.den);
+    }
     return session->hardwareDecoder
         ? renderHardwareFrame(session, frame)
         : renderSoftwareFrame(session, frame);
