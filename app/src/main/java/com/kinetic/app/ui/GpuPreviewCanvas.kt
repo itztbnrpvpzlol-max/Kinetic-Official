@@ -1224,7 +1224,9 @@ private class CompositionGlRenderer(
         val texture: SurfaceTexture,
         val surface: Surface,
         val transform: FloatArray = FloatArray(16),
-        @Volatile var hasFrame: Boolean = false
+        @Volatile var hasFrame: Boolean = false,
+        var tracedFrameCount: Long = 0L,
+        var lastTracedTimestampNs: Long = -1L
     )
     fun submit(next: GpuScene) { scene = next }
     fun updateVideoLayers(ids: Set<String>) {
@@ -1277,6 +1279,17 @@ private class CompositionGlRenderer(
                 try {
                     output.texture.updateTexImage()
                     output.texture.getTransformMatrix(output.transform)
+                    val timestampNs = output.texture.timestamp
+                    if (timestampNs != output.lastTracedTimestampNs) {
+                        output.lastTracedTimestampNs = timestampNs
+                        output.tracedFrameCount++
+                        if (output.tracedFrameCount <= 8L || output.tracedFrameCount % 30L == 0L) {
+                            Log.i(
+                                "KineticFrameTrace",
+                                "surfaceFrames=${output.tracedFrameCount} output=$id texture=${output.textureId} timestampNs=$timestampNs"
+                            )
+                        }
+                    }
                 } catch (error: Throwable) {
                     Log.e("KineticVideo", "updateTexImage failed for layer $id", error)
                 }
