@@ -43,6 +43,7 @@ object EffectStackRunner {
         visualEffects(stack).any { effect ->
             effect.parameterKeys.values.any { it.isNotEmpty() } ||
                 effect.effectId.startsWith("kinetic.temporal.") ||
+                effect.effectId.startsWith("kinetic.raster.") ||
                 EffectCatalog.find(effect.effectId)?.sourceCategory in TIME_DEPENDENT_SOURCES
         }
 
