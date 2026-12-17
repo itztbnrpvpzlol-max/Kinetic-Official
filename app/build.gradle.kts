@@ -6,8 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
 }
 
-val cormorantGeneratedRes = layout.buildDirectory.dir("generated/res/cormorant")
-val cormorantGeneratedAssets = layout.buildDirectory.dir("generated/assets/cormorant")
+val interGeneratedRes = layout.buildDirectory.dir("generated/res/inter")
+val interGeneratedAssets = layout.buildDirectory.dir("generated/assets/inter")
 // CI injects the same private upload key for every APK so Android accepts in-place updates.
 val kineticCiKeystore = rootProject.file("app/kinetic-upload.jks")
 
@@ -82,20 +82,20 @@ android {
         }
     }
 
-    sourceSets.getByName("main").res.srcDir(cormorantGeneratedRes)
-    sourceSets.getByName("main").assets.srcDir(cormorantGeneratedAssets)
+    sourceSets.getByName("main").res.srcDir(interGeneratedRes)
+    sourceSets.getByName("main").assets.srcDir(interGeneratedAssets)
     sourceSets.getByName("main").jniLibs.srcDir("src/main/cpp/ffmpeg/prebuilt")
 }
 
-val downloadCormorantAssets by tasks.registering {
-    val fontFile = cormorantGeneratedRes.map { it.file("font/cormorant_garamond_variable.ttf") }
-    val licenseFile = cormorantGeneratedAssets.map { it.file("fonts/Cormorant-Garamond-OFL.txt") }
+val downloadInterAssets by tasks.registering {
+    val fontFile = interGeneratedRes.map { it.file("font/inter_variable.ttf") }
+    val licenseFile = interGeneratedAssets.map { it.file("fonts/Inter-OFL.txt") }
     outputs.files(fontFile, licenseFile)
 
     doLast {
         val font = fontFile.get().asFile
         font.parentFile.mkdirs()
-        URL("https://raw.githubusercontent.com/google/fonts/main/ofl/cormorantgaramond/CormorantGaramond%5Bwght%5D.ttf")
+        URL("https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz,wght%5D.ttf")
             .openConnection()
             .apply {
                 connectTimeout = 20_000
@@ -103,11 +103,11 @@ val downloadCormorantAssets by tasks.registering {
             }
             .getInputStream()
             .use { input -> font.outputStream().use { output -> input.copyTo(output) } }
-        require(font.length() > 100_000L) { "Cormorant Garamond font download was incomplete." }
+        require(font.length() > 100_000L) { "Inter font download was incomplete." }
 
         val license = licenseFile.get().asFile
         license.parentFile.mkdirs()
-        URL("https://raw.githubusercontent.com/google/fonts/main/ofl/cormorantgaramond/OFL.txt")
+        URL("https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt")
             .openConnection()
             .apply {
                 connectTimeout = 20_000
@@ -115,12 +115,12 @@ val downloadCormorantAssets by tasks.registering {
             }
             .getInputStream()
             .use { input -> license.outputStream().use { output -> input.copyTo(output) } }
-        require(license.length() > 1_000L) { "Cormorant Garamond OFL license download was incomplete." }
+        require(license.length() > 1_000L) { "Inter OFL license download was incomplete." }
     }
 }
 
 tasks.named("preBuild").configure {
-    dependsOn(downloadCormorantAssets)
+    dependsOn(downloadInterAssets)
 }
 
 dependencies {
