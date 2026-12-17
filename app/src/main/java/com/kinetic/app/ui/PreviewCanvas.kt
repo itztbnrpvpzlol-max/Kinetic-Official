@@ -179,14 +179,14 @@ fun CpuPreviewCanvas(
                 }
                 hadActiveMedia = true
 
-                val sourceTime = if (layer.type == LayerType.VIDEO) {
-                    layer.sourceTimeAt(timelineTime, 1f / sampleFps)
-                } else 0f
                 // CPU effects are expensive on low-memory phones. Limit effect-bearing
                 // preview frames to 12 fps instead of queuing 20 fps of native work.
                 val sampleFps = if (EffectStackRunner.hasPictureEffects(layer.effectStack) && MediaWorkers.isConstrainedDevice) {
                     minOf(12, layeredPreviewFps)
                 } else layeredPreviewFps
+                val sourceTime = if (layer.type == LayerType.VIDEO) {
+                    layer.sourceTimeAt(timelineTime, 1f / sampleFps)
+                } else 0f
                 val bucket = if (layer.type == LayerType.VIDEO) {
                     (sourceTime * sampleFps.toFloat()).toInt()
                 } else 0
