@@ -112,9 +112,7 @@ internal object KineticCustomEffects {
         val output = IntArray(count.toInt())
         source.getPixels(input, 0, w, 0, 0, w, h)
 
-        val blobSize = value(effect, "blob_size", time, 1.02f).coerceAtLeast(0.05f)
-        val blobAmount = value(effect, "blob_amount", time, 0.70f).coerceAtLeast(0f)
-        val frequency = value(effect, "noise_freq", time, 4f).coerceAtLeast(0.01f) / blobSize
+        val frequency = value(effect, "noise_freq", time, 4f).coerceAtLeast(0.01f)
         val relativeX = value(effect, "noise_freq_rel_x", time, 1f).coerceAtLeast(0.01f)
         val octaves = value(effect, "noise_octaves", time, 3f).toInt().coerceIn(1, 10)
         val seedValue = value(effect, "noise_seed", time, 0.23f) + effect.seed * 0.001f
@@ -142,6 +140,7 @@ internal object KineticCustomEffects {
         val ca = value(effect, "color.a", time, 1f).coerceIn(0f, 1f)
         val twoPi = (2.0 * PI).toFloat()
         val totalAmplitude = (0 until octaves).sumOf { 1.0 / (1 shl it) }.toFloat()
+        val sourceBlur = value(effect, "source_blur", time, 0.088f).coerceIn(0f, 1f)
         val phaseRadians = phase * twoPi
         val phaseRedRadians = phaseRed * twoPi
         val phaseGreenRadians = phaseGreen * twoPi
@@ -169,9 +168,21 @@ internal object KineticCustomEffects {
                 noise /= totalAmplitude.coerceAtLeast(0.0001f)
                 // Keep the field continuous through the whole range. The old implementation
                 // clipped almost every sample to 0 or 1, which is what created checker-like blocks.
-                val blob = (0.5f + noise * 0.5f * blobAmount).coerceIn(0f, 1f)
+                val blob = (0.5f + noise * 0.5f).coerceIn(0f, 1f)
 
-                val sourcePixel = input[y * w + x]
+                val originalPixel = input[y * w + x]
+                val sourcePixel = if (sourceBlur > 0f && x in 1 until w - 1 && y in 1 until h - 1) {
+                    val p0 = input[y * w + x - 1]; val p1 = input[y * w + x + 1]
+                    val p2 = input[(y - 1) * w + x]; val p3 = input[(y + 1) * w + x]
+                    val br = (Color.red(originalPixel) * 4 + Color.red(p0) + Color.red(p1) + Color.red(p2) + Color.red(p3)) / 8
+                    val bg = (Color.green(originalPixel) * 4 + Color.green(p0) + Color.green(p1) + Color.green(p2) + Color.green(p3)) / 8
+                    val bb0 = (Color.blue(originalPixel) * 4 + Color.blue(p0) + Color.blue(p1) + Color.blue(p2) + Color.blue(p3)) / 8
+                    Color.rgb(
+                        (Color.red(originalPixel) * (1f-sourceBlur) + br * sourceBlur).toInt().coerceIn(0,255),
+                        (Color.green(originalPixel) * (1f-sourceBlur) + bg * sourceBlur).toInt().coerceIn(0,255),
+                        (Color.blue(originalPixel) * (1f-sourceBlur) + bb0 * sourceBlur).toInt().coerceIn(0,255)
+                    )
+                } else originalPixel
                 val alpha = (Color.alpha(sourcePixel) * ca).toInt().coerceIn(0, 255)
                 if (alpha == 0) {
                     output[y * w + x] = Color.TRANSPARENT
