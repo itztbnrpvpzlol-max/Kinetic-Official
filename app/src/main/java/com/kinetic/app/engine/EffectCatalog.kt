@@ -92,13 +92,14 @@ object EffectCatalog {
     @Synchronized
     private fun load(): List<EcEffect> {
         loaded?.let { return it }
-        if (!EffectCraftNative.available) return emptyList()
+        if (!EffectCraftNative.available) return KineticMotionEffects.effects.also { loaded = it }
         val parsed = runCatching {
             val json = EffectCraftNative.nativeCatalogJson() ?: error("native catalog returned nothing")
             parse(JSONObject(json).getJSONArray("effects"))
         }.onFailure { failure = it.message ?: it.javaClass.simpleName }.getOrDefault(emptyList())
-        if (parsed.isNotEmpty()) loaded = parsed
-        return parsed
+        val combined = parsed + KineticMotionEffects.effects
+        if (combined.isNotEmpty()) loaded = combined
+        return combined
     }
 
     private fun parse(array: JSONArray): List<EcEffect> = List(array.length()) { i ->
@@ -147,6 +148,56 @@ object EffectCatalog {
  * default; individual effects are moved where their function belongs elsewhere (a glow is light,
  * a strobe is motion, a median filter is a blur).
  */
+/**
+ * Kinetic-native motion effects. These operate on layer transform matrices instead of
+ * EffectCraft's bitmap stack, so they remain lightweight and work in preview and export.
+ */
+private object KineticMotionEffects {
+    private fun slider(id: String, name: String, default: Float, min: Float, max: Float, decimals: Int = 2) =
+        EcParam(id, name, EcKind.SLIDER, listOf(default), null, min, max, decimals, emptyList())
+    private fun popup(id: String, name: String, default: Float, options: List<String>) =
+        EcParam(id, name, EcKind.POPUP, listOf(default), null, 0f, (options.size - 1).coerceAtLeast(1).toFloat(), 0, options)
+    private fun effect(id: String, name: String, vararg params: EcParam) = EcEffect(
+        id = "kinetic.motion.$id", name = name, sourceCategory = "Motion", category = "MOTION",
+        gpu = false, float = true, audio = false, params = params.toList()
+    )
+    val effects = listOf(
+        effect("oscillate", "Oscillate",
+            slider("amplitude", "Amplitude", 24f, 0f, 1000f),
+            slider("frequency", "Frequency", 1f, 0f, 30f),
+            slider("angle", "Angle", 0f, -360f, 360f),
+            slider("phase", "Phase", 0f, -360f, 360f),
+            popup("waveform", "Waveform", 0f, listOf("Sine", "Triangle"))),
+        effect("jolt", "Jolt",
+            slider("amplitude", "Amplitude", 28f, 0f, 1000f),
+            slider("frequency", "Frequency", 3f, 0.1f, 30f),
+            slider("decay", "Decay", 5f, 0.1f, 30f),
+            slider("angle", "Angle", 0f, -360f, 360f)),
+        effect("swing", "Swing",
+            slider("angle", "Angle", 20f, -360f, 360f),
+            slider("frequency", "Frequency", 1f, 0f, 30f),
+            slider("phase", "Phase", 0f, -360f, 360f)),
+        effect("spin", "Spin",
+            slider("speed", "Speed", 180f, -1440f, 1440f),
+            slider("phase", "Phase", 0f, -360f, 360f)),
+        effect("camera_shake", "Camera Shake",
+            slider("position", "Position", 18f, 0f, 500f),
+            slider("rotation", "Rotation", 2f, 0f, 90f),
+            slider("frequency", "Frequency", 8f, 0.1f, 60f),
+            slider("smoothness", "Smoothness", 0.65f, 0f, 1f)),
+        effect("pulse_size", "Pulse Size",
+            slider("amount", "Amount", 10f, 0f, 300f),
+            slider("frequency", "Frequency", 1.5f, 0f, 30f),
+            slider("phase", "Phase", 0f, -360f, 360f),
+            popup("waveform", "Waveform", 0f, listOf("Sine", "Triangle"))),
+        effect("stretch_axis", "Stretch Axis",
+            slider("amount", "Amount", 25f, 0f, 300f),
+            slider("frequency", "Frequency", 1f, 0f, 30f),
+            slider("angle", "Axis Angle", 0f, -360f, 360f),
+            slider("phase", "Phase", 0f, -360f, 360f))
+    )
+}
+
 object EffectCategories {
     const val COLOR_LIGHT = "COLOR & LIGHT"
     const val STYLIZE = "STYLIZE"
