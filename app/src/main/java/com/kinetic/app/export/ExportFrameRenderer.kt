@@ -329,7 +329,7 @@ internal class ExportFrameRenderer(
     }.getOrNull()
 
     private fun videoFrame(layer: Layer, uri: Uri, time: Float, targetEdge: Int): Bitmap? {
-        val sourceTime = (layer.sourceElapsedAt(time) + layer.srcOffset).coerceAtLeast(0f)
+        val sourceTime = layer.sourceTimeAt(time, 1f / fps)
         val targetUs = (sourceTime * 1_000_000f).toLong()
         val key = layer.id
         val decoder = decoders.getOrPut(key) { SequentialVideoFrameDecoder() }
