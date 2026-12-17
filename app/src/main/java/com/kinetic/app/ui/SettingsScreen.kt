@@ -170,9 +170,6 @@ fun SettingsScreen(
             SettingsSection("General")
             SettingsCard {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    SettingsChoiceRow("Time display", AppSettings.TIME_FORMATS, settings.timeFormat) {
-                        settings.updateTimeFormat(it)
-                    }
                     SettingsSwitchRow("Snap playhead to keyframes", settings.snap) { settings.updateSnap(it) }
                     SettingsSwitchRow("Loop playback", settings.loop) { settings.updateLoop(it) }
                 }
