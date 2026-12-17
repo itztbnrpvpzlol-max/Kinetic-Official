@@ -286,23 +286,36 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 Box(Modifier.width(4.dp).height(34.dp).clip(RoundedCornerShape(4.dp)).background(KColors.Muted))
             }
         }
-        // playhead
+        // Frame-count playhead: a compact frame badge, striped downward pointer and fixed guide.
         Canvas(Modifier.fillMaxSize()) {
-            // Keep the playhead aligned with the center Preview play/pause control,
-            // not the center of the timeline viewport (which excludes the layer column).
-            // The playhead is the fixed center marker, aligned with PreviewToolsBar's centered transport.
             val x = size.width / 2f
             if (x >= leftPx - 1f && x <= size.width) {
-                val hasBeat = editor.beatMarkers.any { abs(it - editor.time) <= editor.frame / 2f }
-                val headColor = if (hasBeat) KColors.Accent else Color.White
-                drawLine(headColor, Offset(x, 44.dp.toPx()), Offset(x, size.height), 2.dp.toPx())
-                val tri = Path().apply {
-                    moveTo(x - 7.dp.toPx(), 34.dp.toPx())
-                    lineTo(x + 7.dp.toPx(), 34.dp.toPx())
-                    lineTo(x, 47.dp.toPx())
+                val frameNumber = (editor.time / editor.frame).roundToInt().coerceAtLeast(0)
+                val label = frameNumber.toString()
+                val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.WHITE
+                    textSize = 11.sp.toPx()
+                    typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
+                    textAlign = Paint.Align.CENTER
+                }
+                val badgeWidth = (badgePaint.measureText(label) + 18.dp.toPx()).coerceAtLeast(34.dp.toPx())
+                val badgeTop = 28.dp.toPx()
+                drawRoundRect(KColors.Accent, Offset(x - badgeWidth / 2f, badgeTop),
+                    Size(badgeWidth, 20.dp.toPx()), CornerRadius(6.dp.toPx()))
+                drawContext.canvas.nativeCanvas.drawText(label, x, badgeTop + 14.dp.toPx(), badgePaint)
+                drawLine(KColors.Accent, Offset(x, 56.dp.toPx()), Offset(x, size.height), 2.dp.toPx())
+                val pointer = Path().apply {
+                    moveTo(x - 8.dp.toPx(), 48.dp.toPx())
+                    lineTo(x + 8.dp.toPx(), 48.dp.toPx())
+                    lineTo(x, 59.dp.toPx())
                     close()
                 }
-                drawPath(tri, headColor)
+                drawPath(pointer, KColors.Accent)
+                for (stripe in -1..1) {
+                    val y = 50.dp.toPx() + stripe * 3.dp.toPx()
+                    val half = (8f - (y - 48.dp.toPx()) * 0.72f).coerceAtLeast(1f).dp.toPx()
+                    drawLine(Color.White.copy(alpha = 0.9f), Offset(x - half, y), Offset(x + half, y), 1.dp.toPx())
+                }
             }
         }
         // Dedicated playhead grip: dragging this scrubs; dragging anywhere else
@@ -334,20 +347,34 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
 @Composable
 private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp) {
     val dens = LocalDensity.current.density
+    val fps = (1f / editor.frame).roundToInt().coerceAtLeast(1)
     val textPaint = remember {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8D8BA3.toInt() }
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF9D9D9D.toInt(); typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL) }
     }
     Canvas(
-        Modifier
-            .width(contentW)
-            .fillMaxHeight()
-            .pointerInput(pps, leadingPad) { detectTapGestures { o -> editor.seek(((o.x / dens - leadingPad.value) / pps).coerceAtLeast(0f)) } }
-
+        Modifier.width(contentW).fillMaxHeight()
+            .pointerInput(pps, leadingPad) {
+                detectTapGestures { o ->
+                    val t = ((o.x / dens - leadingPad.value) / pps).coerceAtLeast(0f)
+                    editor.seek(t)
+                }
+            }
     ) {
-        textPaint.textSize = 11.sp.toPx()
-        val step = if (pps >= 40f) 1 else if (pps >= 20f) 2 else 5
-        val secs = (size.width / dens / pps).toInt() + 1
-        val tick = Color(0xFF3A3A3A)
+        textPaint.textSize = 10.sp.toPx()
+        val framePx = pps * dens / fps
+        val frameCount = (editor.duration * fps).roundToInt().coerceAtLeast(0)
+        val tickStep = when {
+            framePx >= 2f -> 1
+            framePx >= 0.8f -> 2
+            else -> 5
+        }
+        val labelStep = when {
+            framePx >= 8f -> 5
+            framePx >= 3f -> fps
+            framePx >= 1.2f -> fps * 2
+            else -> fps * 5
+        }.coerceAtLeast(1)
+        val tick = Color(0xFF414141)
         val originX = leadingPad.value * dens
         val endX = originX + editor.duration * pps * dens
         if (endX < size.width) drawRect(Color(0x55000000), Offset(endX, 0f), Size(size.width - endX, size.height))
@@ -364,20 +391,26 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp)
                 drawPath(head, KColors.Accent)
             }
         }
-        for (s in 0..secs) {
-            val x = originX + s * pps * dens
-            if (pps >= 80f) {
-                drawLine(tick, Offset(x + pps * dens / 2f, size.height - 5.dp.toPx()), Offset(x + pps * dens / 2f, size.height), 1.dp.toPx())
+        var frameIndex = 0
+        while (frameIndex <= frameCount) {
+            val x = originX + frameIndex * framePx
+            if (x in 0f..size.width) {
+                val major = frameIndex % fps == 0
+                val medium = frameIndex % 5 == 0
+                val tickHeight = when { major -> 12.dp.toPx(); medium -> 8.dp.toPx(); else -> 4.dp.toPx() }
+                drawLine(tick, Offset(x, size.height - tickHeight), Offset(x, size.height), if (major) 1.2.dp.toPx() else 0.8.dp.toPx())
+                if (frameIndex % labelStep == 0) {
+                    val label = frameIndex.toString()
+                    textPaint.textAlign = if (frameIndex == 0) Paint.Align.LEFT else Paint.Align.CENTER
+                    drawIntoCanvas {
+                        it.nativeCanvas.drawText(label, if (frameIndex == 0) x + 4.dp.toPx() else x, 14.dp.toPx(), textPaint)
+                    }
+                }
             }
-            if (s % step != 0) continue
-            drawLine(tick, Offset(x, size.height - 10.dp.toPx()), Offset(x, size.height), 1.dp.toPx())
-            val label = fmt("%02d:%02d", s / 60, s % 60)
-            textPaint.textAlign = if (s == 0) Paint.Align.LEFT else Paint.Align.CENTER
-            drawIntoCanvas { it.nativeCanvas.drawText(label, if (s == 0) x + 4.dp.toPx() else x, 16.dp.toPx(), textPaint) }
+            frameIndex += tickStep
         }
     }
 }
-
 @Composable
 private fun LayerRow(
     editor: EditorState, layer: Layer, pps: Float, hScroll: ScrollState, contentW: Dp, leftW: Dp, leadingPad: Dp
