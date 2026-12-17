@@ -39,7 +39,9 @@ internal object TextEngine {
     /** Font families available to text layers. */
     val fonts: List<Pair<String, String>> = listOf(
         "Default" to "inter",
-        "Inter" to "inter"
+        "Inter" to "inter",
+        "Serif" to "serif",
+        "Cursive" to "cursive"
     )
     val weights: List<Pair<String, Int>> = listOf(
         "Thin" to 100, "Light" to 300, "Regular" to 400, "Medium" to 500,
