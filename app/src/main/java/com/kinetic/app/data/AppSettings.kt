@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kinetic.app.model.CompSettings
-import com.kinetic.app.model.fmt
 import kotlin.math.roundToInt
 
 class AppSettings(context: Context) {
@@ -53,4 +52,5 @@ class AppSettings(context: Context) {
     }
     val fps: Int get() = lastComp.fps
     /** Timeline and transport values are always displayed as absolute frame numbers. */
-    fun formatTime(t: Float): String = (t.coerceAtLeast(0f) * fps).roundToInt().toString()}
+    fun formatTime(t: Float): String = (t.coerceAtLeast(0f) * fps).roundToInt().toString()
+}
