@@ -1084,9 +1084,26 @@ private fun Layer.motionTransformAt(time: Float): MotionTransform {
         fun p(key: String, default: Float) = effect.parameterAt(key, time, default)
         when (effect.effectId) {
             "kinetic.motion.oscillate" -> {
-                val wave = motionWave((2f * PI.toFloat() * p("frequency", 1f) * local) + Math.toRadians(p("phase", 0f).toDouble()).toFloat(), p("waveform", 0f) >= 0.5f)
-                val angle = Math.toRadians(p("angle", 0f).toDouble()).toFloat()
-                val distance = p("amplitude", 24f) * wave
+                val frequencyKeys = effect.parameterKeys["frequency"].orEmpty().map { it.t }
+                    .filter { it > start && it < time }
+                val boundaries = (listOf(start, time) + frequencyKeys).distinct().sorted()
+                var cycles = 0f
+                for (segment in 0 until boundaries.lastIndex) {
+                    val a = boundaries[segment]
+                    val b = boundaries[segment + 1]
+                    val steps = 8
+                    val dt = (b - a) / steps
+                    var previous = effect.parameterAt("frequency", a, 2f)
+                    for (step in 1..steps) {
+                        val current = effect.parameterAt("frequency", a + dt * step, 2f)
+                        cycles += (previous + current) * 0.5f * dt
+                        previous = current
+                    }
+                }
+                val phase = 2f * PI.toFloat() * (cycles + p("phase", 0f) / 1000f)
+                val wave = motionWave(phase, p("wave", 0f) >= 0.5f)
+                val angle = Math.toRadians(p("angle", 45f).toDouble()).toFloat()
+                val distance = p("magnitude", 25f) * wave
                 dx += cos(angle) * distance
                 dy += sin(angle) * distance
             }
