@@ -258,45 +258,82 @@ object EffectStackRunner {
     fun processBitmapGrown(
         source: Bitmap, effects: List<EffectInstance>, time: Float, layerTime: Float, frameRate: Float,
         layerWidth: Float, layerHeight: Float, maxPixels: Int, adjustment: Boolean = false,
-        cacheResult: Boolean = true
+        cacheResult: Boolean = true, historyScope: String = ""
     ): Effected? {
-        val active = pictureEffects(effects)
-        if (active.isEmpty() || !EffectCraftNative.available || source.isRecycled) return null
-        val key = if (cacheResult) effectCacheKey(source, active, time, layerTime, frameRate, layerWidth, layerHeight, "grown:$adjustment:$maxPixels") else null
+        val nativeEffects = pictureEffects(effects)
+        val raster = rasterEffects(effects)
+        val temporal = temporalEffects(effects)
+        if (nativeEffects.isEmpty() && raster.isEmpty() && temporal.isEmpty()) return null
+        if (source.isRecycled) return null
+        val canCache = cacheResult && raster.isEmpty() && temporal.isEmpty()
+        val key = if (canCache && nativeEffects.isNotEmpty() && EffectCraftNative.available)
+            effectCacheKey(source, nativeEffects, time, layerTime, frameRate, layerWidth, layerHeight, "grown:$adjustment:$maxPixels")
+        else null
         if (key != null) cachedEffect(key)?.let { cached ->
             val copy = runCatching { cached.bitmap.copy(Bitmap.Config.ARGB_8888, true) }.getOrNull()
             if (copy != null) return Effected(copy, cached.left, cached.top, cached.right, cached.bottom)
         }
-        return runCatching {
-            val w = source.width
-            val h = source.height
-            val inputBytes = pixelBufferBytes(w, h) ?: return@runCatching null
-            val input = scratch(inputBytes)
-            val copy = if (source.config == Bitmap.Config.ARGB_8888) source else source.copy(Bitmap.Config.ARGB_8888, false)
-            copy.copyPixelsToBuffer(input)
-            if (copy !== source) copy.recycle()
-            val info = IntArray(6)
-            val count = EffectCraftNative.nativeProcessImageGrow(
-                input, w, h, layerWidth.toDouble(), layerHeight.toDouble(), stackJson(active, time), layerTime.toDouble(), frameRate.toDouble(),
-                adjustment, maxPixels, info
-            )
-            if (count <= 0) return@runCatching null
-            val (ow, oh) = info[0] to info[1]
-            val outputBytes = pixelBufferBytes(ow, oh) ?: return@runCatching null
-            val out = scratch(outputBytes)
-            if (EffectCraftNative.nativeTakeGrown(out) != outputBytes) return@runCatching null
-            out.rewind()
-            val bitmap = Bitmap.createBitmap(ow, oh, Bitmap.Config.ARGB_8888)
-            bitmap.copyPixelsFromBuffer(out)
-            val sx = layerWidth / w
-            val sy = layerHeight / h
-            val left = info[2] * sx
-            val top = info[3] * sy
-            val right = info[4] * sx
-            val bottom = info[5] * sy
-            if (key != null) rememberEffect(key, bitmap, left, top, right, bottom)
-            Effected(bitmap, left, top, right, bottom)
-        }.getOrNull()
+
+        var current: Bitmap = source
+        var ownsCurrent = false
+        var left = 0f
+        var top = 0f
+        var right = 0f
+        var bottom = 0f
+        if (nativeEffects.isNotEmpty() && EffectCraftNative.available) {
+            val nativeResult = runCatching {
+                val w = source.width
+                val h = source.height
+                val inputBytes = pixelBufferBytes(w, h) ?: return@runCatching null
+                val input = scratch(inputBytes)
+                val copy = if (source.config == Bitmap.Config.ARGB_8888) source else source.copy(Bitmap.Config.ARGB_8888, false)
+                copy.copyPixelsToBuffer(input)
+                if (copy !== source) copy.recycle()
+                val info = IntArray(6)
+                val count = EffectCraftNative.nativeProcessImageGrow(
+                    input, w, h, layerWidth.toDouble(), layerHeight.toDouble(), stackJson(nativeEffects, time),
+                    layerTime.toDouble(), frameRate.toDouble(), adjustment, maxPixels, info
+                )
+                if (count <= 0) return@runCatching null
+                val ow = info[0]
+                val oh = info[1]
+                val outputBytes = pixelBufferBytes(ow, oh) ?: return@runCatching null
+                val out = scratch(outputBytes)
+                if (EffectCraftNative.nativeTakeGrown(out) != outputBytes) return@runCatching null
+                out.rewind()
+                val bitmap = Bitmap.createBitmap(ow, oh, Bitmap.Config.ARGB_8888)
+                bitmap.copyPixelsFromBuffer(out)
+                val sx = layerWidth / w
+                val sy = layerHeight / h
+                Effected(bitmap, info[2] * sx, info[3] * sy, info[4] * sx, info[5] * sy)
+            }.getOrNull()
+            if (nativeResult != null) {
+                current = nativeResult.bitmap
+                ownsCurrent = true
+                left = nativeResult.left; top = nativeResult.top
+                right = nativeResult.right; bottom = nativeResult.bottom
+            } else if (raster.isEmpty() && temporal.isEmpty()) {
+                return null
+            }
+        } else if (nativeEffects.isNotEmpty() && raster.isEmpty() && temporal.isEmpty()) {
+            return null
+        }
+
+        val rasterOutput = KineticCustomEffects.raster(current, raster, time, frameRate)
+        if (rasterOutput != null) {
+            if (ownsCurrent && !current.isRecycled) current.recycle()
+            current = rasterOutput
+            ownsCurrent = true
+        }
+        val temporalOutput = KineticCustomEffects.temporal(current, temporal, time, frameRate, historyScope)
+        if (temporalOutput != null) {
+            if (ownsCurrent && !current.isRecycled) current.recycle()
+            current = temporalOutput
+            ownsCurrent = true
+        }
+        if (!ownsCurrent) return null
+        if (key != null) rememberEffect(key, current, left, top, right, bottom)
+        return Effected(current, left, top, right, bottom)
     }
 
     /**
