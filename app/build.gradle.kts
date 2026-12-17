@@ -6,8 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
 }
 
-val cormorantGeneratedRes = layout.buildDirectory.dir("generated/res/manrope")
-val cormorantGeneratedAssets = layout.buildDirectory.dir("generated/assets/manrope")
+val cormorantGeneratedRes = layout.buildDirectory.dir("generated/res/cormorant")
+val cormorantGeneratedAssets = layout.buildDirectory.dir("generated/assets/cormorant")
 // CI injects the same private upload key for every APK so Android accepts in-place updates.
 val kineticCiKeystore = rootProject.file("app/kinetic-upload.jks")
 
