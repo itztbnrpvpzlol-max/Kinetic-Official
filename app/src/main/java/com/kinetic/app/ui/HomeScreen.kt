@@ -1,7 +1,6 @@
 package com.kinetic.app.ui
 
 import android.graphics.Bitmap
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -37,11 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kinetic.app.R
 import com.kinetic.app.data.ProjectStore
-import com.kinetic.app.data.MediaLoader
-import com.kinetic.app.model.LayerType
-import com.kinetic.app.model.sourceTimeAt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
@@ -169,26 +163,11 @@ private fun ProjectCard(
 private fun ProjectCardThumbnail(project: ProjectStore.ProjectInfo, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var bitmap by remember(project.id) { mutableStateOf<Bitmap?>(null) }
-    var fallbackColor by remember(project.id) { mutableStateOf(0xFF26313D.toInt()) }
-    var fallbackText by remember(project.id) { mutableStateOf("Kinetic") }
+    val fallbackColor = 0xFF26313D.toInt()
+    val fallbackText = project.name
     LaunchedEffect(project.id, project.updatedAt) {
         bitmap = null
-        val saved = withContext(Dispatchers.IO) { ProjectStore(context).load(project.id) }
-        if (saved != null) {
-            val firstShape = saved.layers.firstOrNull { it.visible && it.type == LayerType.SHAPE }
-            fallbackColor = firstShape?.color ?: saved.comp?.background?.toInt() ?: 0xFF26313D.toInt()
-            fallbackText = saved.layers.firstOrNull { it.visible && it.type == LayerType.TEXT }?.text
-                ?.lineSequence()?.firstOrNull()?.take(18) ?: saved.name
-            val media = saved.layers.firstOrNull {
-                it.visible && it.uri != null && (it.type == LayerType.VIDEO || it.type == LayerType.IMAGE)
-            }
-            if (media != null) {
-                bitmap = MediaLoader.bitmapFor(
-                    context, Uri.parse(media.uri), media.type, media.sourceTimeAt(media.start, 1f / (saved.comp?.fps ?: 30)),
-                    2, 360, lowPriorityRequest = true, persistToDisk = false
-                )
-            }
-        }
+        bitmap = ProjectThumbnailRenderer.render(context, project.id)
     }
     Box(modifier.clip(RoundedCornerShape(10.dp)).background(Color(fallbackColor)), contentAlignment = Alignment.Center) {
         val frame = bitmap
