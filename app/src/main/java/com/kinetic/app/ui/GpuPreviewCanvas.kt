@@ -346,13 +346,27 @@ private fun GpuCompositionPreviewCanvas(
         .take(decoderLimit)
     val textureVideoIds = videoLayers.mapTo(HashSet<String>()) { it.id }
     // Adjacent split segments from one source share a stable decoder/output key.
-    // Simultaneously active copies stay isolated because their source clocks can differ.
+    // Whether a clip must own a private decoder is decided from the clip's whole
+    // time range, never from the playhead: a key that flipped when an overlap
+    // began or ended tore down the decoder that was mid-playback and froze it.
+    val sourceKeysById = remember(editor.previewLayersHash) {
+        editor.previewLayers.filter { it.type == LayerType.VIDEO && it.uri != null }
+            .associate { it.id to MediaLoader.cacheIdentity(Uri.parse(it.uri!!)) }
+    }
+    val overlappingSourceIds = remember(editor.previewLayersHash) {
+        val videos = editor.previewLayers.filter { it.type == LayerType.VIDEO && it.id in sourceKeysById }
+        videos.filter { a ->
+            videos.any { b ->
+                b.id != a.id && sourceKeysById[b.id] == sourceKeysById[a.id] &&
+                    b.start < a.end && a.start < b.end
+            }
+        }.mapTo(HashSet<String>()) { it.id }
+    }
     fun videoSourceKey(layer: com.kinetic.app.model.Layer): String =
-        layer.uri?.let { MediaLoader.cacheIdentity(Uri.parse(it)) } ?: "layer:${layer.id}"
+        sourceKeysById[layer.id] ?: "layer:${layer.id}"
     fun videoPlayerKey(layer: com.kinetic.app.model.Layer): String {
         val sourceKey = videoSourceKey(layer)
-        val sameSourceCount = activeVideoLayers.count { videoSourceKey(it) == sourceKey }
-        return if (sameSourceCount > 1) "$sourceKey#${layer.id}" else sourceKey
+        return if (layer.id in overlappingSourceIds) "$sourceKey#${layer.id}" else sourceKey
     }
     fun videoOutputKey(layer: com.kinetic.app.model.Layer): String = "video:${videoPlayerKey(layer)}"
 
@@ -452,11 +466,12 @@ private fun GpuCompositionPreviewCanvas(
         ) {
             key("${layer.id}#warm-start") {
                 LaunchedEffect(uri, layer.srcOffset, layer.visible, compositionFps) {
-                    while (layer.visible && layer.activeAt(latestTimelineTime.value) &&
-                        frames[layer.id] == null
-                    ) {
+                    while (layer.visible && layer.activeAt(latestTimelineTime.value)) {
+                        val warmSourceTime = (
+                            layer.sourceElapsedAt(latestTimelineTime.value) + layer.srcOffset
+                        ).coerceAtLeast(0f)
                         val warmFrame = MediaLoader.bitmapFor(
-                            context, Uri.parse(uri), LayerType.VIDEO, layer.srcOffset,
+                            context, Uri.parse(uri), LayerType.VIDEO, warmSourceTime,
                             sampleFps = MediaLoader.CPU_PREVIEW_SAMPLE_FPS,
                             maxEdge = if (MediaWorkers.isConstrainedDevice) 320 else 448,
                             persistToDisk = true
@@ -1274,8 +1289,7 @@ private class CompositionGlRenderer(
     }
     fun invalidateVideoOutput(id: String) {
         val output = videoOutputs[id] ?: return
-        output.hasFrame = false
-        output.framePending.set(false)
+        output.hasFrame = output.framePending.get()
         output.lastTracedTimestampNs = -1L
     }
     private fun refreshVideoFrames(): Long {
@@ -1285,6 +1299,7 @@ private class CompositionGlRenderer(
                 try {
                     output.texture.updateTexImage()
                     output.texture.getTransformMatrix(output.transform)
+                    output.hasFrame = true
                     val timestampNs = output.texture.timestamp
                     if (timestampNs != output.lastTracedTimestampNs) {
                         output.lastTracedTimestampNs = timestampNs
