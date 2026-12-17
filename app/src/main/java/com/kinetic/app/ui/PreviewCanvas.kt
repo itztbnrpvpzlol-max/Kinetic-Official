@@ -141,11 +141,11 @@ fun CpuPreviewCanvas(
                 when {
                     !videoLayer.visible -> null
                     videoLayer.activeAt(now) -> PrefetchTarget(
-                        ((videoLayer.sourceElapsedAt(now) + videoLayer.srcOffset).coerceAtLeast(0f) * layerFps).toInt(),
+                        (videoLayer.sourceTimeAt(now, 1f / layerFps) * layerFps).toInt(),
                         previewClock.playing, videoLayer.speedAt(now), false
                     )
                     videoLayer.start > now && videoLayer.start - now < 1.5f -> PrefetchTarget(
-                        (videoLayer.srcOffset.coerceAtLeast(0f) * layerFps).toInt(),
+                        (videoLayer.sourceTimeAt(videoLayer.start, 1f / layerFps) * layerFps).toInt(),
                         previewClock.playing, videoLayer.speedAt(videoLayer.start), true
                     )
                     else -> null
@@ -180,7 +180,7 @@ fun CpuPreviewCanvas(
                 hadActiveMedia = true
 
                 val sourceTime = if (layer.type == LayerType.VIDEO) {
-                    (layer.sourceElapsedAt(timelineTime) + layer.srcOffset).coerceAtLeast(0f)
+                    layer.sourceTimeAt(timelineTime, 1f / sampleFps)
                 } else 0f
                 // CPU effects are expensive on low-memory phones. Limit effect-bearing
                 // preview frames to 12 fps instead of queuing 20 fps of native work.
@@ -222,7 +222,7 @@ fun CpuPreviewCanvas(
                 // output rather than publishing it over a newer frame.
                 val currentTime = previewClock.timeSec
                 val currentSourceTime = if (layer.type == LayerType.VIDEO) {
-                    (layer.sourceElapsedAt(currentTime) + layer.srcOffset).coerceAtLeast(0f)
+                    layer.sourceTimeAt(currentTime, 1f / sampleFps)
                 } else 0f
                 val currentBucket = if (layer.type == LayerType.VIDEO) {
                     (currentSourceTime * sampleFps.toFloat()).toInt()
