@@ -26,7 +26,7 @@ import com.kinetic.app.model.MotionBlur
 import com.kinetic.app.model.LayerType
 import com.kinetic.app.model.PropId
 import com.kinetic.app.model.layerMatrix
-import com.kinetic.app.model.sourceElapsedAt
+import com.kinetic.app.model.sourceTimeAt
 import com.kinetic.app.ui.CompositeSnapshot
 import com.kinetic.app.ui.LayerRaster
 import com.kinetic.app.ui.buildMaskContour
