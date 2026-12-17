@@ -844,7 +844,14 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         if (alignEnd && target < frame) return
         val nextDuration = if (alignEnd) minOf(l.duration, target) else l.duration
         val nextStart = if (alignEnd) target - nextDuration else target
-        updateLayer(id) { it.copy(start = nextStart.coerceAtLeast(0f), duration = nextDuration) }
+        val sourceDelta = (nextDuration - l.duration) * l.speedAt(l.end)
+        updateLayer(id) {
+            it.copy(
+                start = nextStart.coerceAtLeast(0f),
+                duration = nextDuration,
+                srcOffset = if (it.reverse) (it.srcOffset - sourceDelta).coerceAtLeast(0f) else it.srcOffset
+            )
+        }
     }
 
     fun moveLayerStartToPlayhead(id: String) {
@@ -868,8 +875,18 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         val l = layers.firstOrNull { it.id == id } ?: return
         val target = time.coerceAtLeast(l.start + frame)
         val requested = target - l.start
-        val maxDuration = if (l.srcLength.isFinite()) (l.srcLength - l.srcOffset).coerceAtLeast(frame) else Float.POSITIVE_INFINITY
-        updateLayer(id) { it.copy(duration = requested.coerceIn(frame, maxDuration)) }
+        val maxSource = if (l.srcLength.isFinite()) {
+            if (l.reverse) l.srcOffset + l.sourceElapsedAt(l.end) else l.srcLength - l.srcOffset
+        } else Float.POSITIVE_INFINITY
+        val maxDuration = if (maxSource.isFinite()) maxSource / l.speedAt(l.end).coerceAtLeast(0.1f) else Float.POSITIVE_INFINITY
+        val nextDuration = requested.coerceIn(frame, maxDuration)
+        val sourceDelta = (nextDuration - l.duration) * l.speedAt(l.end)
+        updateLayer(id) {
+            it.copy(
+                duration = nextDuration,
+                srcOffset = if (it.reverse) (it.srcOffset - sourceDelta).coerceAtLeast(0f) else it.srcOffset
+            )
+        }
     }
 
     fun extendLayerToPlayhead(id: String) {
@@ -884,7 +901,13 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
                     (duration - l.start).coerceAtLeast(l.duration)
                 }
                 val nextDuration = (target - l.start).coerceIn(l.duration, maxDuration)
-                updateLayer(id) { it.copy(duration = nextDuration) }
+                val sourceDelta = (nextDuration - l.duration) * l.speedAt(l.end)
+                updateLayer(id) {
+                    it.copy(
+                        duration = nextDuration,
+                        srcOffset = if (it.reverse) (it.srcOffset - sourceDelta).coerceAtLeast(0f) else it.srcOffset
+                    )
+                }
             }
             target < l.start - frame -> {
                 // Extend left only through source media that exists before the current in-point.
