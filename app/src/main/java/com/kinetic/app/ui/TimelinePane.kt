@@ -18,7 +18,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.animateItemPlacement
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Box
@@ -365,7 +364,7 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp)
     val frameTypeface = remember(appContext) { ResourcesCompat.getFont(appContext, R.font.cormorant_garamond_variable) }
     val fps = (1f / editor.frame).roundToInt().coerceAtLeast(1)
     val textPaint = remember(frameTypeface) {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF9D9D9D.toInt(); typeface = frameTypeface ?: Typeface.DEFAULT_SERIF }
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF9D9D9D.toInt(); typeface = frameTypeface ?: Typeface.create("serif", Typeface.BOLD) }
     }
     Canvas(
         Modifier.width(contentW).fillMaxHeight()
