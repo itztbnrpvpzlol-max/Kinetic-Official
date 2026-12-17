@@ -35,28 +35,28 @@ object KColors {
 }
 
 @OptIn(ExperimentalTextApi::class)
-private fun manrope(weight: Int) = Font(
-    resId = R.font.manrope_variable,
+private fun cormorant(weight: Int) = Font(
+    resId = R.font.cormorant_garamond_variable,
     weight = FontWeight(weight),
     variationSettings = FontVariation.Settings(FontVariation.weight(weight))
 )
 
-/** Bundled Manrope variable font. All weights are available offline in the APK. */
+/** Bundled Cormorant Garamond serif variable font. All weights are available offline in the APK. */
 object KineticFonts {
     val Family = FontFamily(
-        manrope(200),
-        manrope(300),
-        manrope(400),
-        manrope(500),
-        manrope(600),
-        manrope(700),
-        manrope(800)
+        cormorant(200),
+        cormorant(300),
+        cormorant(400),
+        cormorant(500),
+        cormorant(600),
+        cormorant(700),
+        cormorant(700)
     )
     val Regular = FontWeight.Normal
     val Medium = FontWeight.Medium
     val SemiBold = FontWeight.SemiBold
     val Bold = FontWeight.Bold
-    val ExtraBold = FontWeight.ExtraBold
+    val ExtraBold = FontWeight.Bold
 }
 
 private val KineticTypography = Typography(
