@@ -95,7 +95,7 @@ val downloadInterAssets by tasks.registering {
     doLast {
         val font = fontFile.get().asFile
         font.parentFile.mkdirs()
-        URL("https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz,wght%5D.ttf")
+        URL("https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf")
             .openConnection()
             .apply {
                 connectTimeout = 20_000
