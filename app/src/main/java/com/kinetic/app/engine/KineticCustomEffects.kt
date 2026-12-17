@@ -50,7 +50,6 @@ internal object KineticCustomEffects {
                 "kinetic.raster.psykoblobs" -> psykoBlobs(base, effect, time)
                 "kinetic.raster.blur_mocurves" -> blurMoCurves(base, effect, time, frameRate)
                 else -> if (effect.effectId.startsWith("kinetic.raster.mbl.")) magicBulletLooks(base, effect, time) else null
-                else -> null
             } ?: continue
             if (current != null && current !== source && !current.isRecycled) current.recycle()
             current = next
@@ -221,6 +220,7 @@ internal object KineticCustomEffects {
         val input=IntArray(n.toInt()); val output=IntArray(n.toInt())
         source.getPixels(input,0,w,0,0,w,h)
         fun v(key:String,d:Float)=value(effect,key,time,d)
+        fun v(key:String,t:Float,d:Float)=value(effect,key,t,d)
         fun clamp(x:Float)=x.coerceIn(0f,1f)
         val id=effect.effectId.substringAfterLast('.')
         val stops=v("stops",0f); val exposure=2.0.pow(stops.toDouble()).toFloat()
