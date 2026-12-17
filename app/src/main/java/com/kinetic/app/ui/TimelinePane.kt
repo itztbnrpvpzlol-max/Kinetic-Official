@@ -89,6 +89,7 @@ import com.kinetic.app.model.fmt
 import com.kinetic.app.model.Layer
 import com.kinetic.app.model.LayerType
 import com.kinetic.app.model.sourceTimeAt
+import com.kinetic.app.model.sourceElapsedAt
 import com.kinetic.app.model.PropId
 import com.kinetic.app.model.isDescendantOf
 import kotlin.math.abs
@@ -869,7 +870,7 @@ private fun Clip(editor: EditorState, layer: Layer, pps: Float, selected: Boolea
         layer.uri, layer.type, layer.duration, layer.srcOffset, layer.p(PropId.SPEED), layer.reverse
     ) { mutableStateOf<List<Bitmap>>(emptyList()) }
     LaunchedEffect(
-        layer.uri, layer.type, layer.duration, layer.srcOffset, layer.p(PropId.SPEED), editor.playing
+        layer.uri, layer.type, layer.duration, layer.srcOffset, layer.p(PropId.SPEED), layer.reverse, editor.playing
     ) {
         // Keep the last strip visible while playing; defer only new thumbnail
         // work until pause instead of clearing the timeline artwork.
@@ -988,7 +989,8 @@ private fun Clip(editor: EditorState, layer: Layer, pps: Float, selected: Boolea
                         ) { change, dx ->
                             change.consume()
                             totalDelta += dx / dens / pps
-                            val lo = max(-layer.srcOffset, -layer.start)
+                            val sourceBefore = if (layer.reverse && layer.srcLength.isFinite()) (layer.srcLength - layer.srcOffset - layer.sourceElapsedAt(layer.end)).coerceAtLeast(0f) else layer.srcOffset
+                            val lo = max(-sourceBefore, -layer.start)
                             val hi = layer.duration - 0.1f
                             val delta = totalDelta.coerceIn(lo, max(lo, hi))
                             previewStart = layer.start + delta
