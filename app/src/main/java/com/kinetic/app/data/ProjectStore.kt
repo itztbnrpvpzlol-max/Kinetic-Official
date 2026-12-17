@@ -191,6 +191,15 @@ class ProjectStore(context: Context) {
 
     fun delete(id: String) { if (validProjectId(id)) File(root, "$id.kinetic").delete() }
 
+    /** Writes one native .kinetic project file without bundling the whole workspace backup. */
+    fun exportProjectFile(id: String, output: OutputStream) {
+        require(validProjectId(id)) { "Invalid project ID." }
+        val source = File(root, "$id.kinetic")
+        require(source.isFile) { "Project file no longer exists." }
+        source.inputStream().buffered().use { it.copyTo(output) }
+        output.flush()
+    }
+
     private fun layerToJson(l: Layer): JSONObject {
         val props = JSONObject()
         l.props.forEach { (id, p) ->
