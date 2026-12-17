@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
                 var settingsFrom by remember { mutableStateOf(Screen.HOME) }
                 var editor by remember { mutableStateOf<EditorState?>(null) }
                 var projects by remember { mutableStateOf(store.list()) }
+                var projectExportId by remember { mutableStateOf<String?>(null) }
 
                 val backupExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
                     if (uri != null) Thread {
@@ -75,6 +76,21 @@ class MainActivity : ComponentActivity() {
                             Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
                         }
                     }.apply { name = "KineticBackupExport"; start() }
+                }
+                val projectExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+                    val id = projectExportId
+                    projectExportId = null
+                    if (uri != null && id != null) Thread {
+                        val result = runCatching {
+                            contentResolver.openOutputStream(uri)?.use { store.exportProjectFile(id, it) }
+                                ?: error("Unable to create project file")
+                        }
+                        runOnUiThread {
+                            Toast.makeText(this@MainActivity,
+                                result.fold({ "Project exported." }, { "Project export failed: ${it.message ?: "unknown error"}" }),
+                                Toast.LENGTH_LONG).show()
+                        }
+                    }.apply { name = "KineticProjectExport"; start() }
                 }
                 val backupImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                     if (uri != null) Thread {
@@ -101,8 +117,11 @@ class MainActivity : ComponentActivity() {
                             screen = Screen.EDITOR
                         },
                         onImportProject = { },
-                        onBackupProjects = { backupExport.launch("Kinetic-Projects-Backup.zip") },
-                        onRestoreBackup = { backupImport.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+                        onExportProject = { info ->
+                            projectExportId = info.id
+                            val fileName = info.name.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifBlank { "Kinetic-Project" }
+                            projectExport.launch("$fileName.kinetic")
+                        },
                         onOpenSettings = { settingsFrom = Screen.HOME; screen = Screen.SETTINGS },
                         projects = projects,
                         onOpenProject = { info ->
@@ -136,7 +155,12 @@ class MainActivity : ComponentActivity() {
                     }
                     Screen.SETTINGS -> {
                         BackHandler { screen = settingsFrom }
-                        SettingsScreen(settings, onBack = { screen = settingsFrom })
+                        SettingsScreen(
+                            settings,
+                            onBack = { screen = settingsFrom },
+                            onBackupProjects = { backupExport.launch("Kinetic-Projects-Backup.zip") },
+                            onRestoreBackup = { backupImport.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
+                        )
                     }
                 }
                 }
