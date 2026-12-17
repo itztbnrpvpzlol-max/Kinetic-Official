@@ -806,7 +806,7 @@ private fun GpuCompositionPreviewCanvas(
         val bitmap = when (layer.type) {
             LayerType.IMAGE, LayerType.VIDEO -> sourceBitmap
             LayerType.PARTICULAR -> {
-                val hasEffects = EffectStackRunner.pictureEffects(layer.effectStack).isNotEmpty()
+                val hasEffects = EffectStackRunner.visualEffects(layer.effectStack).isNotEmpty()
                 val readyEffected = if (hasEffects) effectedFrames[layer.id]?.takeIf { !it.isRecycled } else null
                 if (readyEffected != null) readyEffected
                 else {
