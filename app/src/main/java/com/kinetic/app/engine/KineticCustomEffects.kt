@@ -101,6 +101,7 @@ internal object KineticCustomEffects {
         val cr = value(effect, "color.r", time, 1f).coerceIn(0f, 1f)
         val cg = value(effect, "color.g", time, 1f).coerceIn(0f, 1f)
         val cb = value(effect, "color.b", time, 1f).coerceIn(0f, 1f)
+        val ca = value(effect, "color.a", time, 1f).coerceIn(0f, 1f)
         val twoPi = (2.0 * PI).toFloat()
         val totalAmplitude = (0 until octaves).sumOf { 1.0 / (1 shl it) }.toFloat()
         for (y in 0 until h) {
@@ -118,7 +119,7 @@ internal object KineticCustomEffects {
                 val edgeWidth = (value(effect, "source_blur", time, 0.088f) * 2f).coerceAtLeast(0.02f)
                 val blob = ((noise + edgeWidth) / (2f * edgeWidth)).coerceIn(0f, 1f)
                 val sourcePixel = input[y * w + x]
-                val alpha = Color.alpha(sourcePixel)
+                val alpha = (Color.alpha(sourcePixel) * ca).toInt().coerceIn(0, 255)
                 val sr = Color.red(sourcePixel) / 255f
                 val sg = Color.green(sourcePixel) / 255f
                 val sb = Color.blue(sourcePixel) / 255f
@@ -231,7 +232,8 @@ internal object KineticCustomEffects {
         val centerX = w / 2f
         val centerY = h / 2f
         val zDist = value(effect, "z_dist", time, 0.95f).coerceAtLeast(0.001f)
-        val rotate = Math.toRadians(value(effect, "rotate", time, 3f).toDouble()).toFloat()
+        val rotateDefault = if (bubble) 0f else 3f
+        val rotate = Math.toRadians(value(effect, "rotate", time, rotateDefault).toDouble()).toFloat()
         val rotateCos = cos(-rotate)
         val rotateSin = sin(-rotate)
         val feedbackShiftX = value(effect, "shift_x", time, 0f)
@@ -240,6 +242,12 @@ internal object KineticCustomEffects {
         val prevColorR = value(effect, "prev_color.r", time, 1f).coerceAtLeast(0f)
         val prevColorG = value(effect, "prev_color.g", time, 1f).coerceAtLeast(0f)
         val prevColorB = value(effect, "prev_color.b", time, 1f).coerceAtLeast(0f)
+        val prevColorA = value(effect, "prev_color.a", time, 1f).coerceAtLeast(0f)
+        val newColorR = value(effect, "new_color.r", time, 1f).coerceAtLeast(0f)
+        val newColorG = value(effect, "new_color.g", time, 1f).coerceAtLeast(0f)
+        val newColorB = value(effect, "new_color.b", time, 1f).coerceAtLeast(0f)
+        val newColorA = value(effect, "new_color.a", time, 1f).coerceAtLeast(0f)
+        val newOpacity = value(effect, "new_opacity", time, 1f).coerceAtLeast(0f)
         for (y in 0 until h) {
             for (x in 0 until w) {
                 val index = y * w + x
@@ -269,6 +277,7 @@ internal object KineticCustomEffects {
                 px = px.coerceIn(0, w - 1)
                 py = py.coerceIn(0, h - 1)
                 val old = previousPixels[py * w + px]
+                val oldAlpha = (Color.alpha(old) * brightness * prevColorA).toInt().coerceIn(0, 255)
                 var pr = (Color.red(old) * brightness * prevColorR).toInt().coerceIn(0, 255)
                 var pg = (Color.green(old) * brightness * prevColorG).toInt().coerceIn(0, 255)
                 var pb = (Color.blue(old) * brightness * prevColorB).toInt().coerceIn(0, 255)
@@ -279,17 +288,20 @@ internal object KineticCustomEffects {
                     val shifted = Color.HSVToColor(hsv)
                     pr = Color.red(shifted); pg = Color.green(shifted); pb = Color.blue(shifted)
                 }
-                val nr = Color.red(now)
-                val ng = Color.green(now)
-                val nb = Color.blue(now)
+                val newAlpha = (Color.alpha(now) * newOpacity * newColorA).toInt().coerceIn(0, 255)
+                val nr = (Color.red(now) * newColorR * newOpacity).toInt().coerceIn(0, 255)
+                val ng = (Color.green(now) * newColorG * newOpacity).toInt().coerceIn(0, 255)
+                val nb = (Color.blue(now) * newColorB * newOpacity).toInt().coerceIn(0, 255)
                 fun blend(a: Int, b: Int): Int = when (combine) {
                     1 -> max(a, b)
                     2 -> 255 - ((255 - a) * (255 - b) / 255)
                     3 -> (a + b).coerceAtMost(255)
-                    4 -> min(a, b)
+                    4 -> (a + b * (255 - newAlpha) / 255).coerceIn(0, 255)
+                    5 -> (b + a * (255 - oldAlpha) / 255).coerceIn(0, 255)
+                    6 -> min(a, b)
                     else -> (a * (1f - brightness.coerceIn(0f, 1f)) + b * brightness.coerceIn(0f, 1f)).toInt().coerceIn(0, 255)
                 }
-                outputPixels[index] = Color.argb(max(Color.alpha(now), Color.alpha(old)),
+                outputPixels[index] = Color.argb(max(newAlpha, oldAlpha),
                     blend(nr, pr), blend(ng, pg), blend(nb, pb))
             }
         }
