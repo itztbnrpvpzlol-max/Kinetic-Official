@@ -669,7 +669,7 @@ private fun GpuCompositionPreviewCanvas(
                 if (layer.type == LayerType.PARTICULAR) {
                     // Particles are re-simulated every frame; rasterize and apply the effect stack in one
                     // step so glow & co. always belong to exactly the particles they were computed from.
-                    val stack = EffectStackRunner.pictureEffects(layer.effectStack).take(12)
+                    val stack = EffectStackRunner.visualEffects(layer.effectStack).take(12)
                     if (stack.isEmpty()) {
                         val old = effectedFrames.remove(layer.id)
                         if (old != null && !old.isRecycled) old.recycle()
@@ -692,7 +692,7 @@ private fun GpuCompositionPreviewCanvas(
                         try {
                             EffectStackRunner.processBitmapGrown(
                                 raster, stack, now, now - layer.start, compositionFps.toFloat(),
-                                layer.width, layer.height, pixels
+                                layer.width, layer.height, pixels, historyScope = layer.id
                             ) ?: EffectStackRunner.Effected(raster.copy(android.graphics.Bitmap.Config.ARGB_8888, false), 0f, 0f, 0f, 0f)
                         } finally {
                             raster.recycle()
@@ -711,7 +711,7 @@ private fun GpuCompositionPreviewCanvas(
                 val source = frames[layer.id]
                     ?: textTextures[layer.id]?.second?.takeIf { !it.isRecycled && (layer.type == LayerType.TEXT || layer.type == LayerType.SHAPE || layer.type == LayerType.PARTICULAR) }
                     ?: continue
-                val activeEffects = EffectStackRunner.pictureEffects(layer.effectStack).take(12)
+                val activeEffects = EffectStackRunner.visualEffects(layer.effectStack).take(12)
                 if (activeEffects.isEmpty()) {
                     val old = effectedFrames.remove(layer.id)
                     if (old != null && old !== source && !old.isRecycled) old.recycle()
@@ -732,7 +732,7 @@ private fun GpuCompositionPreviewCanvas(
                 val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     EffectStackRunner.processBitmapGrown(
                         source, activeEffects, now, now - layer.start, compositionFps.toFloat(),
-                        layer.width, layer.height, maxPixels
+                        layer.width, layer.height, maxPixels, historyScope = layer.id
                     )
                 }
                 // While playing, the decoder replaces the source frame faster than the effect finishes, so an
