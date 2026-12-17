@@ -12,8 +12,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
@@ -34,21 +32,21 @@ object KColors {
     val Danger = Color(0xFFD98A8A)
 }
 
-@OptIn(ExperimentalTextApi::class)
-private fun cormorant(weight: Int) = Font(
-    resId = R.font.cormorant_garamond_variable,
-    weight = FontWeight(weight),
-    variationSettings = FontVariation.Settings(FontVariation.weight(weight))
+private fun inter(weight: Int) = Font(
+    resId = R.font.inter_variable,
+    weight = FontWeight(weight)
 )
 
 /** Bundled Cormorant Garamond serif variable font. All weights are available offline in the APK. */
 object KineticFonts {
     val Family = FontFamily(
-        cormorant(300),
-        cormorant(400),
-        cormorant(500),
-        cormorant(600),
-        cormorant(700)
+        inter(300),
+        inter(400),
+        inter(500),
+        inter(600),
+        inter(700),
+        inter(800),
+        inter(900)
     )
     val Regular = FontWeight.Normal
     val Medium = FontWeight.Medium
