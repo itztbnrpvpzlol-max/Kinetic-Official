@@ -88,6 +88,7 @@ import com.kinetic.app.model.EffectInstance
 import com.kinetic.app.model.fmt
 import com.kinetic.app.model.Layer
 import com.kinetic.app.model.LayerType
+import com.kinetic.app.model.sourceTimeAt
 import com.kinetic.app.model.PropId
 import com.kinetic.app.model.isDescendantOf
 import kotlin.math.abs
