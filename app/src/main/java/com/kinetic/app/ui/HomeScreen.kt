@@ -39,6 +39,7 @@ import com.kinetic.app.R
 import com.kinetic.app.data.ProjectStore
 import com.kinetic.app.data.MediaLoader
 import com.kinetic.app.model.LayerType
+import com.kinetic.app.model.sourceTimeAt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
@@ -183,7 +184,7 @@ private fun ProjectCardThumbnail(project: ProjectStore.ProjectInfo, modifier: Mo
             }
             if (media != null) {
                 bitmap = MediaLoader.bitmapFor(
-                    context, Uri.parse(media.uri), media.type, media.srcOffset.coerceAtLeast(0f),
+                    context, Uri.parse(media.uri), media.type, media.sourceTimeAt(media.start, 1f / (saved.comp?.fps ?: 30)),
                     2, 360, lowPriorityRequest = true, persistToDisk = false
                 )
             }
