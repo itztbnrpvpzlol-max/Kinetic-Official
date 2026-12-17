@@ -64,7 +64,9 @@ private const val KINETIC_ISSUES = "https://github.com/itztbnrpvpzlol-max/Kineti
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onBackupProjects: () -> Unit,
+    onRestoreBackup: () -> Unit
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -184,6 +186,14 @@ fun SettingsScreen(
                     SettingsSwitchRow("Show preview stats", settings.showPreviewDiagnostics) {
                         settings.updateShowPreviewDiagnostics(it)
                     }
+                }
+            }
+
+            SettingsSection("Backups")
+            SettingsCard {
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 5.dp)) {
+                    SettingsActionRow("Backup Projects", "Export all projects and imported media to a ZIP file", "BACKUP", onBackupProjects)
+                    SettingsActionRow("Restore Backup", "Restore projects and media from a Kinetic backup", "RESTORE", onRestoreBackup)
                 }
             }
 
