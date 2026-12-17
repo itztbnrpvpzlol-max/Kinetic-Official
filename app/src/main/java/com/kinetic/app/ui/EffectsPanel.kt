@@ -249,44 +249,36 @@ private fun EffectParameterLine(
     val colorKeys = colorGroup?.let { listOf("$it.r", "$it.g", "$it.b", "$it.a") }.orEmpty()
     val animated = if (colorGroup != null) colorKeys.any { effect.parameterKeys[it].orEmpty().isNotEmpty() }
         else effect.parameterKeys[spec.key].orEmpty().isNotEmpty()
+    var showColorPicker by remember(effect.id, spec.key) { mutableStateOf(false) }
+    val colorArgb = if (colorGroup != null) {
+        val defaults = spec.colorDefaults
+        fun component(index: Int, suffix: String, fallback: Float): Float =
+            effect.parameterAt("$colorGroup.$suffix", editor.time, defaults.getOrElse(index) { fallback }).coerceIn(0f, 1f)
+        android.graphics.Color.argb(
+            (component(3, "a", 1f) * 255f).toInt(),
+            (component(0, "r", 0f) * 255f).toInt(),
+            (component(1, "g", 0f) * 255f).toInt(),
+            (component(2, "b", 0f) * 255f).toInt()
+        )
+    } else 0
     val rowShape = RoundedCornerShape(6.dp)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.weight(1f)) {
             when {
-                colorGroup != null -> {
-                    val defaults = spec.colorDefaults
-                    fun component(index: Int, suffix: String, fallback: Float): Float =
-                        effect.parameterAt("$colorGroup.$suffix", editor.time, defaults.getOrElse(index) { fallback }).coerceIn(0f, 1f)
-                    val argb = android.graphics.Color.argb(
-                        (component(3, "a", 1f) * 255f).toInt(),
-                        (component(0, "r", 0f) * 255f).toInt(),
-                        (component(1, "g", 0f) * 255f).toInt(),
-                        (component(2, "b", 0f) * 255f).toInt()
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().height(38.dp).clip(rowShape)
-                            .background(if (selected) KColors.Accent else KColors.Bg)
-                            .border(1.dp, if (selected) KColors.Accent else KColors.Line, rowShape)
-                            .clickable {
-                                onSelect()
-                                ColorPickerDialog(argb, onDismiss = {}) { picked ->
-                                    editor.beginEdit()
-                                    editor.updateEffectParameter(layer.id, effect.id, "$colorGroup.r", android.graphics.Color.red(picked) / 255f)
-                                    editor.updateEffectParameter(layer.id, effect.id, "$colorGroup.g", android.graphics.Color.green(picked) / 255f)
-                                    editor.updateEffectParameter(layer.id, effect.id, "$colorGroup.b", android.graphics.Color.blue(picked) / 255f)
-                                    editor.updateEffectParameter(layer.id, effect.id, "$colorGroup.a", android.graphics.Color.alpha(picked) / 255f)
-                                }
-                            }.padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(spec.label, color = if (selected) Color.White else KColors.Text, fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(Color(argb))
-                            .border(1.dp, KColors.Dim, RoundedCornerShape(6.dp)))
-                        Spacer(Modifier.width(8.dp))
-                        Text("#%06X".format(argb and 0xFFFFFF), color = if (selected) Color.White else KColors.Muted, fontSize = 10.sp)
-                    }
+                colorGroup != null -> Row(
+                    Modifier.fillMaxWidth().height(38.dp).clip(rowShape)
+                        .background(if (selected) KColors.Accent else KColors.Bg)
+                        .border(1.dp, if (selected) KColors.Accent else KColors.Line, rowShape)
+                        .clickable { onSelect(); showColorPicker = true }.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(spec.label, color = if (selected) Color.White else KColors.Text, fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(Color(colorArgb))
+                        .border(1.dp, KColors.Dim, RoundedCornerShape(6.dp)))
+                    Spacer(Modifier.width(8.dp))
+                    Text("#%06X".format(colorArgb and 0xFFFFFF), color = if (selected) Color.White else KColors.Muted, fontSize = 10.sp)
                 }
                 spec.toggle -> Row(
                     Modifier.fillMaxWidth().height(36.dp).clip(rowShape)
@@ -351,5 +343,15 @@ private fun EffectParameterLine(
             }
         }
         if (animated) KIcon(IconKind.DIAMOND_FILLED, KColors.Accent, Modifier.size(11.dp))
+    }
+    if (showColorPicker && colorGroup != null) {
+        ColorPickerDialog(colorArgb, onDismiss = { showColorPicker = false }) { picked ->
+            editor.beginEdit()
+            editor.updateEffectParameter(layer.id, effect.id, "$colorGroup.r", android.graphics.Color.red(picked) / 255f)
+            editor.updateEffectParameter(layer.id, effect.id, "$colorGroup.g", android.graphics.Color.green(picked) / 255f)
+            editor.updateEffectParameter(layer.id, effect.id, "$colorGroup.b", android.graphics.Color.blue(picked) / 255f)
+            editor.updateEffectParameter(layer.id, effect.id, "$colorGroup.a", android.graphics.Color.alpha(picked) / 255f)
+            showColorPicker = false
+        }
     }
 }
