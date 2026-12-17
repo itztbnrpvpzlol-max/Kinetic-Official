@@ -473,37 +473,3 @@ private fun SliderRow(label: String, value: Float, min: Float, max: Float, decim
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(KColors.Line.copy(alpha = 0.55f)))
 }
-
-@Composable
-private fun ColorPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
-    val hsv = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(initial, it) } }
-    var h by remember { mutableFloatStateOf(hsv[0]) }
-    var s by remember { mutableFloatStateOf(hsv[1]) }
-    var v by remember { mutableFloatStateOf(hsv[2]) }
-    val color = android.graphics.Color.HSVToColor(floatArrayOf(h, s, v))
-    var hex by remember { mutableStateOf(String.format("%06X", color and 0xFFFFFF)) }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss, containerColor = KColors.Surface,
-        title = { Text("Color", color = KColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(8.dp)).background(Color(color)))
-                SliderRow("Hue", h, 0f, 360f, 0, {}) { h = it; hex = String.format("%06X", android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)) and 0xFFFFFF) }
-                SliderRow("Sat", s * 100f, 0f, 100f, 0, {}) { s = it / 100f; hex = String.format("%06X", android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)) and 0xFFFFFF) }
-                SliderRow("Value", v * 100f, 0f, 100f, 0, {}) { v = it / 100f; hex = String.format("%06X", android.graphics.Color.HSVToColor(floatArrayOf(h, s, v)) and 0xFFFFFF) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Hex  #", color = KColors.Muted, fontSize = 13.sp)
-                    BasicTextField(hex, { t ->
-                        hex = t.filter { it.isLetterOrDigit() }.take(6).uppercase()
-                        if (hex.length == 6) hex.toIntOrNull(16)?.let { rgb ->
-                            val f = FloatArray(3); android.graphics.Color.colorToHSV(0xFF000000.toInt() or rgb, f); h = f[0]; s = f[1]; v = f[2]
-                        }
-                    }, textStyle = androidx.compose.ui.text.TextStyle(color = KColors.Text, fontSize = 14.sp), cursorBrush = SolidColor(KColors.Accent),
-                        singleLine = true, modifier = Modifier.weight(1f))
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { onPick(color) }) { Text("OK", color = KColors.Accent) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel", color = KColors.Muted) } }
-    )
-}
