@@ -77,6 +77,31 @@ internal object KineticCustomEffects {
     private fun value(effect: EffectInstance, key: String, time: Float, default: Float) =
         effect.parameterAt(key, time, default)
 
+    // Deterministic smooth value-noise helpers. Interpolated lattice noise produces
+    // rounded, organic blob contours instead of the hard binary bands from the old sine grid.
+    private fun noiseHash(x: Int, y: Int, seed: Int): Float {
+        var n = x * 374761393 + y * 668265263 + seed * 1442695041
+        n = (n xor (n ushr 13)) * 1274126177
+        n = n xor (n ushr 16)
+        return (n and 0x7fffffff).toFloat() / 1073741823.5f - 1f
+    }
+
+    private fun smoothNoise(x: Float, y: Float, seed: Int): Float {
+        val ix = floor(x).toInt()
+        val iy = floor(y).toInt()
+        val fx = x - ix
+        val fy = y - iy
+        val sx = fx * fx * (3f - 2f * fx)
+        val sy = fy * fy * (3f - 2f * fy)
+        val a = noiseHash(ix, iy, seed)
+        val b = noiseHash(ix + 1, iy, seed)
+        val c = noiseHash(ix, iy + 1, seed)
+        val d = noiseHash(ix + 1, iy + 1, seed)
+        val top = a + (b - a) * sx
+        val bottom = c + (d - c) * sx
+        return top + (bottom - top) * sy
+    }
+
     private fun psykoBlobs(source: Bitmap, effect: EffectInstance, time: Float): Bitmap? {
         if (source.isRecycled) return null
         val w = source.width
@@ -86,12 +111,25 @@ internal object KineticCustomEffects {
         val input = IntArray(count.toInt())
         val output = IntArray(count.toInt())
         source.getPixels(input, 0, w, 0, 0, w, h)
-        val frequency = value(effect, "noise_freq", time, 4f).coerceAtLeast(0.01f)
+
+        val blobSize = value(effect, "blob_size", time, 1.02f).coerceAtLeast(0.05f)
+        val blobAmount = value(effect, "blob_amount", time, 0.70f).coerceAtLeast(0f)
+        val frequency = value(effect, "noise_freq", time, 4f).coerceAtLeast(0.01f) / blobSize
         val relativeX = value(effect, "noise_freq_rel_x", time, 1f).coerceAtLeast(0.01f)
-        val octaves = value(effect, "noise_octaves", time, 1f).toInt().coerceIn(1, 10)
-        val seed = value(effect, "noise_seed", time, 0.23f) + effect.seed * 0.001f
+        val octaves = value(effect, "noise_octaves", time, 3f).toInt().coerceIn(1, 10)
+        val seedValue = value(effect, "noise_seed", time, 0.23f) + effect.seed * 0.001f
+        val seed = seedValue.toBits()
+        val shiftX = value(effect, "noise_shift_x", time, 0f)
+        val shiftY = value(effect, "noise_shift_y", time, 0f)
         val freqColors = value(effect, "freq_colors", time, 4f).coerceAtLeast(0f)
-        val phase = value(effect, "phase_speed", time, 1f) * time
+        val freqRed = value(effect, "freq_red", time, 1f).coerceAtLeast(0f)
+        val freqGreen = value(effect, "freq_green", time, 1.1f).coerceAtLeast(0f)
+        val freqBlue = value(effect, "freq_blue", time, 1.2f).coerceAtLeast(0f)
+        val phase = value(effect, "phase_start", time, 0.5f) +
+            value(effect, "phase_speed", time, 1f) * time
+        val phaseRed = value(effect, "phase_red", time, 0f)
+        val phaseGreen = value(effect, "phase_green", time, 0f)
+        val phaseBlue = value(effect, "phase_blue", time, 0f)
         val brightness = value(effect, "brightness", time, 1f).coerceAtLeast(0f)
         val offset = value(effect, "offset", time, 0f)
         val saturation = value(effect, "saturation", time, 1f).coerceAtLeast(0f)
@@ -104,46 +142,73 @@ internal object KineticCustomEffects {
         val ca = value(effect, "color.a", time, 1f).coerceIn(0f, 1f)
         val twoPi = (2.0 * PI).toFloat()
         val totalAmplitude = (0 until octaves).sumOf { 1.0 / (1 shl it) }.toFloat()
+        val phaseRadians = phase * twoPi
+        val phaseRedRadians = phaseRed * twoPi
+        val phaseGreenRadians = phaseGreen * twoPi
+        val phaseBlueRadians = phaseBlue * twoPi
+
         for (y in 0 until h) {
             val ny = y.toFloat() / h
             for (x in 0 until w) {
                 val nx = x.toFloat() / w
+                val fieldX = nx * frequency + shiftX
+                val fieldY = ny * frequency * relativeX + shiftY
+
+                // Two low-frequency warp fields bend the contours into flowing,
+                // rounded blobs rather than a regular checker/grid pattern.
+                val warpX = smoothNoise(fieldX * 0.48f + 19.1f, fieldY * 0.48f - 7.7f, seed xor 0x13579BDF)
+                val warpY = smoothNoise(fieldX * 0.48f - 13.3f, fieldY * 0.48f + 29.4f, seed xor 0x2468ACE)
+                val warpedX = fieldX + warpX * 0.82f
+                val warpedY = fieldY + warpY * 0.82f
                 var noise = 0f
                 for (octave in 0 until octaves) {
-                    val f = frequency * (1 shl octave)
-                    val a = 1f / (1 shl octave)
-                    noise += sin((nx * f + seed) * twoPi + phase) *
-                        cos((ny * f * relativeX - seed * 0.73f) * twoPi - phase * 0.61f) * a
+                    val octaveScale = (1 shl octave).toFloat()
+                    val amplitude = 1f / octaveScale
+                    noise += smoothNoise(warpedX * octaveScale, warpedY * octaveScale, seed + octave * 1013) * amplitude
                 }
                 noise /= totalAmplitude.coerceAtLeast(0.0001f)
-                val edgeWidth = (value(effect, "source_blur", time, 0.088f) * 2f).coerceAtLeast(0.02f)
-                val blob = ((noise + edgeWidth) / (2f * edgeWidth)).coerceIn(0f, 1f)
+                // Keep the field continuous through the whole range. The old implementation
+                // clipped almost every sample to 0 or 1, which is what created checker-like blocks.
+                val blob = (0.5f + noise * 0.5f * blobAmount).coerceIn(0f, 1f)
+
                 val sourcePixel = input[y * w + x]
                 val alpha = (Color.alpha(sourcePixel) * ca).toInt().coerceIn(0, 255)
+                if (alpha == 0) {
+                    output[y * w + x] = Color.TRANSPARENT
+                    continue
+                }
                 val sr = Color.red(sourcePixel) / 255f
                 val sg = Color.green(sourcePixel) / 255f
                 val sb = Color.blue(sourcePixel) / 255f
-                val luma = (sr * 0.2126f + sg * 0.7152f + sb * 0.0722f) * value(effect, "source_scale", time, 1f)
-                val colorPhase = blob * freqColors * twoPi + phase
-                var rr = (0.5f + 0.5f * sin(colorPhase)) * cr
-                var gg = (0.5f + 0.5f * sin(colorPhase * 1.07f + 2.1f)) * cg
-                var bb = (0.5f + 0.5f * sin(colorPhase * 1.13f + 4.2f)) * cb
-                val gray = (rr * 0.2126f + gg * 0.7152f + bb * 0.0722f)
+                val sourceLuma = (sr * 0.2126f + sg * 0.7152f + sb * 0.0722f) *
+                    value(effect, "source_scale", time, 1f)
+                val colorPhase = blob * freqColors * twoPi + phaseRadians
+                var rr = (0.5f + 0.5f * sin(colorPhase * freqRed + phaseRedRadians)) * cr
+                var gg = (0.5f + 0.5f * sin(colorPhase * freqGreen + phaseGreenRadians + 2.1f)) * cg
+                var bb = (0.5f + 0.5f * sin(colorPhase * freqBlue + phaseBlueRadians + 4.2f)) * cb
+                val gray = rr * 0.2126f + gg * 0.7152f + bb * 0.0722f
                 rr = gray + (rr - gray) * saturation
                 gg = gray + (gg - gray) * saturation
                 bb = gray + (bb - gray) * saturation
-                val sourceFactor = (1f - scaleBySource) + min(1f, luma * sourceAmp) * scaleBySource
-                val factor = ((blob + offset) * brightness * sourceFactor).coerceAtLeast(0f)
+                val sourceFactor = (1f - scaleBySource) + min(1f, sourceLuma * sourceAmp) * scaleBySource
+                val factor = ((0.35f + blob * 0.9f + offset) * brightness * sourceFactor).coerceAtLeast(0f)
                 rr = (rr * factor).coerceIn(0f, 1f)
                 gg = (gg * factor).coerceIn(0f, 1f)
                 bb = (bb * factor).coerceIn(0f, 1f)
                 rr = rr * (1f - mix) + sr * mix
                 gg = gg * (1f - mix) + sg * mix
                 bb = bb * (1f - mix) + sb * mix
-                output[y * w + x] = Color.argb(alpha, (rr * 255f).toInt(), (gg * 255f).toInt(), (bb * 255f).toInt())
+                output[y * w + x] = Color.argb(
+                    alpha,
+                    (rr * 255f).toInt().coerceIn(0, 255),
+                    (gg * 255f).toInt().coerceIn(0, 255),
+                    (bb * 255f).toInt().coerceIn(0, 255)
+                )
             }
         }
-        return runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(output, 0, w, 0, 0, w, h) } }.getOrNull()
+        return runCatching {
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(output, 0, w, 0, 0, w, h) }
+        }.getOrNull()
     }
 
     private fun blurMoCurves(source: Bitmap, effect: EffectInstance, time: Float, frameRate: Float): Bitmap? {
