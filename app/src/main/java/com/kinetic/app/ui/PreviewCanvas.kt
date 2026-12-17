@@ -277,7 +277,7 @@ fun CpuPreviewCanvas(
                     continue
                 }
                 val source = bitmaps[layer.id] ?: continue
-                val activeEffects = EffectStackRunner.pictureEffects(layer.effectStack).take(12)
+                val activeEffects = EffectStackRunner.visualEffects(layer.effectStack).take(12)
                 if (activeEffects.isEmpty()) {
                     val previous = effectedBitmaps.remove(layer.id)
                     if (previous != null && previous !== source && !previous.isRecycled) previous.recycle()
@@ -296,7 +296,7 @@ fun CpuPreviewCanvas(
                 val result = withContext(Dispatchers.Default) {
                     EffectStackRunner.processBitmapGrown(
                         source, activeEffects, timelineTime, timelineTime - layer.start,
-                        editor.compSettings.fps.toFloat(), layer.width, layer.height, maxPixels
+                        editor.compSettings.fps.toFloat(), layer.width, layer.height, maxPixels, historyScope = layer.id
                     )
                 }
                 if (bitmaps[layer.id] === source && previewClock.timeSec.let { !timeDependent || (it * effectSampleFps).toInt() == timeBucket }) {
@@ -329,7 +329,7 @@ fun CpuPreviewCanvas(
             val effectById = editor.previewLayers.associateBy { it.id }
             for (layer in editor.previewLayers) {
                 if (layer.type != LayerType.TEXT && layer.type != LayerType.SHAPE && layer.type != LayerType.PARTICULAR) continue
-                val stack = EffectStackRunner.pictureEffects(layer.effectStack).take(12)
+                val stack = EffectStackRunner.visualEffects(layer.effectStack).take(12)
                 if (stack.isEmpty() || !layer.visible || !layer.activeAt(time)) {
                     vectorEffected.remove(layer.id)
                     vectorKeys.remove(layer.id)
@@ -407,7 +407,7 @@ fun CpuPreviewCanvas(
             val playing = previewClock.playing
             for ((index, adj) in editor.previewLayers.withIndex()) {
                 if (adj.type != LayerType.ADJUSTMENT) continue
-                val stack = EffectStackRunner.pictureEffects(adj.effectStack).take(12)
+                val stack = EffectStackRunner.visualEffects(adj.effectStack).take(12)
                 if (stack.isEmpty() || !adj.visible || !adj.activeAt(time)) {
                     adjustmentFrames.remove(adj.id)
                     adjustmentKeys.remove(adj.id)
@@ -448,7 +448,7 @@ fun CpuPreviewCanvas(
                         }
                     } ?: return@withContext null
                     val processed = EffectStackRunner.processBitmap(
-                        flat, stack, time, time - adj.start, editor.compSettings.fps.toFloat(), COMP_W, COMP_H, adjustment = true
+                        flat, stack, time, time - adj.start, editor.compSettings.fps.toFloat(), COMP_W, COMP_H, adjustment = true, historyScope = adj.id
                     )
                     if (processed != null) flat.recycle()
                     processed ?: flat
