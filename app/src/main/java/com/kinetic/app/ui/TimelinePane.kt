@@ -133,6 +133,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     val layerListState = rememberLazyListState()
     var paneW by remember { mutableIntStateOf(0) }
     var paneH by remember { mutableIntStateOf(0) }
+    var paneRootY by remember { mutableFloatStateOf(0f) }
     var leftWidth by remember { mutableFloatStateOf(160f) }
     // Never let the layer column cover the transport center; the playhead must remain visible there.
     val maxLeftWidth = (paneW / dens / 2f - 16f).coerceAtLeast(152f).coerceAtMost(320f)
@@ -183,6 +184,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .onSizeChanged { paneW = it.width; paneH = it.height }
+            .onGloballyPositioned { paneRootY = it.positionInRoot().y }
             .pointerInput(Unit) { detectPinch { z -> pps = (pps * z).coerceIn(18f, 400f) } }
     ) {
         // One horizontal scroll container owns the ruler, every layer row,
@@ -239,7 +241,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                     }
                 }
                 items(editor.layers, key = { it.id }) { layer ->
-                    LayerRow(editor, layer, pps, hScroll, contentW, leftW, leadingPad, paneW, leftPx, layerListState)
+                    LayerRow(editor, layer, pps, hScroll, contentW, leftW, leadingPad, paneW, paneH, paneRootY, leftPx, layerListState, Modifier.animateItemPlacement())
                 }
                 item(key = "timeline-empty-scroll-space") {
                     Row(Modifier.fillMaxWidth().height(72.dp)) {
@@ -420,7 +422,8 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp)
 @Composable
 private fun LayerRow(
     editor: EditorState, layer: Layer, pps: Float, hScroll: ScrollState, contentW: Dp, leftW: Dp, leadingPad: Dp,
-    paneWidthPx: Int, leftColumnPx: Float, listState: androidx.compose.foundation.lazy.LazyListState
+    paneWidthPx: Int, paneHeightPx: Int, paneRootY: Float, leftColumnPx: Float,
+    listState: androidx.compose.foundation.lazy.LazyListState, modifier: Modifier = Modifier
 ) {
     val selected = editor.selectedId == layer.id
     val positionPropId = when {
@@ -455,9 +458,9 @@ private fun LayerRow(
     var parentDragX by remember { mutableFloatStateOf(0f) }
     var isParentDragging by remember { mutableStateOf(false) }
     var handleRootY by remember { mutableFloatStateOf(0f) }
-    val paneHeightPxForDrag = paneWidthPx.coerceAtLeast(0) // replaced below with viewport height from current layout
+    val paneHeightPxForDrag = paneRootY + paneHeightPx
     val reorderScope = rememberCoroutineScope()
-    Column(Modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -491,7 +494,7 @@ private fun LayerRow(
                                 change.consume()
                                 val pointerY = handleRootY + change.position.y
                                 val edge = 58.dp.toPx()
-                                if (pointerY < edge) listState.dispatchRawDelta(-22.dp.toPx())
+                                if (pointerY < paneRootY + edge) listState.dispatchRawDelta(-22.dp.toPx())
                                 else if (pointerY > paneHeightPxForDrag - edge) listState.dispatchRawDelta(22.dp.toPx())
                                 acc += d.y
                                 val step = ROW_H.toPx()
