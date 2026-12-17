@@ -565,6 +565,8 @@ data class Layer(
     /** Ordered, parameterized GPU effect stack. */
     val effectStack: List<EffectInstance> = emptyList(),
     val speed: Float = 1f,
+    /** Video-only reverse playback, rendered from timestamped source frames. */
+    val reverse: Boolean = false,
     val volume: Float = 1f,
     val label: Int = 0,
     val maskEnabled: Boolean = false,
@@ -1151,6 +1153,19 @@ fun Layer.sourceElapsedAt(t: Float): Float {
         }
     }
     return elapsed.coerceAtLeast(0f)
+}
+
+/**
+ * Absolute source timestamp for a timeline position. Reverse video layers walk
+ * the trimmed source interval backwards while keeping the timeline speed curve.
+ */
+fun Layer.sourceTimeAt(t: Float, frameDuration: Float = 1f / 30f): Float {
+    val elapsed = sourceElapsedAt(t)
+    if (!reverse || type != LayerType.VIDEO) return (srcOffset + elapsed).coerceAtLeast(0f)
+    val span = sourceElapsedAt(end)
+    val lastFrameStart = (srcOffset + span - frameDuration.coerceAtLeast(0f)).coerceAtLeast(srcOffset)
+    return (srcOffset + span - elapsed - frameDuration.coerceAtLeast(0f))
+        .coerceIn(srcOffset.coerceAtLeast(0f), lastFrameStart)
 }
 
 fun Layer.volumeAt(t: Float): Float = p(PropId.VOLUME).valueAt(t).coerceIn(0f, 2f)
