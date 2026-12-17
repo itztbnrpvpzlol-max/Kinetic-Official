@@ -81,7 +81,7 @@ private fun controlsForParam(p: EcParam): List<EffectControlSpec> = when (p.kind
         EffectControlSpec(p.name + c.suffix, c.key, p.min, p.max, 0.01f, c.default, 1, "%", scale = 100f)
     }
     EcKind.COLOR -> listOf(
-        EffectControlSpec(p.name, p.id, 0f, 1f, 0.01f, p.defaults.firstOrNull() ?: 0f, 2,
+        EffectControlSpec(p.name, p.components.firstOrNull()?.key ?: p.id, 0f, 1f, 0.01f, p.defaults.firstOrNull() ?: 0f, 2,
             colorGroup = p.id, colorDefaults = p.defaults)
     )
     EcKind.PERCENT -> listOf(EffectControlSpec(p.name, p.id, p.min, p.max, niceStep(p.max - p.min, p.decimals), p.defaults.firstOrNull() ?: 0f, p.decimals, "%"))
