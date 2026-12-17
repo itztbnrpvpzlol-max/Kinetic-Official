@@ -66,6 +66,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -1369,6 +1370,23 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
                     speed) { editor.beginEdit(); editor.setPropValue(layer.id, PropId.SPEED, it) }
                 Text("Retimes the layer, its keyframes and effects while keeping the trimmed source range.",
                     color = KColors.Muted, fontSize = 9.sp)
+                if (layer.type == LayerType.VIDEO) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Reverse", color = KColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Reverse clip", color = KColors.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text("Play this video from its end back to its start.", color = KColors.Muted, fontSize = 9.sp)
+                        }
+                        Switch(
+                            checked = layer.reverse,
+                            onCheckedChange = { enabled ->
+                                editor.beginEdit()
+                                editor.updateLayer(layer.id) { it.copy(reverse = enabled) }
+                            }
+                        )
+                    }
+                }
             }
             "Volume" -> {
                 PropertyLine("Volume", editor, layer, listOf(PropId.VOLUME))
