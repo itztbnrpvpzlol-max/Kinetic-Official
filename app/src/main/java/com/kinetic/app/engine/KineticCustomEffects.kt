@@ -16,6 +16,7 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -200,7 +201,7 @@ internal object KineticCustomEffects {
         if (source.isRecycled) return null
         val w = source.width
         val h = source.height
-        val frame = (time * frameRate.coerceAtLeast(1f)).toInt()
+        val frame = (time * frameRate.coerceAtLeast(1f)).roundToInt()
         val key = "$historyScope:${effect.id}:${w}x$h"
         val previous = synchronized(historyLock) {
             val state = history[key]
