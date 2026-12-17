@@ -14,7 +14,9 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.animateItemPlacement
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Box
@@ -43,6 +45,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -66,6 +69,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
@@ -118,13 +123,14 @@ fun typeIcon(t: LayerType): IconKind = when (t) {
     LayerType.PARTICULAR -> IconKind.PARTICLES
 }
 
-@OptIn(kotlinx.coroutines.FlowPreview::class)
+@OptIn(kotlinx.coroutines.FlowPreview::class, ExperimentalFoundationApi::class)
 @Composable
 fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val dens = density.density
     var pps by remember { mutableFloatStateOf(56f) } // dp per second
     val hScroll = rememberScrollState()
+    val layerListState = rememberLazyListState()
     var paneW by remember { mutableIntStateOf(0) }
     var paneH by remember { mutableIntStateOf(0) }
     var leftWidth by remember { mutableFloatStateOf(160f) }
@@ -218,7 +224,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 }
                 LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
-                state = rememberLazyListState(),
+                state = layerListState,
                 // Stable item keys let Compose retain only the visible layer rows.
                 // Large projects no longer compose every layer and every property row.
             ) {
@@ -233,7 +239,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                     }
                 }
                 items(editor.layers, key = { it.id }) { layer ->
-                    LayerRow(editor, layer, pps, hScroll, contentW, leftW, leadingPad)
+                    LayerRow(editor, layer, pps, hScroll, contentW, leftW, leadingPad, paneW, leftPx, layerListState)
                 }
                 item(key = "timeline-empty-scroll-space") {
                     Row(Modifier.fillMaxWidth().height(72.dp)) {
@@ -413,7 +419,8 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp)
 }
 @Composable
 private fun LayerRow(
-    editor: EditorState, layer: Layer, pps: Float, hScroll: ScrollState, contentW: Dp, leftW: Dp, leadingPad: Dp
+    editor: EditorState, layer: Layer, pps: Float, hScroll: ScrollState, contentW: Dp, leftW: Dp, leadingPad: Dp,
+    paneWidthPx: Int, leftColumnPx: Float, listState: androidx.compose.foundation.lazy.LazyListState
 ) {
     val selected = editor.selectedId == layer.id
     val positionPropId = when {
@@ -447,6 +454,9 @@ private fun LayerRow(
     var parentDrag by remember { mutableFloatStateOf(0f) }
     var parentDragX by remember { mutableFloatStateOf(0f) }
     var isParentDragging by remember { mutableStateOf(false) }
+    var handleRootY by remember { mutableFloatStateOf(0f) }
+    val paneHeightPxForDrag = paneWidthPx.coerceAtLeast(0) // replaced below with viewport height from current layout
+    val reorderScope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier
@@ -471,15 +481,37 @@ private fun LayerRow(
                     )
                 }
                 Box(
-                    Modifier.size(28.dp).pointerInput(layer.id) {
-                        detectDragGestures(onDragStart = { acc = 0f; editor.beginEdit() }) { change, d ->
-                            change.consume()
-                            acc += d.y
-                            val step = ROW_H.toPx()
-                            if (acc > step) { editor.moveLayer(layer.id, 1); acc -= step }
-                            else if (acc < -step) { editor.moveLayer(layer.id, -1); acc += step }
-                        }
-                    },
+                    Modifier.size(28.dp).onGloballyPositioned { handleRootY = it.positionInRoot().y }
+                        .pointerInput(layer.id, paneWidthPx) {
+                            detectDragGestures(
+                                onDragStart = { acc = 0f; editor.beginEdit() },
+                                onDragEnd = { acc = 0f },
+                                onDragCancel = { acc = 0f }
+                            ) { change, d ->
+                                change.consume()
+                                val pointerY = handleRootY + change.position.y
+                                val edge = 58.dp.toPx()
+                                if (pointerY < edge) listState.dispatchRawDelta(-22.dp.toPx())
+                                else if (pointerY > paneHeightPxForDrag - edge) listState.dispatchRawDelta(22.dp.toPx())
+                                acc += d.y
+                                val step = ROW_H.toPx()
+                                if (acc > step) {
+                                    editor.moveLayer(layer.id, 1); acc -= step
+                                    val target = editor.layers.indexOfFirst { it.id == layer.id }
+                                    val visible = listState.layoutInfo.visibleItemsInfo
+                                    if (target >= (visible.lastOrNull()?.index ?: target) - 1) {
+                                        reorderScope.launch { listState.animateScrollToItem(target.coerceAtMost(editor.layers.lastIndex)) }
+                                    }
+                                } else if (acc < -step) {
+                                    editor.moveLayer(layer.id, -1); acc += step
+                                    val target = editor.layers.indexOfFirst { it.id == layer.id }
+                                    val visible = listState.layoutInfo.visibleItemsInfo
+                                    if (target <= (visible.firstOrNull()?.index ?: target) + 1) {
+                                        reorderScope.launch { listState.animateScrollToItem(target.coerceAtLeast(0)) }
+                                    }
+                                }
+                            }
+                        },
                     contentAlignment = Alignment.Center
                 ) { KIcon(IconKind.HANDLE, KColors.Dim) }
                 Box(
@@ -541,7 +573,7 @@ private fun LayerRow(
                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 ) { if (editor.selectedId != null) editor.select(null) }
             ) {
-                Clip(editor, layer, pps, selected, leadingPad)
+                Clip(editor, layer, pps, selected, leadingPad, hScroll, paneWidthPx, leftColumnPx)
             }
         }
         if (selected && hasLayerKeyframes) {
@@ -814,12 +846,15 @@ private fun EffectKeyframeTrackRow(
 }
 
 @Composable
-private fun Clip(editor: EditorState, layer: Layer, pps: Float, selected: Boolean, leadingPad: Dp) {
+private fun Clip(editor: EditorState, layer: Layer, pps: Float, selected: Boolean, leadingPad: Dp,
+    hScroll: ScrollState, paneWidthPx: Int, leftColumnPx: Float
+) {
     val ctx = LocalContext.current
     val dens = LocalDensity.current.density
     val shape = RoundedCornerShape(8.dp)
     var previewStart by remember(layer.id, layer.start, layer.duration) { mutableFloatStateOf(layer.start) }
     var previewDuration by remember(layer.id, layer.start, layer.duration) { mutableFloatStateOf(layer.duration) }
+    var clipRootX by remember(layer.id) { mutableFloatStateOf(0f) }
     var thumbnails by remember(
         layer.uri, layer.type, layer.duration, layer.srcOffset, layer.p(PropId.SPEED)
     ) { mutableStateOf<List<Bitmap>>(emptyList()) }
@@ -861,6 +896,7 @@ private fun Clip(editor: EditorState, layer: Layer, pps: Float, selected: Boolea
             .padding(vertical = 3.dp)
             .alpha(if (layer.visible) 1f else 0.4f)
             .clip(shape)
+            .onGloballyPositioned { clipRootX = it.positionInRoot().x }
             .background(if (layer.label != 0) Color(layer.label) else clipColor(layer.type))
             .then(
                 if (dashed) Modifier.drawBehind {
@@ -897,6 +933,10 @@ private fun Clip(editor: EditorState, layer: Layer, pps: Float, selected: Boolea
                     onDrag = { change, drag ->
                         change.consume()
                         dragDelta += drag.x / dens / pps
+                        val pointerRootX = clipRootX + change.position.x
+                        val edge = 44.dp.toPx()
+                        if (pointerRootX < leftColumnPx + edge) hScroll.dispatchRawDelta(-24.dp.toPx())
+                        else if (pointerRootX > paneWidthPx - edge) hScroll.dispatchRawDelta(24.dp.toPx())
                         previewStart = (dragStart + dragDelta).coerceAtLeast(0f)
                     }
                 )
