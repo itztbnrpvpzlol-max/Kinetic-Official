@@ -75,7 +75,7 @@ internal object ProjectThumbnailRenderer {
                         val bitmap = effected?.bitmap ?: original
                         paint.alpha = (layer.p(PropId.OPACITY).valueAt(0f) * 2.55f).toInt().coerceIn(0, 255)
                         canvas.save()
-                        canvas.concat(layerMatrix(layer, 0f))
+                        canvas.concat(layerMatrix(layer, 0f, byId))
                         canvas.drawBitmap(bitmap, null, RectF(0f, 0f, layer.width, layer.height), paint)
                         canvas.restore()
                         paint.alpha = 255
