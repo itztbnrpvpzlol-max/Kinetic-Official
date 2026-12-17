@@ -218,6 +218,18 @@ internal object KineticCustomEffects {
         val shiftX = value(effect, "bubble_shift_x", time, 0f) + value(effect, "bubble_speed_x", time, 0f) * time
         val shiftY = value(effect, "bubble_shift_y", time, 0f) + value(effect, "bubble_speed_y", time, 0.07f) * time
         val phase = effect.seed * 0.173f
+        val centerX = w / 2f
+        val centerY = h / 2f
+        val zDist = value(effect, "z_dist", time, 0.95f).coerceAtLeast(0.001f)
+        val rotate = Math.toRadians(value(effect, "rotate", time, 3f).toDouble()).toFloat()
+        val rotateCos = cos(-rotate)
+        val rotateSin = sin(-rotate)
+        val feedbackShiftX = value(effect, "shift_x", time, 0f)
+        val feedbackShiftY = value(effect, "shift_y", time, 0f)
+        val hueShift = value(effect, "prev_hue_shift", time, 0f)
+        val prevColorR = value(effect, "prev_color.r", time, 1f).coerceAtLeast(0f)
+        val prevColorG = value(effect, "prev_color.g", time, 1f).coerceAtLeast(0f)
+        val prevColorB = value(effect, "prev_color.b", time, 1f).coerceAtLeast(0f)
         for (y in 0 until h) {
             for (x in 0 until w) {
                 val index = y * w + x
@@ -226,18 +238,29 @@ internal object KineticCustomEffects {
                     outputPixels[index] = now
                     continue
                 }
-                var px = x
-                var py = y
+                val dx = x - centerX - feedbackShiftX
+                val dy = y - centerY - feedbackShiftY
+                var px = (centerX + (rotateCos * dx - rotateSin * dy) / zDist).toInt()
+                var py = (centerY + (rotateSin * dx + rotateCos * dy) / zDist).toInt()
                 if (bubble) {
                     val nx = x.toFloat() / w
                     val ny = y.toFloat() / h
-                    px = (x + sin((ny * frequency * 2f * PI.toFloat() * relX) + shiftX + phase) * amount).toInt().coerceIn(0, w - 1)
-                    py = (y + cos((nx * frequency * 2f * PI.toFloat()) + shiftY - phase) * amount).toInt().coerceIn(0, h - 1)
+                    px += (sin((ny * frequency * 2f * PI.toFloat() * relX) + shiftX + phase) * amount).toInt()
+                    py += (cos((nx * frequency * 2f * PI.toFloat()) + shiftY - phase) * amount).toInt()
                 }
+                px = px.coerceIn(0, w - 1)
+                py = py.coerceIn(0, h - 1)
                 val old = previousPixels[py * w + px]
-                val pr = (Color.red(old) * brightness).toInt().coerceIn(0, 255)
-                val pg = (Color.green(old) * brightness).toInt().coerceIn(0, 255)
-                val pb = (Color.blue(old) * brightness).toInt().coerceIn(0, 255)
+                var pr = (Color.red(old) * brightness * prevColorR).toInt().coerceIn(0, 255)
+                var pg = (Color.green(old) * brightness * prevColorG).toInt().coerceIn(0, 255)
+                var pb = (Color.blue(old) * brightness * prevColorB).toInt().coerceIn(0, 255)
+                if (hueShift != 0f) {
+                    val hsv = FloatArray(3)
+                    Color.colorToHSV(Color.rgb(pr, pg, pb), hsv)
+                    hsv[0] = (hsv[0] + hueShift) % 360f
+                    val shifted = Color.HSVToColor(hsv)
+                    pr = Color.red(shifted); pg = Color.green(shifted); pb = Color.blue(shifted)
+                }
                 val nr = Color.red(now)
                 val ng = Color.green(now)
                 val nb = Color.blue(now)
