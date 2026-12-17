@@ -44,12 +44,10 @@ private fun cormorant(weight: Int) = Font(
 /** Bundled Cormorant Garamond serif variable font. All weights are available offline in the APK. */
 object KineticFonts {
     val Family = FontFamily(
-        cormorant(200),
         cormorant(300),
         cormorant(400),
         cormorant(500),
         cormorant(600),
-        cormorant(700),
         cormorant(700)
     )
     val Regular = FontWeight.Normal
