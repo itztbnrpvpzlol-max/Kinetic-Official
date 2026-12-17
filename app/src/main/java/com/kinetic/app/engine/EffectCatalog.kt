@@ -97,7 +97,7 @@ object EffectCatalog {
             val json = EffectCraftNative.nativeCatalogJson() ?: error("native catalog returned nothing")
             parse(JSONObject(json).getJSONArray("effects"))
         }.onFailure { failure = it.message ?: it.javaClass.simpleName }.getOrDefault(emptyList())
-        val combined = parsed + KineticMotionEffects.effects
+        val combined = parsed + KineticMotionEffects.effects + KineticLooksEffects.effects
         if (combined.isNotEmpty()) loaded = combined
         return combined
     }
@@ -266,6 +266,38 @@ private object KineticMotionEffects {
             slider("bubble_speed_y", "Bubble Shift Speed Y", 0.07f, -10f, 10f),
             slider("bubble_octaves", "Bubble Octaves", 1f, 1f, 10f, 0),
             slider("bubble_seed", "Bubble Seed", 0.123f, 0f, 100f))
+    )
+}
+
+
+/** Kinetic implementations of the documented Magic Bullet Looks grading tools. */
+private object KineticLooksEffects {
+    private fun s(id:String,name:String,d:Float,min:Float,max:Float,decimals:Int=2)=EcParam(id,name,EcKind.SLIDER,listOf(d),null,min,max,decimals,emptyList())
+    private fun col(id:String,name:String,r:Float=1f,g:Float=1f,b:Float=1f)=EcParam(id,name,EcKind.COLOR,listOf(r,g,b,1f),null,0f,1f,3,emptyList())
+    private fun pop(id:String,name:String,d:Float,options:List<String>)=EcParam(id,name,EcKind.POPUP,listOf(d),null,0f,(options.size-1).toFloat(),0,options)
+    private fun fx(id:String,name:String,vararg p:EcParam)=EcEffect("kinetic.raster.mbl.$id",name,"Magic Bullet Looks",EffectCategories.COLOR_LIGHT,false,true,false,p.toList())
+    val effects = listOf(
+        fx("colorista","Colorista",s("temperature","Temperature",0f,-100f,100f),s("tint","Tint",0f,-100f,100f),s("exposure","Exposure",0f,-8f,8f),s("contrast","Contrast",0f,-100f,100f),s("shadow_r","Shadow Red",0f,-1f,1f),s("shadow_g","Shadow Green",0f,-1f,1f),s("shadow_b","Shadow Blue",0f,-1f,1f),s("midtone_r","Midtone Red",0f,-1f,1f),s("midtone_g","Midtone Green",0f,-1f,1f),s("midtone_b","Midtone Blue",0f,-1f,1f),s("highlight_r","Highlight Red",0f,-1f,1f),s("highlight_g","Highlight Green",0f,-1f,1f),s("highlight_b","Highlight Blue",0f,-1f,1f)),
+        fx("pop","Pop",s("pop","Pop",0f,-100f,100f),s("size","Size",8f,1f,80f),s("preserve_detail","Preserve Detail",50f,0f,100f)),
+        fx("four_way_color","4-Way Color",s("shadow_r","Shadow Red",0f,-1f,1f),s("shadow_g","Shadow Green",0f,-1f,1f),s("shadow_b","Shadow Blue",0f,-1f,1f),s("midtone_r","Midtone Red",0f,-1f,1f),s("midtone_g","Midtone Green",0f,-1f,1f),s("midtone_b","Midtone Blue",0f,-1f,1f),s("highlight_r","Highlight Red",0f,-1f,1f),s("highlight_g","Highlight Green",0f,-1f,1f),s("highlight_b","Highlight Blue",0f,-1f,1f),s("master_r","Master Red",0f,-1f,1f),s("master_g","Master Green",0f,-1f,1f),s("master_b","Master Blue",0f,-1f,1f)),
+        fx("hue_saturation","Hue/Saturation",s("hue","Hue",0f,-180f,180f),s("saturation","Saturation",0f,-100f,200f),s("lightness","Lightness",0f,-100f,100f)),
+        fx("mojo_ii","Mojo II",s("strength","Mojo",0f,0f,100f),s("tint","Tint",50f,0f,100f),s("warmth","Warmth",50f,0f,100f),s("saturation","Saturation",100f,0f,200f)),
+        fx("lut","LUT",pop("look","Look",0f,listOf("Neutral","Cinematic Teal","Warm Film","Cool Film","Bleach","Vintage","Mono")),s("strength","Strength",100f,0f,100f)),
+        fx("huenity","Huenity",s("skin_hue","Skin Hue",25f,0f,60f),s("skin_range","Skin Range",35f,1f,90f),s("soften","Soften",0f,0f,100f),s("strength","Strength",100f,0f,100f)),
+        fx("color_remap","Color Remap",s("source_hue","Source Hue",0f,0f,360f),s("range","Range",30f,1f,180f),s("target_hue","Target Hue",180f,0f,360f),s("saturation","Saturation",100f,0f,200f),s("lightness","Lightness",0f,-100f,100f)),
+        fx("channel_mixer","Channel Mixer",s("rr","Red from Red",100f,-200f,200f),s("rg","Red from Green",0f,-200f,200f),s("rb","Red from Blue",0f,-200f,200f),s("gr","Green from Red",0f,-200f,200f),s("gg","Green from Green",100f,-200f,200f),s("gb","Green from Blue",0f,-200f,200f),s("br","Blue from Red",0f,-200f,200f),s("bg","Blue from Green",0f,-200f,200f),s("bb","Blue from Blue",100f,-200f,200f)),
+        fx("color_blend","Color Blend",col("color","Color",0.2f,0.5f,1f),s("strength","Strength",50f,0f,100f),pop("blend","Blend Mode",0f,listOf("Color","Multiply","Screen","Overlay"))),
+        fx("duotone","Duotone",col("shadow","Shadow Color",0.08f,0.12f,0.3f),col("highlight","Highlight Color",1f,0.75f,0.45f),s("strength","Strength",100f,0f,100f),s("contrast","Contrast",0f,-100f,100f)),
+        fx("s_curve","S Curve",s("contrast","Contrast",35f,-100f,100f),s("pivot","Pivot",50f,1f,99f),s("brightness","Brightness",0f,-100f,100f)),
+        fx("exposure","Exposure",s("stops","Stops",0f,-16f,16f)),
+        fx("contrast","Contrast",s("contrast","Contrast",0f,-100f,100f),s("pivot","Pivot",50f,0f,100f),s("exposure_comp","Exposure Compensation",0f,-8f,8f)),
+        fx("black_white","Black & White",s("red","Red",30f,-200f,300f),s("green","Green",59f,-200f,300f),s("blue","Blue",11f,-200f,300f),s("strength","Strength",100f,0f,100f)),
+        fx("gradient","Gradient",col("color","Color",1f,0.35f,0.1f),s("x1","Start X",0f,-100f,200f),s("y1","Start Y",0f,-100f,200f),s("x2","End X",100f,-100f,200f),s("y2","End Y",100f,-100f,200f),s("falloff","Falloff",50f,0f,100f),s("strength","Strength",50f,0f,100f)),
+        fx("grad_exposure","Grad Exposure",s("stops","Stops",1f,-16f,16f),s("x1","Start X",0f,-100f,200f),s("y1","Start Y",0f,-100f,200f),s("x2","End X",100f,-100f,200f),s("y2","End Y",100f,-100f,200f),s("falloff","Falloff",50f,0f,100f)),
+        fx("spot_exposure","Spot Exposure",s("stops","Stops",1f,-16f,16f),s("center_x","Center X",50f,-100f,200f),s("center_y","Center Y",50f,-100f,200f),s("radius","Radius",50f,0f,200f),s("aspect","Aspect",1f,0.1f,5f),s("spread","Spread",25f,0f,100f),s("falloff","Falloff",50f,0f,100f),s("invert","Invert",0f,0f,1f)),
+        fx("fill_light","Fill Light",s("fill","Fill",25f,0f,200f),col("light_color","Light Color",1f,0.85f,0.65f)),
+        fx("spot_fill","Spot Fill",s("fill","Fill",25f,0f,200f),s("center_x","Center X",50f,-100f,200f),s("center_y","Center Y",50f,-100f,200f),s("radius","Radius",50f,0f,200f),s("spread","Spread",25f,0f,100f),s("falloff","Falloff",50f,0f,100f),col("light_color","Light Color",1f,0.85f,0.65f)),
+        fx("shadows_highlights","Shadows/Highlights",s("shadows","Shadows",0f,-100f,100f),s("highlights","Highlights",0f,-100f,100f))
     )
 }
 
