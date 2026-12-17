@@ -808,7 +808,14 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     fun trimRight(id: String, dt: Float) = updateLayer(id, push = false) { l ->
-        l.copy(duration = (l.duration + dt).coerceIn(0.1f, max(0.1f, l.srcLength - l.srcOffset)))
+        val maxSource = if (l.srcLength.isFinite()) {
+            if (l.reverse) (l.srcOffset + l.sourceElapsedAt(l.end)).coerceAtLeast(0f)
+            else (l.srcLength - l.srcOffset).coerceAtLeast(0f)
+        } else Float.POSITIVE_INFINITY
+        val maxDuration = if (maxSource.isFinite()) maxSource / l.speedAt(l.end).coerceAtLeast(0.1f) else Float.POSITIVE_INFINITY
+        val nextDuration = (l.duration + dt).coerceIn(0.1f, max(0.1f, maxDuration))
+        val sourceDelta = (nextDuration - l.duration) * l.speedAt(l.end)
+        l.copy(duration = nextDuration, srcOffset = if (l.reverse) (l.srcOffset - sourceDelta).coerceAtLeast(0f) else l.srcOffset)
     }
 
     fun trimLeft(id: String, dt: Float, push: Boolean = true) = updateLayer(id, push) { l ->
@@ -871,7 +878,8 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         when {
             target > l.end + frame -> {
                 val maxDuration = if (l.srcLength.isFinite()) {
-                    (l.srcLength - l.srcOffset).coerceAtLeast(l.duration)
+                    val maxSource = if (l.reverse) l.srcOffset + l.sourceElapsedAt(l.end) else l.srcLength - l.srcOffset
+                    (maxSource / l.speedAt(l.end).coerceAtLeast(0.1f)).coerceAtLeast(l.duration)
                 } else {
                     (duration - l.start).coerceAtLeast(l.duration)
                 }
