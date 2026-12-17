@@ -15,19 +15,30 @@ object EffectStackRunner {
     /** Effects that act on pictures (everything except the audio effects). */
     fun pictureEffects(stack: List<EffectInstance>): List<EffectInstance> =
         stack.filter {
-            it.enabled && !it.effectId.startsWith("kinetic.motion.") &&
+            it.enabled &&
+                !it.effectId.startsWith("kinetic.motion.") &&
+                !it.effectId.startsWith("kinetic.raster.") &&
+                !it.effectId.startsWith("kinetic.temporal.") &&
                 EffectCatalog.find(it.effectId)?.audio == false
         }
+
+    fun rasterEffects(stack: List<EffectInstance>): List<EffectInstance> =
+        stack.filter { it.enabled && it.effectId.startsWith("kinetic.raster.") }
+
+    fun temporalEffects(stack: List<EffectInstance>): List<EffectInstance> =
+        stack.filter { it.enabled && it.effectId.startsWith("kinetic.temporal.") }
 
     fun audioEffects(stack: List<EffectInstance>): List<EffectInstance> =
         stack.filter { it.enabled && EffectCatalog.find(it.effectId)?.audio == true }
 
-    fun hasPictureEffects(stack: List<EffectInstance>): Boolean = pictureEffects(stack).isNotEmpty()
+    fun hasPictureEffects(stack: List<EffectInstance>): Boolean =
+        pictureEffects(stack).isNotEmpty() || rasterEffects(stack).isNotEmpty() || temporalEffects(stack).isNotEmpty()
 
     /** True when the picture output can change from one frame to the next on its own. */
     fun isTimeDependent(stack: List<EffectInstance>): Boolean =
-        pictureEffects(stack).any { effect ->
+        (pictureEffects(stack) + rasterEffects(stack) + temporalEffects(stack)).any { effect ->
             effect.parameterKeys.values.any { it.isNotEmpty() } ||
+                effect.effectId.startsWith("kinetic.temporal.") ||
                 EffectCatalog.find(effect.effectId)?.sourceCategory in TIME_DEPENDENT_SOURCES
         }
 
@@ -167,41 +178,71 @@ object EffectStackRunner {
     fun processBitmap(
         source: Bitmap, effects: List<EffectInstance>, time: Float, layerTime: Float,
         frameRate: Float, layerWidth: Float, layerHeight: Float, adjustment: Boolean = false,
-        cacheResult: Boolean = true
+        cacheResult: Boolean = true, historyScope: String = ""
     ): Bitmap? {
-        val active = pictureEffects(effects)
-        if (active.isEmpty() || !EffectCraftNative.available || source.isRecycled) return null
-        val bufferBytes = pixelBufferBytes(source.width, source.height) ?: return null
-        val key = if (cacheResult) effectCacheKey(source, active, time, layerTime, frameRate, layerWidth, layerHeight, "bitmap:$adjustment") else null
+        val nativeEffects = pictureEffects(effects)
+        val raster = rasterEffects(effects)
+        val temporal = temporalEffects(effects)
+        if (nativeEffects.isEmpty() && raster.isEmpty() && temporal.isEmpty()) return null
+        if (source.isRecycled) return null
+        val canCache = cacheResult && raster.isEmpty() && temporal.isEmpty()
+        val key = if (canCache && nativeEffects.isNotEmpty() && EffectCraftNative.available)
+            effectCacheKey(source, nativeEffects, time, layerTime, frameRate, layerWidth, layerHeight, "bitmap:$adjustment")
+        else null
         if (key != null) cachedEffect(key)?.let { cached ->
             return runCatching { cached.bitmap.copy(Bitmap.Config.ARGB_8888, true) }.getOrNull()
         }
-        val input = if (source.config == Bitmap.Config.ARGB_8888 && source.isPremultiplied) {
-            source
-        } else {
-            runCatching { source.copy(Bitmap.Config.ARGB_8888, true) }.getOrNull() ?: return null
+
+        var current: Bitmap = source
+        var ownsCurrent = false
+        if (nativeEffects.isNotEmpty() && EffectCraftNative.available) {
+            val bufferBytes = pixelBufferBytes(source.width, source.height) ?: return null
+            val input = if (source.config == Bitmap.Config.ARGB_8888 && source.isPremultiplied) {
+                source
+            } else {
+                runCatching { source.copy(Bitmap.Config.ARGB_8888, true) }.getOrNull() ?: return null
+            }
+            val buffer = scratch(bufferBytes)
+            val applied = runCatching {
+                input.copyPixelsToBuffer(buffer)
+                EffectCraftNative.nativeProcessImage(
+                    buffer, source.width, source.height, layerWidth.toDouble(), layerHeight.toDouble(), stackJson(nativeEffects, time),
+                    layerTime.toDouble(), frameRate.toDouble(), adjustment
+                )
+            }.getOrDefault(-1)
+            if (input !== source && !input.isRecycled) input.recycle()
+            if (applied > 0) {
+                buffer.rewind()
+                val nativeOutput = runCatching { Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888) }.getOrNull()
+                    ?: return null
+                runCatching { nativeOutput.copyPixelsFromBuffer(buffer) }.onFailure {
+                    nativeOutput.recycle()
+                    return null
+                }
+                current = nativeOutput
+                ownsCurrent = true
+            } else if (raster.isEmpty() && temporal.isEmpty()) {
+                return null
+            }
+        } else if (nativeEffects.isNotEmpty() && raster.isEmpty() && temporal.isEmpty()) {
+            return null
         }
-        val buffer = scratch(bufferBytes)
-        val applied = runCatching {
-            input.copyPixelsToBuffer(buffer)
-            EffectCraftNative.nativeProcessImage(
-                buffer, source.width, source.height, layerWidth.toDouble(), layerHeight.toDouble(), stackJson(active, time),
-                layerTime.toDouble(), frameRate.toDouble(), adjustment
-            )
-        }.getOrDefault(-1)
-        if (input !== source && !input.isRecycled) input.recycle()
-        if (applied <= 0) return null
-        buffer.rewind()
-        val output = runCatching { Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888) }.getOrNull()
-            ?: return null
-        return runCatching {
-            output.copyPixelsFromBuffer(buffer)
-            if (key != null) rememberEffect(key, output)
-            output
-        }.getOrElse {
-            if (!output.isRecycled) output.recycle()
-            null
+
+        val rasterOutput = KineticCustomEffects.raster(current, raster, time, frameRate)
+        if (rasterOutput != null) {
+            if (ownsCurrent && !current.isRecycled) current.recycle()
+            current = rasterOutput
+            ownsCurrent = true
         }
+        val temporalOutput = KineticCustomEffects.temporal(current, temporal, time, frameRate, historyScope)
+        if (temporalOutput != null) {
+            if (ownsCurrent && !current.isRecycled) current.recycle()
+            current = temporalOutput
+            ownsCurrent = true
+        }
+        if (!ownsCurrent) return null
+        if (key != null) rememberEffect(key, current)
+        return current
     }
 
     /** An effected frame plus the room its effects took outside the layer, in layer units. */
