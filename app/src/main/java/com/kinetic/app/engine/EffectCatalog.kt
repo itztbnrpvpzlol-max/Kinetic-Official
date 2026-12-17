@@ -161,6 +161,11 @@ private object KineticMotionEffects {
         id = "kinetic.motion.$id", name = name, sourceCategory = "Motion", category = "MOTION",
         gpu = false, float = true, audio = false, params = params.toList()
     )
+    private fun customEffect(id: String, name: String, source: String, category: String, vararg params: EcParam) =
+        EcEffect("kinetic.$id", name, source, category, false, true, false, params.toList())
+    private fun color(id: String, name: String, r: Float, g: Float, b: Float, a: Float = 1f) =
+        EcParam(id, name, EcKind.COLOR, listOf(r, g, b, a), null, 0f, 1f, 3, emptyList())
+
     val effects = listOf(
         effect("oscillate", "Oscillate",
             slider("angle", "Angle", 45f, -3600f, 3600f),
@@ -195,6 +200,55 @@ private object KineticMotionEffects {
             slider("frequency", "Frequency", 1f, 0f, 30f),
             slider("angle", "Axis Angle", 0f, -360f, 360f),
             slider("phase", "Phase", 0f, -360f, 360f))
+    ) + listOf(
+        customEffect("raster.blur_mocurves", "Blur MoCurves", "Motion", EffectCategories.MOTION,
+            popup("mode", "Mode", 0f, listOf("Transform and Blur", "Blur Only")),
+            slider("center_x", "Center X", 0f, -2000f, 2000f),
+            slider("center_y", "Center Y", 0f, -2000f, 2000f),
+            slider("z_dist", "Z Dist", 1f, 0.001f, 10f),
+            slider("rotate", "Rotate", 0f, -3600f, 3600f),
+            slider("shift_x", "Shift X", 0f, -2000f, 2000f),
+            slider("shift_y", "Shift Y", 0f, -2000f, 2000f),
+            slider("samples", "Samples", 8f, 2f, 24f, 0),
+            slider("shutter", "Shutter", 180f, 0f, 360f)),
+        customEffect("raster.psykoblobs", "PsykoBlobs", "Distortion", EffectCategories.DISTORTION,
+            slider("noise_freq", "Noise Freq", 4f, 0.01f, 40f),
+            slider("noise_freq_rel_x", "Noise Freq Rel X", 1f, 0.01f, 10f),
+            slider("noise_octaves", "Noise Octaves", 1f, 1f, 10f, 0),
+            slider("noise_seed", "Noise Seed", 0.23f, 0f, 100f),
+            slider("source_blur", "Source Blur", 0.088f, 0f, 1f),
+            slider("source_scale", "Source Scale", 1f, 0f, 4f),
+            slider("freq_colors", "Freq Colors", 4f, 0f, 20f),
+            slider("phase_speed", "Phase Speed", 1f, -20f, 20f),
+            slider("brightness", "Brightness", 1f, 0f, 4f),
+            color("color", "Color", 1f, 1f, 1f),
+            slider("offset", "Offset", 0f, -8f, 2f),
+            slider("saturation", "Saturation", 1f, 0f, 10f),
+            slider("scale_by_source", "Scale By Source", 0f, 0f, 1f),
+            slider("scale_by_src_amp", "Scale By Src Amp", 1f, 0f, 10f),
+            slider("mix_with_source", "Mix With Source", 0f, 0f, 1f)),
+        customEffect("temporal.feedback", "Feedback", "Time", EffectCategories.MOTION,
+            slider("max_steps", "Max Steps", 15f, 2f, 100f, 0),
+            slider("prev_brightness", "Prev Brightness", 0.8f, 0f, 2f),
+            slider("prev_hue_shift", "Prev Hue Shift", 0f, -360f, 360f),
+            popup("combine_new", "Combine New", 0f, listOf("Average", "Max", "Screen", "Add", "Min")),
+            slider("z_dist", "Z Dist", 0.95f, 0.001f, 10f),
+            slider("rotate", "Rotate", 3f, -360f, 360f),
+            slider("shift_x", "Shift X", 0f, -1000f, 1000f),
+            slider("shift_y", "Shift Y", 0f, -1000f, 1000f)),
+        customEffect("temporal.feedback_bubble", "Feedback Bubble", "Time", EffectCategories.MOTION,
+            slider("max_steps", "Max Steps", 15f, 2f, 100f, 0),
+            slider("prev_brightness", "Prev Brightness", 0.8f, 0f, 2f),
+            slider("combine_new", "Combine New", 0f, 0f, 4f, 0),
+            slider("bubble_amount", "Bubble Amount", 0.05f, 0f, 1f),
+            slider("bubble_freq", "Bubble Freq", 16f, 0.01f, 100f),
+            slider("bubble_freq_rel_x", "Bubble Freq Rel X", 1f, 0.01f, 10f),
+            slider("bubble_shift_x", "Bubble Shift X", 0f, -100f, 100f),
+            slider("bubble_shift_y", "Bubble Shift Y", 0f, -100f, 100f),
+            slider("bubble_speed_x", "Bubble Shift Speed X", 0f, -10f, 10f),
+            slider("bubble_speed_y", "Bubble Shift Speed Y", 0.07f, -10f, 10f),
+            slider("bubble_octaves", "Bubble Octaves", 1f, 1f, 10f, 0),
+            slider("bubble_seed", "Bubble Seed", 0.123f, 0f, 100f))
     )
 }
 
