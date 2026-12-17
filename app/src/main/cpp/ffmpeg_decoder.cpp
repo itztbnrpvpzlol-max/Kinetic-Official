@@ -11,6 +11,7 @@ extern "C" {
 #include <libavcodec/mediacodec.h>
 #include <libavcodec/jni.h>
 #include <libavformat/avformat.h>
+#include <libavutil/dict.h>
 #include <libavutil/error.h>
 #include <libavutil/time.h>
 #include <libswscale/swscale.h>
@@ -243,10 +244,21 @@ static bool openDecoder(DecoderSession* session, JNIEnv* env) {
     session->format->interrupt_callback.callback = interruptInput;
     session->format->interrupt_callback.opaque = session;
 
-    int result = avformat_open_input(&session->format, session->source.c_str(), nullptr, nullptr);
+    AVDictionary* openOptions = nullptr;
+    av_dict_set(&openOptions, "probesize", "2000000", 0);
+    av_dict_set(&openOptions, "analyzeduration", "500000", 0);
+    int result = avformat_open_input(&session->format, session->source.c_str(), nullptr, &openOptions);
+    av_dict_free(&openOptions);
     if (result < 0) {
         setError(session, "FFmpeg could not open the video: " + ffmpegError(result));
         return false;
+    }
+    for (unsigned int i = 0; i < session->format->nb_streams; ++i) {
+        const AVMediaType type = session->format->streams[i]->codecpar->codec_type;
+        if (type == AVMEDIA_TYPE_AUDIO || type == AVMEDIA_TYPE_SUBTITLE ||
+            type == AVMEDIA_TYPE_DATA || type == AVMEDIA_TYPE_ATTACHMENT) {
+            session->format->streams[i]->discard = AVDISCARD_ALL;
+        }
     }
     result = avformat_find_stream_info(session->format, nullptr);
     if (result < 0) {
@@ -582,6 +594,7 @@ static bool applyPendingSeek(DecoderSession* session) {
         return false;
     }
     avcodec_flush_buffers(session->codec);
+    if (!session->hardwareDecoder) session->codec->skip_frame = AVDISCARD_NONREF;
     {
         std::lock_guard<std::mutex> lock(session->mutex);
         if (session->seekGeneration == generation) {
@@ -601,6 +614,17 @@ static bool drainDecoder(DecoderSession* session, bool* received) {
             return false;
         }
         *received = true;
+        if (!session->hardwareDecoder && session->codec->skip_frame != AVDISCARD_DEFAULT) {
+            const int64_t catchUpPts = frameSourceTimeUs(session, session->frame);
+            int64_t catchUpExpected = 0;
+            {
+                std::lock_guard<std::mutex> lock(session->mutex);
+                catchUpExpected = expectedSourceUsLocked(session, monotonicNs());
+            }
+            if (catchUpPts < 0 || catchUpPts >= catchUpExpected - 250000) {
+                session->codec->skip_frame = AVDISCARD_DEFAULT;
+            }
+        }
         const bool rendered = renderFrame(session, session->frame);
         av_frame_unref(session->frame);
         if (!rendered) {
