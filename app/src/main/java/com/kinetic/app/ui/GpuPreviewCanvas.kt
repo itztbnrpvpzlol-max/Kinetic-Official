@@ -208,8 +208,12 @@ fun PreviewCanvas(
     val hasEffects = activeVisualLayers.any { layer -> EffectStackRunner.hasPictureEffects(layer.effectStack) }
     val hasComplexMasks = activeVisualLayers.any { it.maskClips && it.maskPath != null }
     val hasMotionBlur = editor.compSettings.shutterAngle > 0f && activeVisualLayers.any { it.motionBlur }
+    val visibleVideoCount = editor.previewLayers.count {
+        it.visible && it.type == LayerType.VIDEO && it.uri != null
+    }
     val directVideo = videoLayers.singleOrNull()
         ?.takeIf {
+            visibleVideoCount <= 1 &&
             activeVisualLayers.lastOrNull()?.id == it.id && !it.maskClips &&
                 !hasEffects && !hasMotionBlur && canUseDirectSurfaceVideo(it)
         }
@@ -223,7 +227,7 @@ fun PreviewCanvas(
             }
             CpuPreviewCanvas(editor, Modifier.fillMaxSize(), directVideoLayerId = directVideo.id)
         }
-    } else if ((videoLayers.isNotEmpty() || hasEffects || hasMotionBlur) && supportsGles3(context) && !hasComplexMasks) {
+    } else if ((videoLayers.isNotEmpty() || visibleVideoCount > 1 || hasEffects || hasMotionBlur) && supportsGles3(context) && !hasComplexMasks) {
         // The GLES compositor handles layer composition. Untouched clips stay
         // on external-OES textures; effect-bearing clips arrive as CPU-processed
         // bitmap textures before the final composition draw.
@@ -346,7 +350,15 @@ private fun GpuCompositionPreviewCanvas(
     val videoLayers = activeVideoLayers
         .filter { failedVideoSources[it.id] != it.uri && !EffectStackRunner.hasPictureEffects(it.effectStack) }
         .take(decoderLimit)
-    val textureVideoIds = videoLayers.mapTo(HashSet<String>()) { it.id }
+    val warmVideoLayers = if (editor.playing) {
+        editor.previewLayers.filter {
+            it.visible && it.type == LayerType.VIDEO && it.uri != null &&
+                it.start > editor.time && it.start - editor.time < 0.6f &&
+                failedVideoSources[it.id] != it.uri &&
+                !EffectStackRunner.hasPictureEffects(it.effectStack)
+        }.take((decoderLimit - videoLayers.size).coerceAtLeast(0))
+    } else emptyList()
+    val textureVideoIds = (videoLayers + warmVideoLayers).mapTo(HashSet<String>()) { it.id }
     // Adjacent split segments from one source share a stable decoder/output key.
     // Whether a clip must own a private decoder is decided from the clip's whole
     // time range, never from the playhead: a key that flipped when an overlap
@@ -464,14 +476,18 @@ private fun GpuCompositionPreviewCanvas(
                 (layer.type == LayerType.VIDEO && layer.id !in textureVideoIds)
         )
         if (uri != null && layer.type == LayerType.VIDEO &&
-            layer.id in textureVideoIds && layer.visible && layer.activeAt(editor.time)
+            layer.id in textureVideoIds && layer.visible &&
+            (layer.activeAt(editor.time) || (layer.start > editor.time && layer.start - editor.time < 1.5f))
         ) {
             key("${layer.id}#warm-start") {
-                LaunchedEffect(uri, layer.srcOffset, layer.visible, compositionFps) {
-                    while (layer.visible && layer.activeAt(latestTimelineTime.value)) {
-                        val warmSourceTime = (
-                            layer.sourceElapsedAt(latestTimelineTime.value) + layer.srcOffset
-                        ).coerceAtLeast(0f)
+                LaunchedEffect(uri, layer.srcOffset, layer.visible, compositionFps, layer.activeAt(editor.time)) {
+                    while (layer.visible) {
+                        val nowT = latestTimelineTime.value
+                        val isActiveNow = layer.activeAt(nowT)
+                        if (!isActiveNow && (frames[layer.id] != null || layer.start < nowT)) break
+                        val warmSourceTime = if (isActiveNow) (
+                            layer.sourceElapsedAt(nowT) + layer.srcOffset
+                        ).coerceAtLeast(0f) else layer.srcOffset.coerceAtLeast(0f)
                         val warmFrame = MediaLoader.bitmapFor(
                             context, Uri.parse(uri), LayerType.VIDEO, warmSourceTime,
                             sampleFps = MediaLoader.CPU_PREVIEW_SAMPLE_FPS,
@@ -490,9 +506,6 @@ private fun GpuCompositionPreviewCanvas(
         }
         if (uri != null && needsBitmap) {
             key(layer.id) {
-                DisposableEffect(layer.id) {
-                    onDispose { frames.remove(layer.id) }
-                }
                 LaunchedEffect(
                     uri, layer.type, layer.start, layer.duration, layer.visible,
                     layer.srcOffset, layer.p(PropId.SPEED), qualityScale, compositionFps
@@ -910,7 +923,9 @@ private fun GpuCompositionPreviewCanvas(
                 )
                 // Video decoders output directly into SurfaceTexture-backed
                 // external GL textures and share the same ordered scene pass.
-                videoLayers.forEach { layer ->
+                val playerKeysSeen = HashSet<String>()
+                (videoLayers + warmVideoLayers).forEach { layer ->
+                    if (!playerKeysSeen.add(videoPlayerKey(layer))) return@forEach
                     key(videoPlayerKey(layer)) {
                         val uri = layer.uri
                         if (uri != null) {
@@ -929,6 +944,7 @@ private fun GpuCompositionPreviewCanvas(
                             }
                             GpuVideoPlayerLayer(
                                 editor, layer, player, view, playback, outputId,
+                                layer.id !in activeVideoLayers.mapTo(HashSet<String>()) { it.id },
                                 onDecoderFailed = { failedVideoSources[layer.id] = layer.uri.orEmpty() }
                             )
                         }
@@ -949,6 +965,7 @@ private fun GpuVideoPlayerLayer(
     surfaceView: GpuPreviewSurfaceView,
     playback: NativePlaybackEngine?,
     outputId: String,
+    warm: Boolean,
     onDecoderFailed: (String) -> Unit
 ) {
     // Use the same integrated source-time mapping as the audio engine and
@@ -990,8 +1007,16 @@ private fun GpuVideoPlayerLayer(
         }
     }
 
-    LaunchedEffect(player, layer.id, playback, layer.start, layer.srcOffset, layer.p(PropId.SPEED)) {
-        if (playback != null) {
+    LaunchedEffect(player, warm, layer.srcOffset) {
+        if (warm) {
+            player.pause()
+            player.updatePositionHint((layer.srcOffset.coerceAtLeast(0f) * 1000f).toLong())
+            player.seekTo((layer.srcOffset.coerceAtLeast(0f) * 1000f).toLong())
+        }
+    }
+
+    LaunchedEffect(player, layer.id, playback, layer.start, layer.srcOffset, layer.p(PropId.SPEED), warm) {
+        if (playback != null && !warm) {
             while (true) {
                 val clock = playback.clockSnapshot()
                 // Anchor the decoder at the clock snapshot's exact timeline time.
@@ -1030,14 +1055,16 @@ private fun GpuVideoPlayerLayer(
         }
     }
 
-    LaunchedEffect(editor.playing, layer.p(PropId.SPEED), player) {
+    LaunchedEffect(editor.playing, layer.p(PropId.SPEED), player, warm) {
+        if (warm) return@LaunchedEffect
         player.setSpeed(layer.speedAt(editor.time))
         if (editor.playing) player.play() else player.pause()
     }
 
     // Observe playhead updates inside one coroutine. Keying this effect by
     // editor.time recreated it on every frame for every video layer.
-    LaunchedEffect(editor.playing, layer.id, player, layer.start, layer.srcOffset, layer.p(PropId.SPEED)) {
+    LaunchedEffect(editor.playing, layer.id, player, layer.start, layer.srcOffset, layer.p(PropId.SPEED), warm) {
+        if (warm) return@LaunchedEffect
         var previousTimelineTime = editor.time
         // Scrubbing can emit positions faster than a decoder can seek. Cancel
         // obsolete requests immediately and let FfmpegVideoPlayer coalesce to
