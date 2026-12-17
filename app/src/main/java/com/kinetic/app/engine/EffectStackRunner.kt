@@ -14,7 +14,10 @@ import java.util.LinkedHashMap
 object EffectStackRunner {
     /** Effects that act on pictures (everything except the audio effects). */
     fun pictureEffects(stack: List<EffectInstance>): List<EffectInstance> =
-        stack.filter { it.enabled && EffectCatalog.find(it.effectId)?.audio == false }
+        stack.filter {
+            it.enabled && !it.effectId.startsWith("kinetic.motion.") &&
+                EffectCatalog.find(it.effectId)?.audio == false
+        }
 
     fun audioEffects(stack: List<EffectInstance>): List<EffectInstance> =
         stack.filter { it.enabled && EffectCatalog.find(it.effectId)?.audio == true }
