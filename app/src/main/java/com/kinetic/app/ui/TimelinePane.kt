@@ -134,7 +134,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     val dens = density.density
     var pps by remember { mutableFloatStateOf(56f) } // dp per second
     val appContext = LocalContext.current
-    val frameTypeface = remember(appContext) { ResourcesCompat.getFont(appContext, R.font.cormorant_garamond_variable) }
+    val frameTypeface = remember(appContext) { ResourcesCompat.getFont(appContext, R.font.inter_variable) }
     val hScroll = rememberScrollState()
     val layerListState = rememberLazyListState()
     var paneW by remember { mutableIntStateOf(0) }
@@ -308,27 +308,27 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 val label = frameNumber.toString()
                 val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = android.graphics.Color.WHITE
-                    textSize = 11.sp.toPx()
+                    textSize = 10.sp.toPx()
                     typeface = frameTypeface ?: Typeface.DEFAULT_BOLD
                     textAlign = Paint.Align.CENTER
                 }
-                val badgeWidth = (badgePaint.measureText(label) + 18.dp.toPx()).coerceAtLeast(34.dp.toPx())
+                val badgeWidth = (badgePaint.measureText(label) + 14.dp.toPx()).coerceAtLeast(34.dp.toPx())
                 val badgeTop = 28.dp.toPx()
                 drawRoundRect(KColors.Accent, Offset(x - badgeWidth / 2f, badgeTop),
-                    Size(badgeWidth, 20.dp.toPx()), CornerRadius(6.dp.toPx()))
-                drawContext.canvas.nativeCanvas.drawText(label, x, badgeTop + 14.dp.toPx(), badgePaint)
-                drawLine(KColors.Accent, Offset(x, 56.dp.toPx()), Offset(x, size.height), 2.dp.toPx())
+                    Size(badgeWidth, 18.dp.toPx()), CornerRadius(5.dp.toPx()))
+                drawContext.canvas.nativeCanvas.drawText(label, x, badgeTop + 12.5.dp.toPx(), badgePaint)
+                drawLine(KColors.Accent, Offset(x, 54.dp.toPx()), Offset(x, size.height), 1.dp.toPx())
                 val pointer = Path().apply {
-                    moveTo(x - 8.dp.toPx(), 48.dp.toPx())
-                    lineTo(x + 8.dp.toPx(), 48.dp.toPx())
-                    lineTo(x, 59.dp.toPx())
+                    moveTo(x - 6.dp.toPx(), 47.dp.toPx())
+                    lineTo(x + 6.dp.toPx(), 47.dp.toPx())
+                    lineTo(x, 55.dp.toPx())
                     close()
                 }
                 drawPath(pointer, KColors.Accent)
                 for (stripe in -1..1) {
-                    val y = 50.dp.toPx() + stripe * 3.dp.toPx()
-                    val half = (8f - (y - 48.dp.toPx()) * 0.72f).coerceAtLeast(1f).dp.toPx()
-                    drawLine(Color.White.copy(alpha = 0.9f), Offset(x - half, y), Offset(x + half, y), 1.dp.toPx())
+                    val y = 48.dp.toPx() + stripe * 2.5.dp.toPx()
+                    val half = (6f - (y - 47.dp.toPx()) * 0.72f).coerceAtLeast(1f).dp.toPx()
+                    drawLine(Color.White.copy(alpha = 0.9f), Offset(x - half, y), Offset(x + half, y), 0.7.dp.toPx())
                 }
             }
         }
@@ -362,7 +362,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
 private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp) {
     val dens = LocalDensity.current.density
     val appContext = LocalContext.current
-    val frameTypeface = remember(appContext) { ResourcesCompat.getFont(appContext, R.font.cormorant_garamond_variable) }
+    val frameTypeface = remember(appContext) { ResourcesCompat.getFont(appContext, R.font.inter_variable) }
     val fps = (1f / editor.frame).roundToInt().coerceAtLeast(1)
     val textPaint = remember(frameTypeface) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF9D9D9D.toInt(); typeface = frameTypeface ?: Typeface.create("serif", Typeface.BOLD) }
