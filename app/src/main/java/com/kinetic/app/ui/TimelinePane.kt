@@ -90,7 +90,6 @@ import com.kinetic.app.model.Layer
 import com.kinetic.app.model.LayerType
 import com.kinetic.app.model.PropId
 import com.kinetic.app.model.isDescendantOf
-import com.kinetic.app.model.sourceElapsedAt
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -888,7 +887,7 @@ private fun Clip(editor: EditorState, layer: Layer, pps: Float, selected: Boolea
             } else floatArrayOf(0f, 0.25f, 0.5f, 0.75f)
             buildList {
                 for (fraction in fractions) {
-                    var sourceTime = layer.srcOffset + layer.sourceElapsedAt(layer.start + layer.duration * fraction)
+                    var sourceTime = layer.sourceTimeAt(layer.start + layer.duration * fraction, 1f / editor.fps)
                     if (layer.srcLength.isFinite()) {
                         sourceTime = sourceTime.coerceAtMost((layer.srcLength - 0.05f).coerceAtLeast(0f))
                     }
