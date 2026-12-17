@@ -114,7 +114,8 @@ internal object KineticCustomEffects {
                         cos((ny * f * relativeX - seed * 0.73f) * twoPi - phase * 0.61f) * a
                 }
                 noise /= totalAmplitude.coerceAtLeast(0.0001f)
-                val blob = ((noise + 0.18f) / 0.36f).coerceIn(0f, 1f)
+                val edgeWidth = (value(effect, "source_blur", time, 0.088f) * 2f).coerceAtLeast(0.02f)
+                val blob = ((noise + edgeWidth) / (2f * edgeWidth)).coerceIn(0f, 1f)
                 val sourcePixel = input[y * w + x]
                 val alpha = Color.alpha(sourcePixel)
                 val sr = Color.red(sourcePixel) / 255f
