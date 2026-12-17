@@ -82,10 +82,10 @@ internal class ExportFrameRenderer(
         (layer.p(PropId.OPACITY).valueAt(time) * 2.55f).toInt().coerceIn(0, 255)
 
     private fun drawAdjustment(layer: Layer, time: Float) {
-        val stack = EffectStackRunner.pictureEffects(layer.effectStack).take(12)
+        val stack = EffectStackRunner.visualEffects(layer.effectStack).take(12)
         if (stack.isEmpty()) return
         val processed = EffectStackRunner.processBitmap(
-            bitmap, stack, time, time - layer.start, fps.toFloat(), COMP_W, COMP_H, adjustment = true, cacheResult = false
+            bitmap, stack, time, time - layer.start, fps.toFloat(), COMP_W, COMP_H, adjustment = true, cacheResult = false, historyScope = layer.id
         ) ?: return
         try {
             paint.reset()
@@ -105,11 +105,11 @@ internal class ExportFrameRenderer(
     }
 
     private fun applyEffects(layer: Layer, piece: Piece, time: Float): Piece {
-        val stack = EffectStackRunner.pictureEffects(layer.effectStack).take(12)
+        val stack = EffectStackRunner.visualEffects(layer.effectStack).take(12)
         if (stack.isEmpty()) return piece
         val effected = EffectStackRunner.processBitmapGrown(
             piece.bitmap, stack, time, time - layer.start, fps.toFloat(),
-            layer.width, layer.height, MAX_EFFECT_PIXELS, cacheResult = false
+            layer.width, layer.height, MAX_EFFECT_PIXELS, cacheResult = false, historyScope = layer.id
         ) ?: return piece
         val d = piece.dest
         return Piece(
@@ -186,7 +186,7 @@ internal class ExportFrameRenderer(
 
     private fun drawLayer(layer: Layer, time: Float) {
         if (layer.type == LayerType.IMAGE) {
-            val stack = EffectStackRunner.pictureEffects(layer.effectStack).take(12)
+            val stack = EffectStackRunner.visualEffects(layer.effectStack).take(12)
             if (stack.isNotEmpty() && !EffectStackRunner.isTimeDependent(stack) && !MotionBlur.effectsAnimated(layer)) {
                 val key = buildString {
                     append(layer.uri.orEmpty()).append('|')
