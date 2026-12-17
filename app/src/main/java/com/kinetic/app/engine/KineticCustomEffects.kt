@@ -26,9 +26,15 @@ internal object KineticCustomEffects {
     private data class FeedbackState(val bitmap: Bitmap, val frame: Int, val steps: Int)
     private val historyLock = Any()
     private val history = LinkedHashMap<String, FeedbackState>(16, 0.75f, true)
-    private const val MAX_HISTORY_LAYERS = 18
+    private const val MAX_HISTORY_LAYERS = 12
+    private const val MAX_HISTORY_BYTES = 64L * 1024L * 1024L
+    private var historyBytes = 0L
 
-    fun clearHistory() = synchronized(historyLock) { history.clear() }
+    fun clearHistory() = synchronized(historyLock) {
+        history.values.forEach { if (!it.bitmap.isRecycled) it.bitmap.recycle() }
+        history.clear()
+        historyBytes = 0L
+    }
 
     fun raster(
         source: Bitmap,
@@ -218,6 +224,8 @@ internal object KineticCustomEffects {
         val shiftX = value(effect, "bubble_shift_x", time, 0f) + value(effect, "bubble_speed_x", time, 0f) * time
         val shiftY = value(effect, "bubble_shift_y", time, 0f) + value(effect, "bubble_speed_y", time, 0.07f) * time
         val phase = effect.seed * 0.173f
+        val bubbleOctaves = value(effect, "bubble_octaves", time, 1f).toInt().coerceIn(1, 10)
+        val bubbleSeed = value(effect, "bubble_seed", time, 0.123f)
         val centerX = w / 2f
         val centerY = h / 2f
         val zDist = value(effect, "z_dist", time, 0.95f).coerceAtLeast(0.001f)
@@ -245,8 +253,16 @@ internal object KineticCustomEffects {
                 if (bubble) {
                     val nx = x.toFloat() / w
                     val ny = y.toFloat() / h
-                    px += (sin((ny * frequency * 2f * PI.toFloat() * relX) + shiftX + phase) * amount).toInt()
-                    py += (cos((nx * frequency * 2f * PI.toFloat()) + shiftY - phase) * amount).toInt()
+                    var warpX = 0f
+                    var warpY = 0f
+                    for (octave in 0 until bubbleOctaves) {
+                        val octaveScale = (1 shl octave).toFloat()
+                        val octaveAmp = 1f / octaveScale
+                        warpX += sin((ny * frequency * octaveScale * 2f * PI.toFloat() * relX) + shiftX + phase + bubbleSeed * octave) * octaveAmp
+                        warpY += cos((nx * frequency * octaveScale * 2f * PI.toFloat()) + shiftY - phase - bubbleSeed * octave) * octaveAmp
+                    }
+                    px += (warpX * amount).toInt()
+                    py += (warpY * amount).toInt()
                 }
                 px = px.coerceIn(0, w - 1)
                 py = py.coerceIn(0, h - 1)
@@ -281,12 +297,19 @@ internal object KineticCustomEffects {
         val snapshot = runCatching { output.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
         if (snapshot != null) synchronized(historyLock) {
             val old = history.remove(key)
+            if (old != null) {
+                historyBytes -= old.bitmap.allocationByteCount.toLong()
+                if (!old.bitmap.isRecycled) old.bitmap.recycle()
+            }
             history[key] = FeedbackState(snapshot, frame, if (old != null && frame == old.frame + 1) old.steps + 1 else 1)
-            while (history.size > MAX_HISTORY_LAYERS) {
+            historyBytes += snapshot.allocationByteCount.toLong()
+            while (history.size > MAX_HISTORY_LAYERS || historyBytes > MAX_HISTORY_BYTES) {
                 val iterator = history.entries.iterator()
                 if (!iterator.hasNext()) break
-                iterator.next()
+                val evicted = iterator.next().value
                 iterator.remove()
+                historyBytes -= evicted.bitmap.allocationByteCount.toLong()
+                if (!evicted.bitmap.isRecycled) evicted.bitmap.recycle()
             }
         }
         return output
