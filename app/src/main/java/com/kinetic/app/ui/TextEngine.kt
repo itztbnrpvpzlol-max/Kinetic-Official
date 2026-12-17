@@ -36,12 +36,10 @@ import kotlin.math.sqrt
  * Handles multi-line layout, fonts, fill/stroke/gradient, text-on-mask-path and Flow animators.
  */
 internal object TextEngine {
-    /** Display names for the app's serif-led text families. */
+    /** Font families available to text layers. */
     val fonts: List<Pair<String, String>> = listOf(
-        "Default" to "cormorant",
-        "Cormorant Garamond" to "cormorant",
-        "Serif" to "serif",
-        "Cursive" to "cursive"
+        "Default" to "inter",
+        "Inter" to "inter"
     )
     val weights: List<Pair<String, Int>> = listOf(
         "Thin" to 100, "Light" to 300, "Regular" to 400, "Medium" to 500,
@@ -54,14 +52,14 @@ internal object TextEngine {
     @Volatile private var brandTypeface: Typeface? = null
 
     fun installBrandTypeface(context: Context) {
-        brandTypeface = ResourcesCompat.getFont(context.applicationContext, R.font.cormorant_garamond_variable)
+        brandTypeface = ResourcesCompat.getFont(context.applicationContext, R.font.inter_variable)
         synchronized(typefaceCache) { typefaceCache.clear() }
     }
 
     fun typeface(style: TextStyle): Typeface = synchronized(typefaceCache) {
         typefaceCache.getOrPut("${style.font}|${style.weight}|${style.italic}") {
-            val family = fonts.firstOrNull { it.first == style.font }?.second ?: "cormorant"
-            val base = if (family == "cormorant") {
+            val family = fonts.firstOrNull { it.first == style.font }?.second ?: "inter"
+            val base = if (family == "inter") {
                 brandTypeface ?: Typeface.create("serif", Typeface.NORMAL)
             } else Typeface.create(family, Typeface.NORMAL)
             if (Build.VERSION.SDK_INT >= 28) Typeface.create(base, style.weight, style.italic)
