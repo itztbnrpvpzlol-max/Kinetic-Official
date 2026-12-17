@@ -866,7 +866,7 @@ private fun Clip(editor: EditorState, layer: Layer, pps: Float, selected: Boolea
     var previewDuration by remember(layer.id, layer.start, layer.duration) { mutableFloatStateOf(layer.duration) }
     var clipRootX by remember(layer.id) { mutableFloatStateOf(0f) }
     var thumbnails by remember(
-        layer.uri, layer.type, layer.duration, layer.srcOffset, layer.p(PropId.SPEED)
+        layer.uri, layer.type, layer.duration, layer.srcOffset, layer.p(PropId.SPEED), layer.reverse
     ) { mutableStateOf<List<Bitmap>>(emptyList()) }
     LaunchedEffect(
         layer.uri, layer.type, layer.duration, layer.srcOffset, layer.p(PropId.SPEED), editor.playing
