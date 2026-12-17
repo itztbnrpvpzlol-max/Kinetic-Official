@@ -235,7 +235,7 @@ private object KineticMotionEffects {
             slider("saturation", "Saturation", 1f, 0f, 10f),
             slider("scale_by_source", "Scale By Source", 0f, 0f, 1f),
             slider("scale_by_src_amp", "Scale By Src Amp", 1f, 0f, 10f),
-            slider("mix_with_source", "Mix With Source", 0f, 0f, 1f),
+            slider("mix_with_source", "Mix With Source", 0f, 0f, 1f)),
         customEffect("temporal.feedback", "Feedback", "Time", EffectCategories.MOTION,
             slider("max_steps", "Max Steps", 15f, 2f, 100f, 0),
             slider("prev_brightness", "Prev Brightness", 0.8f, 0f, 2f),
