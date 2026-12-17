@@ -2,6 +2,8 @@ package com.kinetic.app.ui
 
 import android.graphics.Bitmap
 import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.core.content.res.ResourcesCompat
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -78,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kinetic.app.R
 import com.kinetic.app.data.MediaLoader
 import com.kinetic.app.data.MediaWorkers
 import com.kinetic.app.model.EditorState
@@ -129,6 +132,8 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val dens = density.density
     var pps by remember { mutableFloatStateOf(56f) } // dp per second
+    val appContext = LocalContext.current
+    val frameTypeface = remember(appContext) { ResourcesCompat.getFont(appContext, R.font.cormorant_garamond_variable) }
     val hScroll = rememberScrollState()
     val layerListState = rememberLazyListState()
     var paneW by remember { mutableIntStateOf(0) }
@@ -303,7 +308,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = android.graphics.Color.WHITE
                     textSize = 11.sp.toPx()
-                    typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
+                    typeface = frameTypeface ?: Typeface.DEFAULT_BOLD
                     textAlign = Paint.Align.CENTER
                 }
                 val badgeWidth = (badgePaint.measureText(label) + 18.dp.toPx()).coerceAtLeast(34.dp.toPx())
@@ -355,9 +360,11 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
 @Composable
 private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp) {
     val dens = LocalDensity.current.density
+    val appContext = LocalContext.current
+    val frameTypeface = remember(appContext) { ResourcesCompat.getFont(appContext, R.font.cormorant_garamond_variable) }
     val fps = (1f / editor.frame).roundToInt().coerceAtLeast(1)
-    val textPaint = remember {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF9D9D9D.toInt(); typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL) }
+    val textPaint = remember(frameTypeface) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF9D9D9D.toInt(); typeface = frameTypeface ?: Typeface.DEFAULT_SERIF }
     }
     Canvas(
         Modifier.width(contentW).fillMaxHeight()
@@ -379,7 +386,7 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp)
         val labelStep = when {
             framePx >= 8f -> 5
             framePx >= 3f -> fps
-            framePx >= 1.2f -> fps * 2
+            framePx >= 1.2f -> fps
             else -> fps * 5
         }.coerceAtLeast(1)
         val tick = Color(0xFF414141)
