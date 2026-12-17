@@ -12,7 +12,6 @@ import kotlin.math.roundToInt
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("kinetic_prefs", Context.MODE_PRIVATE)
     companion object {
-        val TIME_FORMATS = listOf("00:00", "Frames", "Timecode")
         val PREVIEW_QUALITIES = listOf("Auto", "Full", "Half", "Quarter")
         val INTERFACE_SIZES = listOf(
             "Smaller (70%)" to 0.70f,
@@ -23,7 +22,6 @@ class AppSettings(context: Context) {
         )
     }
     var lastComp by mutableStateOf(loadComp()); private set
-    var timeFormat by mutableIntStateOf(prefs.getInt("timeFormat", 0)); private set
     var snap by mutableStateOf(prefs.getBoolean("snap", true)); private set
     var loop by mutableStateOf(prefs.getBoolean("loop", false)); private set
     var previewQualityIndex by mutableIntStateOf(prefs.getInt("previewQualityIndex", 0).coerceIn(0, 3)); private set
@@ -45,7 +43,6 @@ class AppSettings(context: Context) {
             .putFloat("compDur", lastComp.duration).putLong("compBg", lastComp.background)
             .putFloat("compShutterAngle", lastComp.shutterAngle).apply()
     }
-    fun updateTimeFormat(i: Int) { timeFormat = i; prefs.edit().putInt("timeFormat", i).apply() }
     fun updateSnap(v: Boolean) { snap = v; prefs.edit().putBoolean("snap", v).apply() }
     fun updateLoop(v: Boolean) { loop = v; prefs.edit().putBoolean("loop", v).apply() }
     fun updatePreviewQuality(i: Int) { previewQualityIndex = i.coerceIn(0, 3); prefs.edit().putInt("previewQualityIndex", previewQualityIndex).apply() }
@@ -55,12 +52,5 @@ class AppSettings(context: Context) {
         prefs.edit().putFloat("interfaceScale", interfaceScale).apply()
     }
     val fps: Int get() = lastComp.fps
-    fun formatTime(t: Float): String {
-        val total = t.coerceAtLeast(0f)
-        return when (timeFormat) {
-            1 -> "\${(total * fps).roundToInt()}f"
-            2 -> { val s = total.toInt(); val f = ((total - s) * fps).toInt(); fmt("%02d:%02d:%02d", s / 60, s % 60, f) }
-            else -> { val s = total.toInt(); fmt("%02d:%02d", s / 60, s % 60) }
-        }
-    }
-}
+    /** Timeline and transport values are always displayed as absolute frame numbers. */
+    fun formatTime(t: Float): String = (t.coerceAtLeast(0f) * fps).roundToInt().toString()}
