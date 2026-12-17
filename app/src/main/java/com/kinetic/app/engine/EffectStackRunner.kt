@@ -28,15 +28,19 @@ object EffectStackRunner {
     fun temporalEffects(stack: List<EffectInstance>): List<EffectInstance> =
         stack.filter { it.enabled && it.effectId.startsWith("kinetic.temporal.") }
 
+    /** Every enabled visual effect except transform-only effects handled by the layer matrix. */
+    fun visualEffects(stack: List<EffectInstance>): List<EffectInstance> =
+        stack.filter { it.enabled && !it.effectId.startsWith("kinetic.motion.") &&
+            EffectCatalog.find(it.effectId)?.audio == false }
+
     fun audioEffects(stack: List<EffectInstance>): List<EffectInstance> =
         stack.filter { it.enabled && EffectCatalog.find(it.effectId)?.audio == true }
 
-    fun hasPictureEffects(stack: List<EffectInstance>): Boolean =
-        pictureEffects(stack).isNotEmpty() || rasterEffects(stack).isNotEmpty() || temporalEffects(stack).isNotEmpty()
+    fun hasPictureEffects(stack: List<EffectInstance>): Boolean = visualEffects(stack).isNotEmpty()
 
     /** True when the picture output can change from one frame to the next on its own. */
     fun isTimeDependent(stack: List<EffectInstance>): Boolean =
-        (pictureEffects(stack) + rasterEffects(stack) + temporalEffects(stack)).any { effect ->
+        visualEffects(stack).any { effect ->
             effect.parameterKeys.values.any { it.isNotEmpty() } ||
                 effect.effectId.startsWith("kinetic.temporal.") ||
                 EffectCatalog.find(effect.effectId)?.sourceCategory in TIME_DEPENDENT_SOURCES
@@ -145,6 +149,7 @@ object EffectStackRunner {
         // instead of recycling bitmaps that another render thread may be copying.
         effectBitmapCache.clear()
         effectBitmapCacheBytes = 0L
+        KineticCustomEffects.clearHistory()
     }
 
     private val directBuffers = object : ThreadLocal<ByteBuffer?>() {}
