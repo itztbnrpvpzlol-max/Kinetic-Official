@@ -1208,13 +1208,18 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
                             keys.map { key -> key.copy(t = retimeTime(key.t)) }.sortedBy { it.t }
                         })
                     }
-                    current.copy(
+                    val nextLayer = current.copy(
                         start = newStart,
                         duration = (newEnd - newStart).coerceAtLeast(frame),
                         speed = current.speed * actualFactor,
                         props = nextProps,
                         effectStack = nextEffects
                     )
+                    if (current.reverse) {
+                        val originalHighSource = current.srcOffset + current.sourceElapsedAt(current.end)
+                        val retimedSourceSpan = nextLayer.sourceElapsedAt(nextLayer.end)
+                        nextLayer.copy(srcOffset = (originalHighSource - retimedSourceSpan).coerceAtLeast(0f))
+                    } else nextLayer
                 }
             }
         }
@@ -1238,7 +1243,12 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
                 val eps = frame / 2f
                 updateLayer(owner.id, push = false) { current ->
                     val updated = current.p(PropId.SPEED).withValueAt(editTime, target, eps)
-                    current.copy(props = current.props + (PropId.SPEED to updated))
+                    val nextLayer = current.copy(props = current.props + (PropId.SPEED to updated))
+                    if (current.reverse) {
+                        val originalHighSource = current.srcOffset + current.sourceElapsedAt(current.end)
+                        val retimedSourceSpan = nextLayer.sourceElapsedAt(nextLayer.end)
+                        nextLayer.copy(srcOffset = (originalHighSource - retimedSourceSpan).coerceAtLeast(0f))
+                    } else nextLayer
                 }
             } else {
                 // A non-animated speed change remains a whole-layer retime.
