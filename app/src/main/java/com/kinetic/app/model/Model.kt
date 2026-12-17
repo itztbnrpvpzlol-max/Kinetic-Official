@@ -9,6 +9,12 @@ import com.kinetic.app.engine.EffectCatalog
 import com.kinetic.app.engine.EffectKeyframes
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.asin
+import kotlin.math.floor
+import kotlin.math.exp
+import kotlin.math.PI
 
 private val compWState = androidx.compose.runtime.mutableFloatStateOf(1920f)
 private val compHState = androidx.compose.runtime.mutableFloatStateOf(1080f)
@@ -1035,6 +1041,104 @@ fun localPositionUnderParent(layer: Layer, newParent: Layer?, t: Float, byId: Ma
 private fun Layer.transformValue(id: PropId, time: Float, fallback: Float): Float =
     p(id).valueAt(time).takeIf { it.isFinite() } ?: fallback
 
+private data class MotionTransform(
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val rotation: Float = 0f,
+    val scaleX: Float = 1f,
+    val scaleY: Float = 1f,
+    val axisAngle: Float = 0f
+)
+
+private fun motionNoise(index: Int, seed: Int): Float {
+    val value = sin(index * 127.1 + seed * 311.7) * 43758.5453
+    return ((value - floor(value)) * 2.0 - 1.0).toFloat()
+}
+
+private fun smoothMotionNoise(position: Float, seed: Int): Float {
+    val index = floor(position).toInt()
+    val fraction = position - index
+    val smooth = fraction * fraction * (3f - 2f * fraction)
+    val a = motionNoise(index, seed)
+    val b = motionNoise(index + 1, seed)
+    return a + (b - a) * smooth
+}
+
+private fun motionWave(phase: Float, triangle: Boolean): Float {
+    val value = sin(phase.toDouble()).toFloat()
+    return if (triangle) (2f / PI.toFloat()) * asin(value.coerceIn(-1f, 1f)) else value
+}
+
+/** Evaluates Kinetic's transform-based Motion effects without allocating bitmaps. */
+private fun Layer.motionTransformAt(time: Float): MotionTransform {
+    if (time < start || time > end || effectStack.isEmpty()) return MotionTransform()
+    val local = (time - start).coerceAtLeast(0f)
+    var dx = 0f
+    var dy = 0f
+    var rotation = 0f
+    var sx = 1f
+    var sy = 1f
+    var axisAngle = 0f
+    for (effect in effectStack) {
+        if (!effect.enabled) continue
+        fun p(key: String, default: Float) = effect.parameterAt(key, time, default)
+        when (effect.effectId) {
+            "kinetic.motion.oscillate" -> {
+                val wave = motionWave((2f * PI.toFloat() * p("frequency", 1f) * local) + Math.toRadians(p("phase", 0f).toDouble()).toFloat(), p("waveform", 0f) >= 0.5f)
+                val angle = Math.toRadians(p("angle", 0f).toDouble()).toFloat()
+                val distance = p("amplitude", 24f) * wave
+                dx += cos(angle) * distance
+                dy += sin(angle) * distance
+            }
+            "kinetic.motion.jolt" -> {
+                val frequency = p("frequency", 3f).coerceAtLeast(0.1f)
+                val phase = local * frequency
+                val step = floor(phase).toInt()
+                val decay = exp(-((phase - step) * p("decay", 5f)).toDouble()).toFloat()
+                val angle = Math.toRadians(p("angle", 0f).toDouble()).toFloat()
+                val distance = motionNoise(step, effect.seed) * p("amplitude", 28f) * decay
+                dx += cos(angle) * distance
+                dy += sin(angle) * distance
+            }
+            "kinetic.motion.swing" -> {
+                val phase = 2f * PI.toFloat() * p("frequency", 1f) * local +
+                    Math.toRadians(p("phase", 0f).toDouble()).toFloat()
+                rotation += p("angle", 20f) * sin(phase)
+            }
+            "kinetic.motion.spin" -> {
+                rotation += p("phase", 0f) + p("speed", 180f) * local
+            }
+            "kinetic.motion.camera_shake" -> {
+                val frequency = p("frequency", 8f).coerceAtLeast(0.1f)
+                val noiseX = smoothMotionNoise(local * frequency, effect.seed)
+                val noiseY = smoothMotionNoise(local * frequency + 19.37f, effect.seed xor 0x5A17)
+                val smoothness = p("smoothness", 0.65f).coerceIn(0f, 1f)
+                val mix = 1f - smoothness
+                dx += noiseX * p("position", 18f) * mix
+                dy += noiseY * p("position", 18f) * mix
+                rotation += smoothMotionNoise(local * frequency + 41.2f, effect.seed xor 0x17A5) *
+                    p("rotation", 2f) * mix
+            }
+            "kinetic.motion.pulse_size" -> {
+                val phase = 2f * PI.toFloat() * p("frequency", 1.5f) * local +
+                    Math.toRadians(p("phase", 0f).toDouble()).toFloat()
+                val wave = motionWave(phase, p("waveform", 0f) >= 0.5f)
+                val factor = (1f + p("amount", 10f) * wave / 100f).coerceAtLeast(0.01f)
+                sx *= factor
+                sy *= factor
+            }
+            "kinetic.motion.stretch_axis" -> {
+                val phase = 2f * PI.toFloat() * p("frequency", 1f) * local +
+                    Math.toRadians(p("phase", 0f).toDouble()).toFloat()
+                val factor = (1f + p("amount", 25f) * sin(phase) / 100f).coerceAtLeast(0.01f)
+                sx *= factor
+                axisAngle = p("angle", 0f)
+            }
+        }
+    }
+    return MotionTransform(dx, dy, rotation, sx, sy, axisAngle)
+}
+
 fun layerMatrixInto(
     layer: Layer,
     t: Float,
@@ -1050,6 +1154,7 @@ fun layerMatrixInto(
         val cam = activeCamera(byId, t)
         if (cam != null) { cameraLayerMatrix(layer, cam, t, byId, depth, out); return }
     }
+    val motion = layer.motionTransformAt(t)
     out.reset()
     out.postTranslate(-layer.transformValue(PropId.ANCHOR_X, t, layer.width / 2f),
         -layer.transformValue(PropId.ANCHOR_Y, t, layer.height / 2f))
@@ -1060,17 +1165,19 @@ fun layerMatrixInto(
         camera.translate(0f, 0f, layer.transformValue(PropId.POS_Z, t, 0f))
         camera.rotateX(layer.transformValue(PropId.ROTATION_X, t, 0f))
         camera.rotateY(layer.transformValue(PropId.ROTATION_Y, t, 0f))
-        camera.rotateZ(layer.transformValue(PropId.ROTATION, t, 0f))
+        camera.rotateZ(layer.transformValue(PropId.ROTATION, t, 0f) + motion.rotation)
         camera.getMatrix(cameraMatrix)
         camera.restore()
         out.postConcat(cameraMatrix)
     } else {
-        out.postRotate(layer.transformValue(PropId.ROTATION, t, 0f))
+        out.postRotate(layer.transformValue(PropId.ROTATION, t, 0f) + motion.rotation)
     }
-    out.postScale(layer.transformValue(PropId.SCALE_X, t, 100f) / 100f,
-        layer.transformValue(PropId.SCALE_Y, t, 100f) / 100f)
-    out.postTranslate(layer.transformValue(PropId.POS_X, t, COMP_W / 2f),
-        layer.transformValue(PropId.POS_Y, t, COMP_H / 2f))
+    if (motion.axisAngle != 0f) out.postRotate(motion.axisAngle)
+    out.postScale(layer.transformValue(PropId.SCALE_X, t, 100f) / 100f * motion.scaleX,
+        layer.transformValue(PropId.SCALE_Y, t, 100f) / 100f * motion.scaleY)
+    if (motion.axisAngle != 0f) out.postRotate(-motion.axisAngle)
+    out.postTranslate(layer.transformValue(PropId.POS_X, t, COMP_W / 2f) + motion.x,
+        layer.transformValue(PropId.POS_Y, t, COMP_H / 2f) + motion.y)
     val parent = layer.parentId?.let { byId[it] }
     if (parent != null && parent.id != layer.id && depth < 16) {
         val parentMatrix = scratch.getOrPut(depth + 1) { Matrix() }
@@ -1085,6 +1192,7 @@ fun layerMatrixInto(
 fun layerMatrix(layer: Layer, t: Float, byId: Map<String, Layer>, depth: Int = 0): Matrix {
     val m = Matrix()
     if (layer.type == LayerType.PARTICULAR) return m
+    val motion = layer.motionTransformAt(t)
     if (layer.is3D && layer.type != LayerType.CAMERA) {
         val cam = activeCamera(byId, t)
         if (cam != null) { cameraLayerMatrix(layer, cam, t, byId, depth, m); return m }
@@ -1098,17 +1206,19 @@ fun layerMatrix(layer: Layer, t: Float, byId: Map<String, Layer>, depth: Int = 0
         camera.translate(0f, 0f, layer.transformValue(PropId.POS_Z, t, 0f))
         camera.rotateX(layer.transformValue(PropId.ROTATION_X, t, 0f))
         camera.rotateY(layer.transformValue(PropId.ROTATION_Y, t, 0f))
-        camera.rotateZ(layer.transformValue(PropId.ROTATION, t, 0f))
+        camera.rotateZ(layer.transformValue(PropId.ROTATION, t, 0f) + motion.rotation)
         camera.getMatrix(cameraMatrix)
         camera.restore()
         m.postConcat(cameraMatrix)
     } else {
-        m.postRotate(layer.transformValue(PropId.ROTATION, t, 0f))
+        m.postRotate(layer.transformValue(PropId.ROTATION, t, 0f) + motion.rotation)
     }
-    m.postScale(layer.transformValue(PropId.SCALE_X, t, 100f) / 100f,
-        layer.transformValue(PropId.SCALE_Y, t, 100f) / 100f)
-    m.postTranslate(layer.transformValue(PropId.POS_X, t, COMP_W / 2f),
-        layer.transformValue(PropId.POS_Y, t, COMP_H / 2f))
+    if (motion.axisAngle != 0f) m.postRotate(motion.axisAngle)
+    m.postScale(layer.transformValue(PropId.SCALE_X, t, 100f) / 100f * motion.scaleX,
+        layer.transformValue(PropId.SCALE_Y, t, 100f) / 100f * motion.scaleY)
+    if (motion.axisAngle != 0f) m.postRotate(-motion.axisAngle)
+    m.postTranslate(layer.transformValue(PropId.POS_X, t, COMP_W / 2f) + motion.x,
+        layer.transformValue(PropId.POS_Y, t, COMP_H / 2f) + motion.y)
     val parent = layer.parentId?.let { byId[it] }
     if (parent != null && depth < 16) {
         val pm = layerMatrix(parent, t, byId, depth + 1)
