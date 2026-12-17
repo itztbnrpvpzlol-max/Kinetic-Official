@@ -55,7 +55,10 @@ internal data class EffectControlSpec(
     val suffix: String = "", val choices: List<Pair<String, Float>> = emptyList(),
     val toggle: Boolean = false,
     /** Display multiplier: min, max, step and values stay in stored units; the bar shows value * scale. */
-    val scale: Float = 1f
+    val scale: Float = 1f,
+    /** Base EffectCraft parameter id for an RGBA colour edited as one colour value. */
+    val colorGroup: String? = null,
+    val colorDefaults: List<Float> = emptyList()
 )
 
 private fun niceStep(range: Float, decimals: Int): Float {
@@ -77,9 +80,10 @@ private fun controlsForParam(p: EcParam): List<EffectControlSpec> = when (p.kind
     EcKind.POINT, EcKind.POINT3 -> p.components.map { c ->
         EffectControlSpec(p.name + c.suffix, c.key, p.min, p.max, 0.01f, c.default, 1, "%", scale = 100f)
     }
-    EcKind.COLOR -> p.components.map { c ->
-        EffectControlSpec(p.name + c.suffix, c.key, 0f, 1f, 0.01f, c.default, 2)
-    }
+    EcKind.COLOR -> listOf(
+        EffectControlSpec(p.name, p.id, 0f, 1f, 0.01f, p.defaults.firstOrNull() ?: 0f, 2,
+            colorGroup = p.id, colorDefaults = p.defaults)
+    )
     EcKind.PERCENT -> listOf(EffectControlSpec(p.name, p.id, p.min, p.max, niceStep(p.max - p.min, p.decimals), p.defaults.firstOrNull() ?: 0f, p.decimals, "%"))
     EcKind.ANGLE -> listOf(EffectControlSpec(p.name, p.id, p.min, p.max, niceStep(p.max - p.min, p.decimals), p.defaults.firstOrNull() ?: 0f, p.decimals, "°"))
     EcKind.PIXELS -> listOf(EffectControlSpec(p.name, p.id, p.min, p.max, niceStep(p.max - p.min, p.decimals), p.defaults.firstOrNull() ?: 0f, p.decimals, " px"))
@@ -241,12 +245,49 @@ private fun EffectParameterLine(
     selected: Boolean, onSelect: () -> Unit
 ) {
     val current by remember(effect, spec) { derivedStateOf { effect.parameterAt(spec.key, editor.time, spec.default) } }
-    val animated = effect.parameterKeys[spec.key].orEmpty().isNotEmpty()
+    val colorGroup = spec.colorGroup
+    val colorKeys = colorGroup?.let { listOf("$it.r", "$it.g", "$it.b", "$it.a") }.orEmpty()
+    val animated = if (colorGroup != null) colorKeys.any { effect.parameterKeys[it].orEmpty().isNotEmpty() }
+        else effect.parameterKeys[spec.key].orEmpty().isNotEmpty()
     val rowShape = RoundedCornerShape(6.dp)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.weight(1f)) {
             when {
+                colorGroup != null -> {
+                    val defaults = spec.colorDefaults
+                    fun component(index: Int, suffix: String, fallback: Float): Float =
+                        effect.parameterAt("$colorGroup.$suffix", editor.time, defaults.getOrElse(index) { fallback }).coerceIn(0f, 1f)
+                    val argb = android.graphics.Color.argb(
+                        (component(3, "a", 1f) * 255f).toInt(),
+                        (component(0, "r", 0f) * 255f).toInt(),
+                        (component(1, "g", 0f) * 255f).toInt(),
+                        (component(2, "b", 0f) * 255f).toInt()
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().height(38.dp).clip(rowShape)
+                            .background(if (selected) KColors.Accent else KColors.Bg)
+                            .border(1.dp, if (selected) KColors.Accent else KColors.Line, rowShape)
+                            .clickable {
+                                onSelect()
+                                ColorPickerDialog(argb, onDismiss = {}) { picked ->
+                                    editor.beginEdit()
+                                    editor.updateEffectParameter(layer.id, effect.id, "$colorGroup.r", android.graphics.Color.red(picked) / 255f)
+                                    editor.updateEffectParameter(layer.id, effect.id, "$colorGroup.g", android.graphics.Color.green(picked) / 255f)
+                                    editor.updateEffectParameter(layer.id, effect.id, "$colorGroup.b", android.graphics.Color.blue(picked) / 255f)
+                                    editor.updateEffectParameter(layer.id, effect.id, "$colorGroup.a", android.graphics.Color.alpha(picked) / 255f)
+                                }
+                            }.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(spec.label, color = if (selected) Color.White else KColors.Text, fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(Color(argb))
+                            .border(1.dp, KColors.Dim, RoundedCornerShape(6.dp)))
+                        Spacer(Modifier.width(8.dp))
+                        Text("#%06X".format(argb and 0xFFFFFF), color = if (selected) Color.White else KColors.Muted, fontSize = 10.sp)
+                    }
+                }
                 spec.toggle -> Row(
                     Modifier.fillMaxWidth().height(36.dp).clip(rowShape)
                         .background(if (selected) KColors.Accent else KColors.Bg)
