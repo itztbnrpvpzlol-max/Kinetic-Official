@@ -46,7 +46,7 @@ fun ColorPickerDialog(initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit
     val opaque = AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value))
     val color = AndroidColor.argb((alpha * 255f).toInt().coerceIn(0,255), AndroidColor.red(opaque), AndroidColor.green(opaque), AndroidColor.blue(opaque))
     val swatch = Color(color)
-    fun refreshHex() { hex = String.format(Locale.US, "%06X", opaque and 0xFFFFFF) }
+    fun refreshHex() { val live = AndroidColor.HSVToColor(floatArrayOf(hue, saturation, value)); hex = String.format(Locale.US, "%06X", live and 0xFFFFFF) }
     fun setHex(raw: String) {
         val clean = raw.removePrefix("#").filter { it.isDigit() || it.lowercaseChar() in 'a'..'f' }.take(6).uppercase(Locale.US)
         hex = clean
