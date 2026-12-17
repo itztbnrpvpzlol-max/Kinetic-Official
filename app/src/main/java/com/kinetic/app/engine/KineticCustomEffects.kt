@@ -49,6 +49,7 @@ internal object KineticCustomEffects {
             val next = when (effect.effectId) {
                 "kinetic.raster.psykoblobs" -> psykoBlobs(base, effect, time)
                 "kinetic.raster.blur_mocurves" -> blurMoCurves(base, effect, time, frameRate)
+                else -> if (effect.effectId.startsWith("kinetic.raster.mbl.")) magicBulletLooks(base, effect, time) else null
                 else -> null
             } ?: continue
             if (current != null && current !== source && !current.isRecycled) current.recycle()
@@ -209,6 +210,87 @@ internal object KineticCustomEffects {
         return runCatching {
             Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(output, 0, w, 0, 0, w, h) }
         }.getOrNull()
+    }
+
+
+    private fun magicBulletLooks(source: Bitmap, effect: EffectInstance, time: Float): Bitmap? {
+        if (source.isRecycled) return null
+        val w=source.width; val h=source.height
+        val n=w.toLong()*h
+        if(n<=0 || n>4_000_000) return null
+        val input=IntArray(n.toInt()); val output=IntArray(n.toInt())
+        source.getPixels(input,0,w,0,0,w,h)
+        fun v(key:String,d:Float)=value(effect,key,time,d)
+        fun clamp(x:Float)=x.coerceIn(0f,1f)
+        val id=effect.effectId.substringAfterLast('.')
+        val stops=v("stops",0f); val exposure=2.0.pow(stops.toDouble()).toFloat()
+        val contrast=v("contrast",0f)/100f
+        val pivot=v("pivot",50f)/100f
+        val sat=v("saturation",100f)/100f
+        val strength=v("strength",100f)/100f
+        val colorR=v("color.r",time,0.2f); val colorG=v("color.g",time,0.5f); val colorB=v("color.b",time,1f)
+        val shadowR=v("shadow.r",time,0.08f); val shadowG=v("shadow.g",time,0.12f); val shadowB=v("shadow.b",time,0.3f)
+        val highR=v("highlight.r",time,1f); val highG=v("highlight.g",time,0.75f); val highB=v("highlight.b",time,0.45f)
+        val lr=v("light_color.r",time,1f); val lg=v("light_color.g",time,0.85f); val lb=v("light_color.b",time,0.65f)
+        val hsv=FloatArray(3)
+        fun mask(x:Float,y:Float,cx:Float,cy:Float,r:Float,aspect:Float=1f,spread:Float=25f):Float {
+            val dx=(x-cx)/max(0.001f,r); val dy=(y-cy)/max(0.001f,r/aspect)
+            val d=kotlin.math.sqrt(dx*dx+dy*dy)
+            val edge=1f+spread/100f
+            return (1f-((d-1f)/(edge-1f).coerceAtLeast(0.001f)).coerceIn(0f,1f)).let { it*it*(3f-2f*it) }
+        }
+        for(y in 0 until h) for(x in 0 until w) {
+            val i=y*w+x; val p=input[i]
+            val a=Color.alpha(p); var r=Color.red(p)/255f; var g=Color.green(p)/255f; var b=Color.blue(p)/255f
+            val l=0.2126f*r+0.7152f*g+0.0722f*b
+            when(id) {
+                "exposure" -> { r*=exposure; g*=exposure; b*=exposure }
+                "contrast","s_curve" -> {
+                    val c=if(id=="s_curve") contrast else contrast
+                    val q=if(id=="s_curve") 1f+c else 1f+c
+                    fun curve(z:Float)=clamp((z-pivot)*q+pivot+v("brightness",0f)/100f)
+                    r=curve(r); g=curve(g); b=curve(b)
+                    val e=2.0.pow(v("exposure_comp",0f).toDouble()).toFloat(); r*=e;g*=e;b*=e
+                }
+                "hue_saturation","color_remap" -> {
+                    Color.RGBToHSV((clamp(r)*255).toInt(),(clamp(g)*255).toInt(),(clamp(b)*255).toInt(),hsv)
+                    if(id=="hue_saturation") hsv[0]=(hsv[0]+v("hue",0f)+360f)%360f
+                    else {
+                        val delta=((hsv[0]-v("source_hue",0f)+540f)%360f)-180f
+                        val range=v("range",30f).coerceAtLeast(1f)
+                        val m=(1f-abs(delta)/range).coerceIn(0f,1f)
+                        hsv[0]=(hsv[0]+delta*m+(v("target_hue",180f)-v("source_hue",0f))*m+720f)%360f
+                    }
+                    hsv[1]=(hsv[1]*(if(id=="hue_saturation") 1f+v("saturation",0f)/100f else sat)).coerceIn(0f,1f)
+                    hsv[2]=(hsv[2]+v("lightness",0f)/100f).coerceIn(0f,1f)
+                    val rgb=Color.HSVToColor(hsv); r=Color.red(rgb)/255f;g=Color.green(rgb)/255f;b=Color.blue(rgb)/255f
+                }
+                "black_white" -> { val gray=clamp((r*v("red",30f)+g*v("green",59f)+b*v("blue",11f))/100f); r=r*(1-strength)+gray*strength;g=g*(1-strength)+gray*strength;b=b*(1-strength)+gray*strength }
+                "channel_mixer" -> { val nr=r*v("rr",100f)/100f+g*v("rg",0f)/100f+b*v("rb",0f)/100f; val ng=r*v("gr",0f)/100f+g*v("gg",100f)/100f+b*v("gb",0f)/100f; val nb=r*v("br",0f)/100f+g*v("bg",0f)/100f+b*v("bb",100f)/100f; r=nr;g=ng;b=nb }
+                "color_blend" -> { val s=v("strength",50f)/100f; val blend=v("blend",0f).toInt(); fun mix(a:Float,c:Float)=when(blend){1->a*c;2->1f-(1f-a)*(1f-c);3->if(a<0.5f)2f*a*c else 1f-2f*(1f-a)*(1f-c);else->c}; r=r*(1-s)+mix(r,colorR)*s;g=g*(1-s)+mix(g,colorG)*s;b=b*(1-s)+mix(b,colorB)*s }
+                "duotone" -> { val t=clamp((l-0.0f)*(1f+contrast)); r=r*(1-strength)+(shadowR*(1-t)+highR*t)*strength;g=g*(1-strength)+(shadowG*(1-t)+highG*t)*strength;b=b*(1-strength)+(shadowB*(1-t)+highB*t)*strength }
+                "colorista","four_way_color" -> {
+                    val sh=(1f-l).coerceIn(0f,1f); val hi=l.coerceIn(0f,1f); val mid=1f-abs(l-0.5f)*2f
+                    val master=if(id=="four_way_color") 1f else 0f
+                    r += (v("shadow_r",0f)*sh+v("midtone_r",0f)*mid+v("highlight_r",0f)*hi+v("master_r",0f)*master)*0.35f
+                    g += (v("shadow_g",0f)*sh+v("midtone_g",0f)*mid+v("highlight_g",0f)*hi+v("master_g",0f)*master)*0.35f
+                    b += (v("shadow_b",0f)*sh+v("midtone_b",0f)*mid+v("highlight_b",0f)*hi+v("master_b",0f)*master)*0.35f
+                    r += v("temperature",0f)/500f-v("tint",0f)/700f; b -= v("temperature",0f)/500f; g += v("tint",0f)/700f
+                    val e=2.0.pow(v("exposure",0f).toDouble()).toFloat(); r*=e;g*=e;b*=e
+                    val q=1f+v("contrast",0f)/100f; r=(r-0.5f)*q+0.5f;g=(g-0.5f)*q+0.5f;b=(b-0.5f)*q+0.5f
+                }
+                "mojo_ii" -> { val amount=v("strength",0f)/100f; val cool=(1f-l)*amount*0.18f; val warm=l*amount*0.18f; r+=warm-cool*0.25f; g+=warm*0.08f+cool*0.12f; b+=cool-warm*0.22f; val gray=l; r=gray+(r-gray)*sat;g=gray+(g-gray)*sat;b=gray+(b-gray)*sat }
+                "lut" -> { val look=v("look",0f).toInt(); val rr=r; val gg=g; val bb=b; when(look){1->{r=rr*1.08f;g=gg*0.98f;b=bb*1.15f};2->{r=rr*1.12f;g=gg*1.02f;b=bb*0.86f};3->{r=rr*0.9f;g=gg*1.02f;b=bb*1.12f};4->{r=rr*1.15f;g=gg*0.98f;b=bb*0.82f};5->{r=l;g=l;b=l};6->{r=rr*0.92f+0.04f;g=gg*0.9f+0.04f;b=bb*0.82f+0.08f}}; r=rr*(1-strength)+r*strength;g=gg*(1-strength)+g*strength;b=bb*(1-strength)+b*strength }
+                "huenity" -> { Color.RGBToHSV((clamp(r)*255).toInt(),(clamp(g)*255).toInt(),(clamp(b)*255).toInt(),hsv); val d=abs(((hsv[0]-v("skin_hue",25f)+540f)%360f)-180f); val keep=(d/v("skin_range",35f).coerceAtLeast(1f)).coerceIn(0f,1f); val smooth=(1f-v("soften",0f)/100f*(1f-keep))*v("strength",100f)/100f; val avg=(r+g+b)/3f; r=r*(1f-smooth*0.12f)+avg*smooth*0.12f;g=g*(1f-smooth*0.12f)+avg*smooth*0.12f;b=b*(1f-smooth*0.12f)+avg*smooth*0.12f }
+                "fill_light","spot_fill" -> { val m=if(id=="spot_fill") mask(x.toFloat()/w*100f,y.toFloat()/h*100f,v("center_x",50f),v("center_y",50f),v("radius",50f),1f,v("spread",25f)) else 1f; val sh=(1f-l).coerceIn(0f,1f); val amt=v("fill",25f)/100f*sh*m; r+=lr*amt;g+=lg*amt;b+=lb*amt }
+                "spot_exposure" -> { var m=mask(x.toFloat()/w*100f,y.toFloat()/h*100f,v("center_x",50f),v("center_y",50f),v("radius",50f),v("aspect",1f),v("spread",25f)); if(v("invert",0f)>=0.5f)m=1f-m; val e=2.0.pow((stops*m).toDouble()).toFloat();r*=e;g*=e;b*=e }
+                "gradient","grad_exposure" -> { val x1=v("x1",0f)/100f;val y1=v("y1",0f)/100f;val dx=v("x2",100f)/100f-x1;val dy=v("y2",100f)/100f-y1;val t=(((x.toFloat()/w-x1)*dx+(y.toFloat()/h-y1)*dy)/(dx*dx+dy*dy).coerceAtLeast(0.0001f)).coerceIn(0f,1f);val f=if(v("falloff",50f)>0f) t.pow((100f/v("falloff",50f)).coerceIn(0.2f,8f)) else t; if(id=="gradient"){val a=v("strength",50f)/100f*f;r=r*(1-a)+colorR*a;g=g*(1-a)+colorG*a;b=b*(1-a)+colorB*a}else{val e=2.0.pow((stops*f).toDouble()).toFloat();r*=e;g*=e;b*=e} }
+                "shadows_highlights" -> { val sm=(1f-l).coerceIn(0f,1f).pow(1.5f);val hm=l.coerceIn(0f,1f).pow(1.5f);r+=v("shadows",0f)/100f*sm+v("highlights",0f)/100f*hm;g+=v("shadows",0f)/100f*sm+v("highlights",0f)/100f*hm;b+=v("shadows",0f)/100f*sm+v("highlights",0f)/100f*hm }
+                "pop" -> { val amt=v("pop",0f)/100f; val detail=(1f-v("preserve_detail",50f)/100f); val local=if(x>0&&x<w-1&&y>0&&y<h-1){val a=input[i-1];val b0=input[i+1];val c=input[i-w];val d=input[i+w];((Color.red(a)+Color.red(b0)+Color.red(c)+Color.red(d))/4f)/255f}else l; val delta=(l-local)*amt*detail; r+=delta;g+=delta;b+=delta }
+            }
+            output[i]=Color.argb(a,(clamp(r)*255f).roundToInt(),(clamp(g)*255f).roundToInt(),(clamp(b)*255f).roundToInt())
+        }
+        return runCatching { Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).also { it.setPixels(output,0,w,0,0,w,h) } }.getOrNull()
     }
 
     private fun blurMoCurves(source: Bitmap, effect: EffectInstance, time: Float, frameRate: Float): Bitmap? {
