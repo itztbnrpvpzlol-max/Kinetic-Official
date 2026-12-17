@@ -163,11 +163,11 @@ private object KineticMotionEffects {
     )
     val effects = listOf(
         effect("oscillate", "Oscillate",
-            slider("amplitude", "Amplitude", 24f, 0f, 1000f),
-            slider("frequency", "Frequency", 1f, 0f, 30f),
-            slider("angle", "Angle", 0f, -360f, 360f),
-            slider("phase", "Phase", 0f, -360f, 360f),
-            popup("waveform", "Waveform", 0f, listOf("Sine", "Triangle"))),
+            slider("angle", "Angle", 45f, -3600f, 3600f),
+            slider("frequency", "Frequency", 2f, 0f, 16f),
+            slider("magnitude", "Magnitude", 25f, 0f, 4000f),
+            popup("wave", "Wave", 0f, listOf("Sine", "Triangle")),
+            slider("phase", "Phase", 0f, 0f, 1000f)),
         effect("jolt", "Jolt",
             slider("amplitude", "Amplitude", 28f, 0f, 1000f),
             slider("frequency", "Frequency", 3f, 0.1f, 30f),
