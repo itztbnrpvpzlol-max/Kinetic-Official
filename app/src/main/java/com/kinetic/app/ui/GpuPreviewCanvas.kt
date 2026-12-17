@@ -218,7 +218,9 @@ fun PreviewCanvas(
         CpuPreviewCanvas(editor, modifier)
     } else if (directVideo != null) {
         Box(modifier.fillMaxSize()) {
-            DirectSurfaceVideoPreview(editor, directVideo, Modifier.fillMaxSize(), playback)
+            key(directVideo.uri) {
+                DirectSurfaceVideoPreview(editor, directVideo, Modifier.fillMaxSize(), playback)
+            }
             CpuPreviewCanvas(editor, Modifier.fillMaxSize(), directVideoLayerId = directVideo.id)
         }
     } else if ((videoLayers.isNotEmpty() || hasEffects || hasMotionBlur) && supportsGles3(context) && !hasComplexMasks) {
