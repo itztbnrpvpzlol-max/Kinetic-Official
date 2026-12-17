@@ -812,7 +812,10 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     fun trimLeft(id: String, dt: Float, push: Boolean = true) = updateLayer(id, push) { l ->
-        val lo = max(-l.srcOffset, -l.start)
+        val sourceBefore = if (l.reverse && l.srcLength.isFinite())
+            (l.srcLength - l.srcOffset - l.sourceElapsedAt(l.end)).coerceAtLeast(0f)
+        else l.srcOffset
+        val lo = max(-sourceBefore, -l.start)
         val hi = l.duration - 0.1f
         val d = dt.coerceIn(lo, max(lo, hi))
         val sourceDelta = if (d >= 0f) l.sourceElapsedAt(l.start + d) else d * l.speedAt(l.start)
@@ -877,14 +880,17 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             }
             target < l.start - frame -> {
                 // Extend left only through source media that exists before the current in-point.
-                val availableBefore = if (l.srcLength.isFinite()) l.srcOffset.coerceAtLeast(0f) else l.start
+                val availableBefore = if (l.srcLength.isFinite()) {
+                    if (l.reverse) (l.srcLength - l.srcOffset - l.sourceElapsedAt(l.end)).coerceAtLeast(0f)
+                    else l.srcOffset.coerceAtLeast(0f)
+                } else l.start
                 val extendBy = minOf(l.start - target, availableBefore, l.start)
                 if (extendBy <= 0f) return
                 updateLayer(id) {
                     it.copy(
                         start = it.start - extendBy,
                         duration = it.duration + extendBy,
-                        srcOffset = if (it.srcLength.isFinite()) (it.srcOffset - extendBy).coerceAtLeast(0f) else it.srcOffset
+                        srcOffset = if (!it.reverse && it.srcLength.isFinite()) (it.srcOffset - extendBy).coerceAtLeast(0f) else it.srcOffset
                     )
                 }
             }
