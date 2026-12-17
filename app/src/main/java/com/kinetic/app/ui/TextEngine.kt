@@ -1,5 +1,6 @@
 package com.kinetic.app.ui
 
+import android.content.Context
 import android.graphics.Camera
 import android.graphics.Canvas
 import android.graphics.ColorFilter
@@ -9,6 +10,8 @@ import android.graphics.Paint
 import android.graphics.PathMeasure
 import android.graphics.Shader
 import android.graphics.Typeface
+import androidx.core.content.res.ResourcesCompat
+import com.kinetic.app.R
 import android.graphics.Xfermode
 import android.os.Build
 import com.kinetic.app.model.COMP_H
@@ -33,20 +36,12 @@ import kotlin.math.sqrt
  * Handles multi-line layout, fonts, fill/stroke/gradient, text-on-mask-path and Flow animators.
  */
 internal object TextEngine {
-    /** Display name to Android system font family. */
+    /** Display names for the app's serif-led text families. */
     val fonts: List<Pair<String, String>> = listOf(
-        "Default" to "sans-serif",
-        "Light" to "sans-serif-light",
-        "Thin" to "sans-serif-thin",
-        "Condensed" to "sans-serif-condensed",
-        "Medium" to "sans-serif-medium",
-        "Black" to "sans-serif-black",
+        "Default" to "cormorant",
+        "Cormorant Garamond" to "cormorant",
         "Serif" to "serif",
-        "Mono" to "monospace",
-        "Serif Mono" to "serif-monospace",
-        "Casual" to "casual",
-        "Cursive" to "cursive",
-        "Small Caps" to "sans-serif-smallcaps"
+        "Cursive" to "cursive"
     )
     val weights: List<Pair<String, Int>> = listOf(
         "Thin" to 100, "Light" to 300, "Regular" to 400, "Medium" to 500,
@@ -56,11 +51,19 @@ internal object TextEngine {
     val units = listOf("All", "Per Character", "Per Word", "Per Line")
 
     private val typefaceCache = HashMap<String, Typeface>()
+    @Volatile private var brandTypeface: Typeface? = null
+
+    fun installBrandTypeface(context: Context) {
+        brandTypeface = ResourcesCompat.getFont(context.applicationContext, R.font.cormorant_garamond_variable)
+        synchronized(typefaceCache) { typefaceCache.clear() }
+    }
 
     fun typeface(style: TextStyle): Typeface = synchronized(typefaceCache) {
         typefaceCache.getOrPut("${style.font}|${style.weight}|${style.italic}") {
-            val family = fonts.firstOrNull { it.first == style.font }?.second ?: "sans-serif"
-            val base = Typeface.create(family, Typeface.NORMAL)
+            val family = fonts.firstOrNull { it.first == style.font }?.second ?: "cormorant"
+            val base = if (family == "cormorant") {
+                brandTypeface ?: Typeface.create("serif", Typeface.NORMAL)
+            } else Typeface.create(family, Typeface.NORMAL)
             if (Build.VERSION.SDK_INT >= 28) Typeface.create(base, style.weight, style.italic)
             else Typeface.create(base, when {
                 style.weight >= 600 && style.italic -> Typeface.BOLD_ITALIC
