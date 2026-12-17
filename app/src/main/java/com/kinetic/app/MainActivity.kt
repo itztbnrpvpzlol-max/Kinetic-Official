@@ -26,6 +26,7 @@ import com.kinetic.app.ui.EditorScreen
 import com.kinetic.app.ui.HomeScreen
 import com.kinetic.app.ui.KineticTheme
 import com.kinetic.app.ui.SettingsScreen
+import com.kinetic.app.ui.TextEngine
 
 private enum class Screen { HOME, EDITOR, SETTINGS }
 
@@ -42,6 +43,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        TextEngine.installBrandTypeface(this)
         // Parse the EffectCraft catalog off the UI thread so the effects browser opens instantly.
         Thread { runCatching { com.kinetic.app.engine.EffectCatalog.effects } }.apply { name = "EffectCatalogLoad"; start() }
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT), navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
