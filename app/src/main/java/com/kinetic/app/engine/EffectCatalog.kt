@@ -177,6 +177,7 @@ object EffectCategories {
         move(COLOR_LIGHT, "Glow", "Posterize", "Threshold", "RGB Threshold", "Channel Threshold", "Palette Map", "Vignette", "Film Burn")
         move(MOTION, "Strobe Light")
         move(DISTORTION, "Motion Tile", "Edge Tile Repeat", "Kaleidoscope", "Hexagonal Tiles", "Scatter")
+        move(MOTION, "Transform")
         move(DRAWING_EDGE, "Find Edges", "Roughen Edges", "Brush Strokes", "Cartoon")
         // Noise & Grain: generators are procedural, denoisers are blurs
         move(PROCEDURAL, "Fractal Noise", "Curl Noise", "Turbulent Noise")
