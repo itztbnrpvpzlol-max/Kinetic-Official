@@ -69,6 +69,7 @@ import com.kinetic.app.model.EditorState
 import com.kinetic.app.model.LayerType
 import com.kinetic.app.model.PropId
 import com.kinetic.app.model.sourceElapsedAt
+import com.kinetic.app.model.sourceTimeAt
 import com.kinetic.app.model.speedAt
 import com.kinetic.app.model.layerMatrix
 import com.kinetic.app.model.EffectInstance
@@ -213,7 +214,7 @@ fun PreviewCanvas(
     }
     val directVideo = videoLayers.singleOrNull()
         ?.takeIf {
-            visibleVideoCount <= 1 &&
+            !it.reverse && visibleVideoCount <= 1 &&
             activeVisualLayers.lastOrNull()?.id == it.id && !it.maskClips &&
                 !hasEffects && !hasMotionBlur && canUseDirectSurfaceVideo(it)
         }
@@ -348,13 +349,13 @@ private fun GpuCompositionPreviewCanvas(
     // Effect-bearing clips are intentionally excluded and decoded to bounded
     // bitmaps so the independent native CPU engine can process their pixels.
     val videoLayers = activeVideoLayers
-        .filter { failedVideoSources[it.id] != it.uri && !EffectStackRunner.hasPictureEffects(it.effectStack) }
+        .filter { !it.reverse && failedVideoSources[it.id] != it.uri && !EffectStackRunner.hasPictureEffects(it.effectStack) }
         .take(decoderLimit)
     val warmVideoLayers = if (editor.playing) {
         editor.previewLayers.filter {
             it.visible && it.type == LayerType.VIDEO && it.uri != null &&
                 it.start > editor.time && it.start - editor.time < 0.6f &&
-                failedVideoSources[it.id] != it.uri &&
+                !it.reverse && failedVideoSources[it.id] != it.uri &&
                 !EffectStackRunner.hasPictureEffects(it.effectStack)
         }.take((decoderLimit - videoLayers.size).coerceAtLeast(0))
     } else emptyList()
@@ -508,7 +509,7 @@ private fun GpuCompositionPreviewCanvas(
             key(layer.id) {
                 LaunchedEffect(
                     uri, layer.type, layer.start, layer.duration, layer.visible,
-                    layer.srcOffset, layer.p(PropId.SPEED), qualityScale, compositionFps
+                    layer.srcOffset, layer.p(PropId.SPEED), layer.reverse, qualityScale, compositionFps
                 ) {
                     val source = Uri.parse(uri)
                     if (layer.type == LayerType.IMAGE) {
@@ -536,6 +537,37 @@ private fun GpuCompositionPreviewCanvas(
                                 continue
                             }
                             kotlinx.coroutines.delay(80L)
+                        }
+                    } else if (layer.reverse) {
+                        // Reverse playback is sampled at descending source timestamps.
+                        // It deliberately uses the bounded bitmap path instead of a forward-only SurfaceTexture clock.
+                        frames.remove(layer.id)
+                        var lastBucket = Int.MIN_VALUE
+                        while (true) {
+                            val timelineTime = latestTimelineTime.value
+                            if (!layer.activeAt(timelineTime)) {
+                                lastBucket = Int.MIN_VALUE
+                                kotlinx.coroutines.delay(16L)
+                                continue
+                            }
+                            val sourceTime = layer.sourceTimeAt(timelineTime, 1f / compositionFps)
+                            val requestedBucket = (sourceTime * compositionFps).toInt()
+                            if (requestedBucket != lastBucket) {
+                                val frame = MediaLoader.bitmapFor(
+                                    context, source, LayerType.VIDEO, sourceTime,
+                                    sampleFps = compositionFps,
+                                    maxEdge = if (MediaWorkers.isConstrainedDevice) 320 else 448,
+                                    persistToDisk = true
+                                )
+                                if (frame != null && !frame.isRecycled) {
+                                    frames[layer.id] = frame
+                                    trimPreviewFrameCache(layer.id)
+                                    lastBucket = requestedBucket
+                                } else {
+                                    kotlinx.coroutines.delay(60L)
+                                }
+                            }
+                            kotlinx.coroutines.delay(maxOf(1L, 1000L / compositionFps))
                         }
                     } else {
                         SmartFrameCache.startPrefetch(
