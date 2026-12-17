@@ -41,7 +41,7 @@ import com.kinetic.app.model.EditorState
 import com.kinetic.app.model.LayerType
 import com.kinetic.app.model.PropId
 import com.kinetic.app.model.VectorPoint
-import com.kinetic.app.model.sourceElapsedAt
+import com.kinetic.app.model.sourceTimeAt
 import com.kinetic.app.model.speedAt
 import com.kinetic.app.model.layerMatrixInto
 import com.kinetic.app.engine.EffectStackRunner
