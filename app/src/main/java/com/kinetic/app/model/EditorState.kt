@@ -732,12 +732,18 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         val t = time
         if (t <= l.start + frame || t >= l.end - frame) return
         val rightId = UUID.randomUUID().toString()
-        val a = l.copy(duration = t - l.start)
-        // Source time is not necessarily equal to timeline time: a clip may
-        // already be sped up, slowed down, or have animated speed keyframes.
+        val elapsedAtSplit = l.sourceElapsedAt(t)
+        val totalSourceSpan = l.sourceElapsedAt(l.end)
+        // Reverse clips split their source interval from the opposite end:
+        // the left segment keeps the high source range; the right keeps the low range.
+        val a = l.copy(
+            duration = t - l.start,
+            srcOffset = if (l.reverse) l.srcOffset + totalSourceSpan - elapsedAtSplit else l.srcOffset
+        )
         val b = l.copy(
             id = rightId, start = t,
-            duration = l.end - t, srcOffset = l.srcOffset + l.sourceElapsedAt(t)
+            duration = l.end - t,
+            srcOffset = if (l.reverse) l.srcOffset else l.srcOffset + elapsedAtSplit
         )
         // Extracted audio is an independent timeline layer. Cutting its
         // originating video must never split or otherwise alter the audio.
@@ -813,7 +819,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         l.copy(
             start = l.start + d,
             duration = l.duration - d,
-            srcOffset = (l.srcOffset + sourceDelta).coerceAtLeast(0f)
+            srcOffset = if (l.reverse) l.srcOffset else (l.srcOffset + sourceDelta).coerceAtLeast(0f)
         )
     }
 
@@ -843,7 +849,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             it.copy(
                 start = target,
                 duration = nextDuration,
-                srcOffset = (it.srcOffset + sourceDelta).coerceAtLeast(0f)
+                srcOffset = if (it.reverse) it.srcOffset else (it.srcOffset + sourceDelta).coerceAtLeast(0f)
             )
         }
     }
