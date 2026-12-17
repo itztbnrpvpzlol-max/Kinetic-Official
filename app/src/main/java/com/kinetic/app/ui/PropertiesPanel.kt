@@ -51,6 +51,28 @@ fun PropertiesList(editor: EditorState, layer: Layer, onParent: () -> Unit) {
             if (showVectorPoints) points.forEachIndexed { index, point -> VectorPointLine(editor, layer, index, point) }
             Spacer(Modifier.height(8.dp))
         }
+        if (layer.type == LayerType.SHAPE) {
+            var showFillPicker by remember(layer.id) { mutableStateOf(false) }
+            Row(
+                Modifier.fillMaxWidth().height(38.dp).clip(RoundedCornerShape(8.dp))
+                    .background(KColors.Bg).clickable { showFillPicker = true }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(if (layer.shapeKind == "Solid") "Solid Color" else "Fill Color",
+                    color = KColors.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f))
+                Box(Modifier.size(26.dp).clip(RoundedCornerShape(6.dp)).background(Color(layer.color))
+                    .border(1.dp, KColors.Dim, RoundedCornerShape(6.dp)))
+                Spacer(Modifier.width(8.dp))
+                Text("#%06X".format(layer.color and 0xFFFFFF), color = KColors.Muted, fontSize = 10.sp)
+            }
+            if (showFillPicker) ColorPickerDialog(layer.color, onDismiss = { showFillPicker = false }) { picked ->
+                editor.updateLayer(layer.id, true) { it.copy(color = picked) }
+                showFillPicker = false
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         Text("TRANSFORM", color = KColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp,
             modifier = Modifier.padding(start = 2.dp, top = 3.dp, bottom = 5.dp))
         PropertyLine(
