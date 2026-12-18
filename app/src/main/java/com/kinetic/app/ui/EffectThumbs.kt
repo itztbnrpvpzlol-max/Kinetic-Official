@@ -36,6 +36,7 @@ object EffectThumbs {
 
     private val pools: Map<String, IntArray> = mapOf(
         EffectCategories.COLOR_LIGHT to landscapes,
+        EffectCategories.LOOKS to intArrayOf(R.drawable.smp_lake, R.drawable.smp_closeup, R.drawable.smp_haze, R.drawable.smp_blush, R.drawable.smp_door),
         EffectCategories.STYLIZE to intArrayOf(
             R.drawable.smp_lake, R.drawable.smp_haze, R.drawable.smp_lake, R.drawable.smp_haze, R.drawable.smp_lake,
             R.drawable.smp_haze, R.drawable.smp_stars, R.drawable.smp_door, R.drawable.smp_closeup
