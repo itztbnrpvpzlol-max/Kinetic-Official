@@ -76,6 +76,7 @@ private data class EffectCategory(
 
 private val effectCategories = listOf(
     EffectCategory("COLOR & LIGHT", IconKind.ADJ, Color(0xFFFF82B2), Color(0xFF281C2A), R.drawable.cat_color),
+    EffectCategory("MAGIC BULLET LOOKS", IconKind.ADJ, Color(0xFFFFB86B), Color(0xFF2E2418), R.drawable.cat_color),
     EffectCategory("STYLIZE", IconKind.EFFECTS, Color(0xFFC0A2FF), Color(0xFF241E35), R.drawable.cat_stylize),
     EffectCategory("DRAWING & EDGE", IconKind.GRAPH, Color(0xFFFFC078), Color(0xFF30251D), R.drawable.cat_drawing),
     EffectCategory("MOTION", IconKind.MOTION, Color(0xFF86B7FF), Color(0xFF1D2940), R.drawable.cat_motion),

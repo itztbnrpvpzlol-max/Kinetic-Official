@@ -27,23 +27,33 @@ object MotionBlur {
         layerMatrix(layer, t, byId).mapPoints(out)
     }
 
-    private fun travel(layer: Layer, t0: Float, tm: Float, t1: Float, byId: Map<String, Layer>): Float {
-        val a = FloatArray(8)
-        val b = FloatArray(8)
-        val c = FloatArray(8)
-        cornersAt(layer, t0, byId, a)
-        cornersAt(layer, tm, byId, b)
-        cornersAt(layer, t1, byId, c)
+    const val EFFECT_STEPS = 8
+    private const val SUBDIVISIONS = 6
+
+    fun effectBucket(index: Int, count: Int): Int =
+        (index * EFFECT_STEPS / count.coerceAtLeast(1)).coerceIn(0, EFFECT_STEPS - 1)
+
+    fun effectSampleIndex(bucket: Int, count: Int): Int =
+        (((bucket * 2 + 1) * count) / (2 * EFFECT_STEPS)).coerceIn(0, (count - 1).coerceAtLeast(0))
+
+    private fun peakStep(layer: Layer, t0: Float, t1: Float, byId: Map<String, Layer>): Float {
+        var prev = FloatArray(8)
+        var cur = FloatArray(8)
+        cornersAt(layer, t0, byId, prev)
         var best = 0f
-        for (i in 0 until 4) {
-            val x = i * 2
-            val y = x + 1
-            val d1 = sqrt((b[x] - a[x]) * (b[x] - a[x]) + (b[y] - a[y]) * (b[y] - a[y]))
-            val d2 = sqrt((c[x] - b[x]) * (c[x] - b[x]) + (c[y] - b[y]) * (c[y] - b[y]))
-            val total = d1 + d2
-            if (total.isFinite()) best = max(best, total)
+        for (k in 1..SUBDIVISIONS) {
+            cornersAt(layer, t0 + (t1 - t0) * k / SUBDIVISIONS, byId, cur)
+            for (i in 0 until 4) {
+                val dx = cur[i * 2] - prev[i * 2]
+                val dy = cur[i * 2 + 1] - prev[i * 2 + 1]
+                val d = sqrt(dx * dx + dy * dy)
+                if (d.isFinite()) best = max(best, d)
+            }
+            val swap = prev
+            prev = cur
+            cur = swap
         }
-        return best
+        return best * SUBDIVISIONS
     }
 
     fun sampleTimes(
@@ -53,7 +63,7 @@ object MotionBlur {
         fps: Int,
         byId: Map<String, Layer>,
         maxSamples: Int,
-        pxPerStep: Float = 0.75f
+        pxPerStep: Float = 1.0f
     ): FloatArray {
         val exposure = exposure(shutterAngle, fps)
         if (!layer.motionBlur || exposure <= 0f) return floatArrayOf(time)
@@ -62,8 +72,7 @@ object MotionBlur {
         val half = exposure * 0.5f
         val t0 = (time - half).coerceIn(lo, hi)
         val t1 = (time + half).coerceIn(lo, hi)
-        val tm = (t0 + t1) * 0.5f
-        val moved = travel(layer, t0, tm, t1, byId)
+        val moved = peakStep(layer, t0, t1, byId)
         var count = if (moved < STILL_TRAVEL_PX) 1 else ceil(moved / pxPerStep).toInt() + 1
         if (effectsAnimated(layer)) count = max(count, EFFECT_MIN_SAMPLES)
         count = count.coerceIn(1, maxSamples.coerceAtLeast(1))
