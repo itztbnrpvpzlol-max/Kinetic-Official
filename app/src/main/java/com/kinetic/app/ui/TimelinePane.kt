@@ -247,7 +247,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                     }
                 }
                 items(editor.layers, key = { it.id }) { layer ->
-                    LayerRow(editor, layer, pps, hScroll, contentW, leftW, leadingPad, paneW, paneH, paneRootY, leftPx, layerListState, Modifier.animateItemPlacement())
+                    LayerRow(editor, layer, pps, hScroll, contentW, leftW, leadingPad, paneW, paneH, paneRootY, leftPx, layerListState, Modifier.animateItemPlacement(animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)))
                 }
                 item(key = "timeline-empty-scroll-space") {
                     Row(Modifier.fillMaxWidth().height(72.dp)) {
@@ -945,9 +945,17 @@ private fun Clip(editor: EditorState, layer: Layer, pps: Float, selected: Boolea
                         change.consume()
                         dragDelta += drag.x / dens / pps
                         val pointerRootX = clipRootX + change.position.x
-                        val edge = 44.dp.toPx()
-                        if (pointerRootX < leftColumnPx + edge) hScroll.dispatchRawDelta(-24.dp.toPx())
-                        else if (pointerRootX > paneWidthPx - edge) hScroll.dispatchRawDelta(24.dp.toPx())
+                        // Edge auto-scroll is deliberately gentle and proportional to how
+                        // deeply the pointer enters the edge zone. A fixed 24dp per event
+                        // caused the timeline to race far past the clip's original start.
+                        val edge = 56.dp.toPx()
+                        val maxStep = 5.dp.toPx()
+                        val leftPenetration = ((leftColumnPx + edge - pointerRootX) / edge).coerceIn(0f, 1f)
+                        val rightPenetration = ((pointerRootX - (paneWidthPx - edge)) / edge).coerceIn(0f, 1f)
+                        when {
+                            leftPenetration > 0f -> hScroll.dispatchRawDelta(-maxStep * leftPenetration * leftPenetration)
+                            rightPenetration > 0f -> hScroll.dispatchRawDelta(maxStep * rightPenetration * rightPenetration)
+                        }
                         previewStart = (dragStart + dragDelta).coerceAtLeast(0f)
                     }
                 )
