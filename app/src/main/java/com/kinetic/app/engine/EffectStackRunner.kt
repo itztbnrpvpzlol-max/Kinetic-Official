@@ -248,7 +248,8 @@ object EffectStackRunner {
         val temporal = temporalEffects(effects)
         if (nativeEffects.isEmpty() && raster.isEmpty() && temporal.isEmpty()) return null
         if (source.isRecycled) return null
-        if (nativeEffects.isNotEmpty() && (raster.isNotEmpty() || temporal.isNotEmpty())) {
+        if ((nativeEffects.isNotEmpty() && (raster.isNotEmpty() || temporal.isNotEmpty())) ||
+            (raster.isNotEmpty() && temporal.isNotEmpty())) {
             return processOrderedMixed(source, effects, time, layerTime, frameRate, layerWidth, layerHeight, historyScope)
         }
         val canCache = cacheResult && raster.isEmpty() && temporal.isEmpty()
@@ -331,7 +332,8 @@ object EffectStackRunner {
         val temporal = temporalEffects(effects)
         if (nativeEffects.isEmpty() && raster.isEmpty() && temporal.isEmpty()) return null
         if (source.isRecycled) return null
-        if (nativeEffects.isNotEmpty() && (raster.isNotEmpty() || temporal.isNotEmpty())) {
+        if ((nativeEffects.isNotEmpty() && (raster.isNotEmpty() || temporal.isNotEmpty())) ||
+            (raster.isNotEmpty() && temporal.isNotEmpty())) {
             val ordered = processOrderedMixed(source, effects, time, layerTime, frameRate, layerWidth, layerHeight, historyScope)
                 ?: return null
             return Effected(ordered, 0f, 0f, 0f, 0f)
