@@ -42,7 +42,6 @@ internal object SapphireEffectAliases {
         Alias("S_WarpChroma", "ec.vr.chromaticaberrations", EffectCategories.DISTORTION),
         Alias("S_DistortChroma", "ec.vr.chromaticaberrations", EffectCategories.DISTORTION),
         Alias("S_DistortRGB", "ec.vr.chromaticaberrations", EffectCategories.DISTORTION),
-        Alias("S_Shake", "kinetic.motion.camera_shake", EffectCategories.MOTION),
         // Lighting / Render
         Alias("S_Glow", "ec.stylize.glow", EffectCategories.COLOR_LIGHT),
         Alias("S_LensFlare", "ec.generate.lensflare", EffectCategories.COLOR_LIGHT),
