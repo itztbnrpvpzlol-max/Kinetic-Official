@@ -207,7 +207,9 @@ fun PreviewCanvas(
         }
     }
     val hasEffects = activeVisualLayers.any { layer -> EffectStackRunner.hasPictureEffects(layer.effectStack) }
-    // Raster kernels produce CPU bitmaps; keep them on the CPU compositor so their output is drawn.\n    val hasRasterEffects = activeVisualLayers.any { layer -> EffectStackRunner.rasterEffects(layer.effectStack).isNotEmpty() }\n    val hasComplexMasks = activeVisualLayers.any { it.maskClips && it.maskPath != null }
+    // Raster kernels produce CPU bitmaps; keep them on the CPU compositor so their output is drawn.
+    val hasRasterEffects = activeVisualLayers.any { layer -> EffectStackRunner.rasterEffects(layer.effectStack).isNotEmpty() }
+    val hasComplexMasks = activeVisualLayers.any { it.maskClips && it.maskPath != null }
     val hasMotionBlur = editor.compSettings.shutterAngle > 0f && activeVisualLayers.any { it.motionBlur }
     val visibleVideoCount = editor.previewLayers.count {
         it.visible && it.type == LayerType.VIDEO && it.uri != null
