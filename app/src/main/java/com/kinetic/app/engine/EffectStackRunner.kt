@@ -176,6 +176,63 @@ object EffectStackRunner {
     }
 
     /**
+     * Execute mixed raster/native/temporal effects in the exact order shown in the Effects panel.
+     * The previous grouped pipeline ran every native effect first and PsykoBlobs/raster effects
+     * afterwards, which could overwrite effects that were ordered after PsykoBlobs.
+     */
+    private fun processOrderedMixed(
+        source: Bitmap, effects: List<EffectInstance>, time: Float, layerTime: Float,
+        frameRate: Float, layerWidth: Float, layerHeight: Float, historyScope: String
+    ): Bitmap? {
+        var current = source
+        var ownsCurrent = false
+        for (effect in effects) {
+            if (!effect.enabled) continue
+            val spec = EffectCatalog.find(effect.effectId) ?: continue
+            if (spec.audio || effect.effectId.startsWith("kinetic.motion.")) continue
+            val next = when {
+                effect.effectId.startsWith("kinetic.raster.") ->
+                    KineticCustomEffects.raster(current, listOf(effect), time, frameRate)
+                effect.effectId.startsWith("kinetic.temporal.") ->
+                    KineticCustomEffects.temporal(current, listOf(effect), time, frameRate, historyScope)
+                EffectCraftNative.available -> {
+                    val bytes = pixelBufferBytes(current.width, current.height)
+                    if (bytes == null) null else {
+                        val input = if (current.config == Bitmap.Config.ARGB_8888 && current.isPremultiplied) current
+                            else runCatching { current.copy(Bitmap.Config.ARGB_8888, true) }.getOrNull()
+                        if (input == null) null else {
+                            val buffer = scratch(bytes)
+                            val applied = runCatching {
+                                input.copyPixelsToBuffer(buffer)
+                                EffectCraftNative.nativeProcessImage(
+                                    buffer, current.width, current.height, layerWidth.toDouble(), layerHeight.toDouble(),
+                                    stackJson(listOf(effect), time), layerTime.toDouble(), frameRate.toDouble(), false
+                                )
+                            }.getOrDefault(-1)
+                            if (input !== current && !input.isRecycled) input.recycle()
+                            if (applied > 0) {
+                                buffer.rewind()
+                                runCatching {
+                                    Bitmap.createBitmap(current.width, current.height, Bitmap.Config.ARGB_8888).also {
+                                        it.copyPixelsFromBuffer(buffer)
+                                    }
+                                }.getOrNull()
+                            } else null
+                        }
+                    }
+                }
+                else -> null
+            }
+            if (next != null) {
+                if (ownsCurrent && !current.isRecycled) current.recycle()
+                current = next
+                ownsCurrent = true
+            }
+        }
+        return if (ownsCurrent) current else null
+    }
+
+    /**
      * Returns a processed copy of [source], or null when nothing was applied or the engine is
      * unavailable. The shared decoded bitmap is never modified. [time] is timeline time (keyframes);
      * [layerTime] is time since the layer started (what time-based effects animate against).
@@ -191,6 +248,9 @@ object EffectStackRunner {
         val temporal = temporalEffects(effects)
         if (nativeEffects.isEmpty() && raster.isEmpty() && temporal.isEmpty()) return null
         if (source.isRecycled) return null
+        if (nativeEffects.isNotEmpty() && (raster.isNotEmpty() || temporal.isNotEmpty())) {
+            return processOrderedMixed(source, effects, time, layerTime, frameRate, layerWidth, layerHeight, historyScope)
+        }
         val canCache = cacheResult && raster.isEmpty() && temporal.isEmpty()
         val key = if (canCache && nativeEffects.isNotEmpty() && EffectCraftNative.available)
             effectCacheKey(source, nativeEffects, time, layerTime, frameRate, layerWidth, layerHeight, "bitmap:$adjustment")
@@ -271,6 +331,11 @@ object EffectStackRunner {
         val temporal = temporalEffects(effects)
         if (nativeEffects.isEmpty() && raster.isEmpty() && temporal.isEmpty()) return null
         if (source.isRecycled) return null
+        if (nativeEffects.isNotEmpty() && (raster.isNotEmpty() || temporal.isNotEmpty())) {
+            val ordered = processOrderedMixed(source, effects, time, layerTime, frameRate, layerWidth, layerHeight, historyScope)
+                ?: return null
+            return Effected(ordered, 0f, 0f, 0f, 0f)
+        }
         val canCache = cacheResult && raster.isEmpty() && temporal.isEmpty()
         val key = if (canCache && nativeEffects.isNotEmpty() && EffectCraftNative.available)
             effectCacheKey(source, nativeEffects, time, layerTime, frameRate, layerWidth, layerHeight, "grown:$adjustment:$maxPixels")
