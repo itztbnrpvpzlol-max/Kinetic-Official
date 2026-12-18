@@ -278,7 +278,7 @@ internal object KineticCustomEffects {
                 }
                 "black_white" -> { val gray=clamp((r*v("red",30f)+g*v("green",59f)+b*v("blue",11f))/100f); r=r*(1-strength)+gray*strength;g=g*(1-strength)+gray*strength;b=b*(1-strength)+gray*strength }
                 "channel_mixer" -> { val nr=r*v("rr",100f)/100f+g*v("rg",0f)/100f+b*v("rb",0f)/100f; val ng=r*v("gr",0f)/100f+g*v("gg",100f)/100f+b*v("gb",0f)/100f; val nb=r*v("br",0f)/100f+g*v("bg",0f)/100f+b*v("bb",100f)/100f; r=nr;g=ng;b=nb }
-                "color_blend" -> { val s=v("strength",50f)/100f; val blend=v("blend",0f).toInt(); fun mix(a:Float,c:Float)=when(blend){1->a*c;2->1f-(1f-a)*(1f-c);3->if(a<0.5f)2f*a*c else 1f-2f*(1f-a)*(1f-c);else->c}; r=r*(1-s)+mix(r,colorR)*s;g=g*(1-s)+mix(g,colorG)*s;b=b*(1-s)+mix(b,colorB)*s }
+                "color_blend" -> { val s=v("strength",50f)/100f; val blend=v("blend",0f).toInt(); val mix: (Float, Float) -> Float = { a, c -> when(blend){1->a*c;2->1f-(1f-a)*(1f-c);3->if(a<0.5f)2f*a*c else 1f-2f*(1f-a)*(1f-c);else->c} }; r=r*(1-s)+mix(r,colorR)*s;g=g*(1-s)+mix(g,colorG)*s;b=b*(1-s)+mix(b,colorB)*s }
                 "duotone" -> { val t=clamp((l-0.0f)*(1f+contrast)); r=r*(1-strength)+(shadowR*(1-t)+highR*t)*strength;g=g*(1-strength)+(shadowG*(1-t)+highG*t)*strength;b=b*(1-strength)+(shadowB*(1-t)+highB*t)*strength }
                 "colorista","four_way_color" -> {
                     val sh=(1f-l).coerceIn(0f,1f); val hi=l.coerceIn(0f,1f); val mid=1f-abs(l-0.5f)*2f
