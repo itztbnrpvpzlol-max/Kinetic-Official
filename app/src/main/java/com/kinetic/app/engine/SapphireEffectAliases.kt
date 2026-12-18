@@ -80,9 +80,8 @@ internal object SapphireEffectAliases {
 
     fun build(native: List<EcEffect>): List<EcEffect> {
         val byId = native.associateBy { it.id }
-        val motion = KineticMotionEffects.effects.associateBy { it.id }
         return aliases.mapNotNull { alias ->
-            val target = byId[alias.target] ?: motion[alias.target] ?: return@mapNotNull null
+            val target = byId[alias.target] ?: return@mapNotNull null
             EcEffect(
                 id = "sapphire.${alias.name.removePrefix("S_").lowercase()}",
                 name = alias.name,
