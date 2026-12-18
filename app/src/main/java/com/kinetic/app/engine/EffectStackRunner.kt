@@ -44,7 +44,7 @@ object EffectStackRunner {
             effect.parameterKeys.values.any { it.isNotEmpty() } ||
                 effect.effectId.startsWith("kinetic.temporal.") ||
                 effect.effectId.startsWith("kinetic.raster.") ||
-                EffectCatalog.find(effect.effectId)?.sourceCategory in TIME_DEPENDENT_SOURCES
+                (EffectCatalog.find(effect.effectId)?.let { spec -> spec.sourceCategory in TIME_DEPENDENT_SOURCES || EffectCatalog.find(spec.renderId ?: "")?.sourceCategory in TIME_DEPENDENT_SOURCES } == true)
         }
 
     private val TIME_DEPENDENT_SOURCES = setOf("Simulation", "Time", "Transition", "Noise & Grain", "Generate")
@@ -74,7 +74,7 @@ object EffectStackRunner {
                     else -> params.put(param.id, v(parts[0]))
                 }
             }
-            array.put(JSONObject().put("id", effect.effectId).put("enabled", effect.enabled)
+            array.put(JSONObject().put("id", spec.renderId ?: effect.effectId).put("enabled", effect.enabled)
                 .put("seed", effect.seed).put("params", params))
         }
         return array.toString()
