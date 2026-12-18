@@ -61,7 +61,9 @@ data class EcEffect(
     val gpu: Boolean,
     val float: Boolean,
     val audio: Boolean,
-    val params: List<EcParam>
+    val params: List<EcParam>,
+    /** Native EffectCraft renderer used by a documented Sapphire-compatible alias. */
+    val renderId: String? = null
 ) {
     val components: List<EcComponent> get() = params.flatMap { it.components }
     fun param(id: String): EcParam? = params.firstOrNull { it.id == id }
@@ -97,7 +99,7 @@ object EffectCatalog {
             val json = EffectCraftNative.nativeCatalogJson() ?: error("native catalog returned nothing")
             parse(JSONObject(json).getJSONArray("effects"))
         }.onFailure { failure = it.message ?: it.javaClass.simpleName }.getOrDefault(emptyList())
-        val combined = parsed + KineticMotionEffects.effects + KineticLooksEffects.effects
+        val combined = parsed + SapphireEffectAliases.build(parsed) + KineticMotionEffects.effects + KineticLooksEffects.effects
         if (combined.isNotEmpty()) loaded = combined
         return combined
     }
