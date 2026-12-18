@@ -47,6 +47,7 @@ internal object KineticCustomEffects {
         for (effect in effects) {
             val base = current ?: source
             val next = when (effect.effectId) {
+                "kinetic.raster.edge_colorize" -> edgeColorize(base, effect, time)
                 "kinetic.raster.psykoblobs" -> psykoBlobs(base, effect, time)
                 "kinetic.raster.blur_mocurves" -> blurMoCurves(base, effect, time, frameRate)
                 else -> if (effect.effectId.startsWith("kinetic.raster.mbl.")) magicBulletLooks(base, effect, time) else null
@@ -100,6 +101,75 @@ internal object KineticCustomEffects {
         val top = a + (b - a) * sx
         val bottom = c + (d - c) * sx
         return top + (bottom - top) * sy
+    }
+
+
+    /**
+     * Directional edge colorization. Sobel gradients classify each detected contour by its
+     * outward normal, then interpolate the four user colors around the compass. Source alpha
+     * is retained so text and transparent layers are colored only on their visible pixels.
+     */
+    private fun edgeColorize(source: Bitmap, effect: EffectInstance, time: Float): Bitmap? {
+        if (source.isRecycled) return null
+        val w = source.width
+        val h = source.height
+        val size = w.toLong() * h.toLong()
+        if (size <= 0L || size > 4_000_000L) return null
+        val src = IntArray(size.toInt())
+        val dst = IntArray(size.toInt())
+        source.getPixels(src, 0, w, 0, 0, w, h)
+        fun p(x: Int, y: Int) = src[y.coerceIn(0, h - 1) * w + x.coerceIn(0, w - 1)]
+        fun luma(c: Int) = (Color.red(c) * 0.2126f + Color.green(c) * 0.7152f + Color.blue(c) * 0.0722f) / 255f
+        fun channel(key: String, c: Char, fallback: Float) = value(effect, "$key.$c", time, fallback).coerceIn(0f, 1f)
+        val colors = arrayOf(
+            floatArrayOf(channel("top",'r',1f), channel("top",'g',1f), channel("top",'b',1f)),
+            floatArrayOf(channel("right",'r',1f), channel("right",'g',0f), channel("right",'b',0f)),
+            floatArrayOf(channel("bottom",'r',0.25f), channel("bottom",'g',0.25f), channel("bottom",'b',0.25f)),
+            floatArrayOf(channel("left",'r',0.55f), channel("left",'g',0f), channel("left",'b',0f))
+        )
+        val bg = intArrayOf(
+            (channel("background",'r',0f) * 255f).roundToInt(),
+            (channel("background",'g',0f) * 255f).roundToInt(),
+            (channel("background",'b',0f) * 255f).roundToInt()
+        )
+        val smooth = value(effect, "edge_smooth", time, 2f).coerceIn(0f, 20f)
+        val brightness = value(effect, "brightness", time, 100f).coerceIn(0f, 300f) / 100f
+        val rotation = value(effect, "rotate_colors", time, 0f) * (PI.toFloat() / 180f)
+        val blend = value(effect, "blend_original", time, 0f).coerceIn(0f, 100f) / 100f
+        val threshold = (0.035f / (1f + smooth * 0.55f)).coerceAtLeast(0.001f)
+        val feather = (0.10f / (1f + smooth * 0.18f)).coerceAtLeast(0.008f)
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = y * w + x
+            val original = src[i]
+            val alpha = Color.alpha(original)
+            if (alpha == 0) { dst[i] = Color.TRANSPARENT; continue }
+            val tl=luma(p(x-1,y-1)); val tc=luma(p(x,y-1)); val tr=luma(p(x+1,y-1))
+            val ml=luma(p(x-1,y));                         val mr=luma(p(x+1,y))
+            val bl=luma(p(x-1,y+1)); val bc=luma(p(x,y+1)); val br=luma(p(x+1,y+1))
+            val gx = -tl + tr - 2f*ml + 2f*mr - bl + br
+            val gy = -tl - 2f*tc - tr + bl + 2f*bc + br
+            val magnitude = kotlin.math.sqrt(gx*gx + gy*gy)
+            val edge = ((magnitude - threshold) / feather).coerceIn(0f, 1f)
+            if (edge <= 0f) {
+                dst[i] = Color.argb(alpha, bg[0], bg[1], bg[2])
+                continue
+            }
+            var angle = kotlin.math.atan2(gy, gx) + rotation
+            if (angle < 0f) angle += (2f * PI.toFloat())
+            val sector = angle / (PI.toFloat() / 2f)
+            val index = floor(sector).toInt().coerceIn(0, 3)
+            val t = sector - floor(sector)
+            val c0 = colors[index]
+            val c1 = colors[(index + 1) % 4]
+            val directional = FloatArray(3) { k -> (c0[k] * (1f-t) + c1[k] * t) * brightness }
+            val edgeMix = edge * (1f - blend)
+            val out = IntArray(3) { k ->
+                val sourceC = when(k) { 0 -> Color.red(original); 1 -> Color.green(original); else -> Color.blue(original) }
+                ((directional[k].coerceIn(0f,1f) * 255f) * edgeMix + sourceC * blend).roundToInt().coerceIn(0,255)
+            }
+            dst[i] = Color.argb(alpha, out[0], out[1], out[2])
+        }
+        return runCatching { Bitmap.createBitmap(dst, w, h, Bitmap.Config.ARGB_8888) }.getOrNull()
     }
 
     private fun psykoBlobs(source: Bitmap, effect: EffectInstance, time: Float): Bitmap? {
