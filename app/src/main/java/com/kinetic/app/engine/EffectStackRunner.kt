@@ -102,7 +102,7 @@ object EffectStackRunner {
         val active = if (mode.startsWith("audio")) audioEffects(effects) else pictureEffects(effects)
         val timeDependent = active.any { effect ->
             effect.parameterKeys.values.any { it.isNotEmpty() } ||
-                EffectCatalog.find(effect.effectId)?.sourceCategory in TIME_DEPENDENT_SOURCES
+                (EffectCatalog.find(effect.effectId)?.let { spec -> spec.sourceCategory in TIME_DEPENDENT_SOURCES || EffectCatalog.find(spec.renderId ?: "")?.sourceCategory in TIME_DEPENDENT_SOURCES } == true)
         }
         val evaluatedTime = if (timeDependent) time else 0f
         return buildString {
