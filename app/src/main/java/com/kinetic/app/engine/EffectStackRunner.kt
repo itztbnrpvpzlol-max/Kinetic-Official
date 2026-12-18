@@ -44,7 +44,7 @@ object EffectStackRunner {
             effect.parameterKeys.values.any { it.isNotEmpty() } ||
                 effect.effectId.startsWith("kinetic.temporal.") ||
                 effect.effectId.startsWith("kinetic.raster.") ||
-                (EffectCatalog.find(effect.effectId)?.let { spec -> spec.sourceCategory in TIME_DEPENDENT_SOURCES || EffectCatalog.find(spec.renderId ?: "")?.sourceCategory in TIME_DEPENDENT_SOURCES } == true)
+                (EffectCatalog.find(effect.effectId)?.let { spec -> spec.sourceCategory in TIME_DEPENDENT_SOURCES || EffectCatalog.find(spec.renderId ?: "")?.sourceCategory?.let { it in TIME_DEPENDENT_SOURCES } == true } == true)
         }
 
     private val TIME_DEPENDENT_SOURCES = setOf("Simulation", "Time", "Transition", "Noise & Grain", "Generate")
