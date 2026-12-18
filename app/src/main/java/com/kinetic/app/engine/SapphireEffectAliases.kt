@@ -126,7 +126,6 @@ internal object SapphireEffectAliases {
         Alias("S_VintageColor3Strip", "ec.color.cctoner", EffectCategories.COLOR_LIGHT),
         Alias("S_EdgeDetectDouble", "ec.stylize.findedges", EffectCategories.DRAWING_EDGE),
         Alias("S_EdgesInDirection", "ec.stylize.findedges", EffectCategories.DRAWING_EDGE),
-        Alias("S_EdgeColorize", "ec.stylize.findedges", EffectCategories.DRAWING_EDGE),
         Alias("S_EmbossShiny", "ec.stylize.emboss", EffectCategories.DRAWING_EDGE),
         Alias("S_EmbossDistort", "ec.stylize.emboss", EffectCategories.DRAWING_EDGE),
         Alias("S_EmbossGlass", "ec.stylize.ccglass", EffectCategories.DRAWING_EDGE),
