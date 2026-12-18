@@ -203,6 +203,16 @@ private object KineticMotionEffects {
             slider("angle", "Axis Angle", 0f, -360f, 360f),
             slider("phase", "Phase", 0f, -360f, 360f))
     ) + listOf(
+        customEffect("raster.edge_colorize", "Edge Colorize", "Color & Light", EffectCategories.COLOR_LIGHT,
+            color("background", "Background", 0f, 0f, 0f),
+            slider("edge_smooth", "Edge Smooth", 2f, 0f, 20f),
+            slider("brightness", "Brightness", 100f, 0f, 300f),
+            slider("rotate_colors", "Rotate Colors", 0f, -180f, 180f),
+            slider("blend_original", "Blend With Original", 0f, 0f, 100f),
+            color("top", "Top", 1f, 1f, 1f),
+            color("right", "Right", 1f, 0f, 0f),
+            color("bottom", "Bottom", 0.25f, 0.25f, 0.25f),
+            color("left", "Left", 0.55f, 0f, 0f)),
         customEffect("raster.blur_mocurves", "Blur MoCurves", "Motion", EffectCategories.MOTION,
             popup("mode", "Mode", 0f, listOf("Transform and Blur", "Blur Only")),
             slider("center_x", "Center X", 0f, -2000f, 2000f),
