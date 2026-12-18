@@ -177,7 +177,11 @@ internal object KineticCustomEffects {
                     val br = (Color.red(originalPixel) * 4 + Color.red(p0) + Color.red(p1) + Color.red(p2) + Color.red(p3)) / 8
                     val bg = (Color.green(originalPixel) * 4 + Color.green(p0) + Color.green(p1) + Color.green(p2) + Color.green(p3)) / 8
                     val bb0 = (Color.blue(originalPixel) * 4 + Color.blue(p0) + Color.blue(p1) + Color.blue(p2) + Color.blue(p3)) / 8
-                    Color.rgb(
+                    // Sapphire PsykoBlobs copies the Source alpha to its output.
+                    // Color.rgb() silently forces alpha to 255, turning transparent text/shape
+                    // pixels opaque whenever Source Blur is non-zero. Keep the original alpha.
+                    Color.argb(
+                        Color.alpha(originalPixel),
                         (Color.red(originalPixel) * (1f-sourceBlur) + br * sourceBlur).toInt().coerceIn(0,255),
                         (Color.green(originalPixel) * (1f-sourceBlur) + bg * sourceBlur).toInt().coerceIn(0,255),
                         (Color.blue(originalPixel) * (1f-sourceBlur) + bb0 * sourceBlur).toInt().coerceIn(0,255)
