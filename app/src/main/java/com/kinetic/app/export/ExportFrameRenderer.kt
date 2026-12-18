@@ -140,7 +140,8 @@ internal class ExportFrameRenderer(
         var reusedPiece: Piece? = null
         var activeTransient: Piece? = null
         try {
-            for (index in times.indices) {
+            if (animatedEffects) drawBucketed(layer, times, fixedRaw, opacity)
+            else for (index in times.indices) {
                 val sampleTime = times[index]
                 val raw = fixedRaw ?: rasterFor(layer, sampleTime) ?: continue
                 val canReuse = fixedEffects == null && !animatedEffects && !raw.recycle
@@ -178,6 +179,32 @@ internal class ExportFrameRenderer(
             reusedPiece?.let { if (it.bitmap !== reusedFrom) release(it) }
             if (fixedEffects != null && fixedEffects !== fixedRaw) release(fixedEffects)
             if (fixedRaw != null) release(fixedRaw)
+        }
+    }
+
+    private fun drawBucketed(layer: Layer, times: FloatArray, fixedRaw: Piece?, opacity: Float) {
+        var bucket = -1
+        var curRaw: Piece? = null
+        var curPiece: Piece? = null
+        try {
+            for (index in times.indices) {
+                val b = MotionBlur.effectBucket(index, times.size)
+                if (b != bucket) {
+                    curPiece?.let { if (it !== curRaw) release(it) }
+                    if (curRaw !== fixedRaw) curRaw?.let { release(it) }
+                    curPiece = null
+                    curRaw = null
+                    val et = times[MotionBlur.effectSampleIndex(b, times.size)]
+                    curRaw = fixedRaw ?: rasterFor(layer, et)
+                    curPiece = curRaw?.let { applyEffects(layer, it, et) }
+                    bucket = b
+                }
+                val piece = curPiece ?: continue
+                drawPiece(layer, piece, times[index], MotionBlur.sampleAlpha(opacity, index, times.size))
+            }
+        } finally {
+            curPiece?.let { if (it !== curRaw) release(it) }
+            if (curRaw !== fixedRaw) curRaw?.let { release(it) }
         }
     }
 
