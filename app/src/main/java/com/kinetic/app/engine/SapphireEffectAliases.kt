@@ -74,7 +74,7 @@ internal object SapphireEffectAliases {
         Alias("S_WipeStripes", "ec.transition.venetian", EffectCategories.MOTION),
         Alias("S_WipeWedge", "ec.transition.radialwipe", EffectCategories.MOTION),
         Alias("S_WipeRectangle", "ec.transition.iriswipe", EffectCategories.MOTION),
-        Alias("S_WipeTiles", "ec.transition.gridwipe", EffectCategories.MOTION),
+        Alias("S_WipeTiles", "ec.transition.ccgridwipe", EffectCategories.MOTION),
         Alias("S_CardFlip", "ec.transition.cardwipe", EffectCategories.MOTION)
     )
 
