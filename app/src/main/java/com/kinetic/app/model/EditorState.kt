@@ -461,11 +461,6 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     fun addNull() = addLayer(newLayer(LayerType.NULL, nextName("Null"), time, remaining(), 100f, 100f))
-    fun addParticular() = addLayer(newParticular("Particular", time, remaining()))
-
-    fun applyParticlePreset(layerId: String, preset: String) {
-        updateLayer(layerId, push = true) { layer -> ParticlePresets.apply(layer, preset) }
-    }
     fun addSolid(color: Int = 0xFFFFFFFF.toInt()) {
         val base = newLayer(LayerType.SHAPE, nextName("Solid"), time, remaining(), COMP_W, COMP_H, color = color)
         addLayer(base.copy(shapeKind = "Solid"))
