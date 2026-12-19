@@ -318,9 +318,9 @@ fun CpuPreviewCanvas(
     // of the plain vector drawing. Old results are left to the GC rather than recycled, because
     // the draw pass may still hold them.
     val vectorSignature = editor.previewLayers.filter {
-        it.type == LayerType.TEXT || it.type == LayerType.SHAPE || it.type == LayerType.PARTICULAR
+        it.type == LayerType.TEXT || it.type == LayerType.SHAPE
     }.map {
-        "${it.id}|${it.text}|${it.textStyle.hashCode()}|${it.textAnimators.hashCode()}|${it.textPropsHash()}|${it.color}|${it.width}|${it.height}|${it.shapeKind}|${it.vectorClosed}|${it.vectorPoints.hashCode()}|${it.particles.hashCode()}|${it.props.filterKeys { id -> id.isParticleProp }.hashCode()}|${if (it.type == LayerType.PARTICULAR) (previewClock.timeSec * editor.fps).toInt() else 0}|${it.visible}|${it.start}|${it.duration}|${it.effectStack.hashCode()}"
+        "${it.id}|${it.text}|${it.textStyle.hashCode()}|${it.textAnimators.hashCode()}|${it.textPropsHash()}|${it.color}|${it.width}|${it.height}|${it.shapeKind}|${it.vectorClosed}|${it.vectorPoints.hashCode()}|${it.visible}|${it.start}|${it.duration}|${it.effectStack.hashCode()}"
     }
     LaunchedEffect(vectorSignature) {
         while (true) {
@@ -328,7 +328,7 @@ fun CpuPreviewCanvas(
             val playing = previewClock.playing
             val effectById = editor.previewLayers.associateBy { it.id }
             for (layer in editor.previewLayers) {
-                if (layer.type != LayerType.TEXT && layer.type != LayerType.SHAPE && layer.type != LayerType.PARTICULAR) continue
+                if (layer.type != LayerType.TEXT && layer.type != LayerType.SHAPE) continue
                 val stack = EffectStackRunner.visualEffects(layer.effectStack).take(12)
                 if (stack.isEmpty() || !layer.visible || !layer.activeAt(time)) {
                     vectorEffected.remove(layer.id)
@@ -337,12 +337,11 @@ fun CpuPreviewCanvas(
                 }
                 val timeDependent = EffectStackRunner.isTimeDependent(stack)
                 val bucketFps = minOf(layerLoadFps, if (MediaWorkers.isConstrainedDevice) 12 else 24)
-                val bucket = if (layer.type == LayerType.PARTICULAR || timeDependent || layer.textIsAnimated) (time * bucketFps).toInt() else 0
+                val bucket = if (timeDependent || layer.textIsAnimated) (time * bucketFps).toInt() else 0
                 var key = layer.text.hashCode().toLong() * 31L + layer.textStyle.hashCode() * 17L + layer.textAnimators.hashCode() + layer.textPropsHash()
                 if (layer.textStyle.pathOnMask) key = key * 31L + layer.maskPath.hashCode()
                 key = key * 31L + layer.color + layer.width.hashCode() + layer.height.hashCode() + layer.shapeKind.hashCode()
                 key = key * 31L + layer.vectorPointsAt(time).hashCode() + layer.vectorClosed.hashCode()
-                key = key * 31L + layer.particles.hashCode() + layer.props.filterKeys { it.isParticleProp }.hashCode()
                 key = key * 31L + effectById.hashCode()
                 key = key * 31L + stack.hashCode() + bucket
                 if (vectorKeys[layer.id] == key) continue
@@ -416,7 +415,7 @@ fun CpuPreviewCanvas(
                 val below = editor.previewLayers.drop(index + 1).asReversed()
                 val sampleFps = if (MediaWorkers.isConstrainedDevice) 12 else 24
                 val animatedBelow = below.any { l ->
-                    l.motionBlur || l.textIsAnimated || l.type == LayerType.PARTICULAR ||
+                    l.motionBlur || l.textIsAnimated ||
                         l.props.values.any { it.keys.isNotEmpty() } ||
                         l.effectStack.any { effect -> effect.parameterKeys.values.any { it.isNotEmpty() } }
                 }
@@ -529,22 +528,6 @@ fun CpuPreviewCanvas(
                         // A missing decode is transparent to the composition.
                         // Never paint a gray placeholder over the clip: it can
                         // persist through animated transforms and transitions.
-                    }
-                    LayerType.PARTICULAR -> {
-                        val fx = vectorEffected[l.id]?.takeIf { !it.bitmap.isRecycled }
-                        if (fx != null) {
-                            paint.color = android.graphics.Color.WHITE
-                            paint.alpha = alpha
-                            nc.drawBitmap(fx.bitmap, null, RectF(-fx.left, -fx.top, l.width + fx.right, l.height + fx.bottom), paint)
-                        } else {
-                            val particles = LayerRaster.render(l, sampleTime, 768, byId = byId)
-                            if (particles != null) {
-                                paint.color = android.graphics.Color.WHITE
-                                paint.alpha = alpha
-                                nc.drawBitmap(particles, null, RectF(0f, 0f, l.width, l.height), paint)
-                                particles.recycle()
-                            }
-                        }
                     }
                     LayerType.SHAPE, LayerType.TEXT -> {
                         val fx = vectorEffected[l.id]?.takeIf { !it.bitmap.isRecycled }
