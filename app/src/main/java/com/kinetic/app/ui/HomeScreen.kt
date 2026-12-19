@@ -1,27 +1,20 @@
 package com.kinetic.app.ui
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import com.kinetic.app.model.CompSettings
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,8 +29,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kinetic.app.R
 import com.kinetic.app.data.ProjectStore
+import com.kinetic.app.model.CompSettings
 import java.text.DateFormat
 import java.util.Date
+
+private val HomeNavy = Color(0xFF111827)
+private val HomeBorder = Color(0xFF596273)
+private val HomeBlack = Color(0xFF000000)
+private val HomeWhite = Color(0xFFF7F7F8)
+private val HomeMuted = Color(0xFFCBD0D8)
+private val HomeBlue = Color(0xFF347FF0)
 
 @Composable
 fun HomeScreen(
@@ -51,40 +52,96 @@ fun HomeScreen(
     onDeleteProject: (ProjectStore.ProjectInfo) -> Unit
 ) {
     var showNewComp by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var infoDialog by remember { mutableStateOf<String?>(null) }
     if (showNewComp) CompSettingsDialog(
-        "New Composition", "Create", newCompDefaults.copy(name = "Comp ${projects.size + 1}"),
+        "New Composition", "Create",
+        newCompDefaults.copy(name = "Comp ${projects.size + 1}"),
         onConfirm = { showNewComp = false; onNewComposition(it) },
         onDismiss = { showNewComp = false }
     )
-    Column(Modifier.fillMaxSize().background(KColors.Bg).statusBarsPadding().navigationBarsPadding()) {
-        Header(onOpenSettings)
-        Column(Modifier.widthIn(max = 900.dp).fillMaxSize().align(Alignment.CenterHorizontally).padding(horizontal = 18.dp)) {
-            Spacer(Modifier.height(16.dp))
-            NewCompositionCard { showNewComp = true }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ActionButton("Import Project", onImportProject, Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(10.dp))
-            Spacer(Modifier.height(24.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Your projects", color = KColors.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                Text("${projects.size}", color = KColors.Muted, fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(10.dp))
-            if (projects.isEmpty()) {
-                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = 34.dp)) {
-                        Text("No projects yet", color = KColors.Muted, fontSize = 15.sp)
-                        Spacer(Modifier.height(5.dp))
-                        Text("Your autosaved compositions will appear here.", color = KColors.Muted, fontSize = 12.sp)
+    if (showMenu) BackHandler { showMenu = false }
+    if (infoDialog != null) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { infoDialog = null },
+        title = { Text(infoDialog!!, color = HomeWhite) },
+        text = { Text("This section is coming soon.", color = HomeMuted) },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { infoDialog = null }) { Text("OK") } },
+        containerColor = HomeNavy
+    )
+
+    Box(Modifier.fillMaxSize().background(HomeBlack)) {
+        Column(Modifier.fillMaxSize()) {
+            HomeHeader(onMenu = { showMenu = true })
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 19.dp)
+                    .padding(bottom = 88.dp)
+            ) {
+                Spacer(Modifier.height(38.dp))
+                // Intentionally empty hero card: reserved for a future homepage feature.
+                Box(
+                    Modifier.fillMaxWidth().height(218.dp).clip(RoundedCornerShape(23.dp))
+                        .background(HomeNavy).border(1.dp, HomeBorder, RoundedCornerShape(23.dp))
+                )
+                Spacer(Modifier.height(22.dp))
+                Text("Compositions", color = HomeWhite, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(20.dp))
+                if (projects.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
+                        Text("No compositions yet", color = HomeMuted, fontSize = 14.sp,
+                            modifier = Modifier.padding(top = 28.dp))
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(25.dp)
+                    ) {
+                        items(projects, key = { it.id }) { project ->
+                            CompositionCard(
+                                project = project,
+                                onOpen = { onOpenProject(project) },
+                                onDelete = { onDeleteProject(project) },
+                                onExport = { onExportProject(project) }
+                            )
+                        }
                     }
                 }
-            } else {
-                LazyColumn(contentPadding = PaddingValues(bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    items(projects, key = { it.id }) { project ->
-                        ProjectCard(project, onClick = { onOpenProject(project) }, onDelete = { onDeleteProject(project) }, onExport = { onExportProject(project) })
+            }
+        }
+
+        HomeDock(
+            modifier = Modifier.align(Alignment.BottomCenter),
+            onNewComposition = { showNewComp = true },
+            onSection = { infoDialog = it }
+        )
+
+        if (showMenu) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = .52f))
+                    .clickable { showMenu = false }
+            )
+            Column(
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(285.dp)
+                    .background(HomeNavy).statusBarsPadding().navigationBarsPadding()
+                    .border(width = 1.dp, color = HomeBorder)
+                    .padding(horizontal = 22.dp, vertical = 24.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Menu", color = HomeWhite, fontSize = 23.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f))
+                    KIcon(IconKind.CLOSE, HomeMuted, Modifier.size(23.dp).clickable { showMenu = false })
+                }
+                Spacer(Modifier.height(28.dp))
+                listOf("Account", "Performance", "Settings", "About").forEach { item ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                showMenu = false
+                                if (item == "Settings") onOpenSettings() else infoDialog = item
+                            }.padding(horizontal = 12.dp, vertical = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(item, color = HomeWhite, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -93,67 +150,64 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Header(onOpenSettings: () -> Unit) {
-    Column {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Image(painterResource(R.drawable.kinetic_icon), "Kinetic", Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)))
-            Text("Kinetic", color = KColors.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            IconButton(onClick = onOpenSettings) { KIcon(IconKind.SETTINGS, KColors.Muted) }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(KColors.Line))
-    }
-}
-
-@Composable
-private fun NewCompositionCard(onClick: () -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.fillMaxWidth().heightIn(min = 178.dp).clip(shape).background(KColors.Surface).border(1.dp, KColors.Line, shape).clickable(onClick = onClick).padding(22.dp), verticalArrangement = Arrangement.SpaceBetween) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TrackBar(0.46f, 0f, KColors.Clip)
-            TrackBar(0.78f, 0.12f, Color(0xFF2B4A5E))
-            TrackBar(0.92f, 0f, Color(0xFF2A2A2A))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp)).background(KColors.Clip), contentAlignment = Alignment.Center) {
-                Text("+", color = KColors.ClipText, fontSize = 20.sp)
-            }
-            Text("New Composition", color = KColors.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+private fun HomeHeader(onMenu: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(110.dp).background(HomeNavy)
+            .border(width = 1.dp, color = HomeBorder, shape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp))
+            .padding(start = 9.dp, end = 23.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Image(
+            painter = painterResource(R.drawable.kinetic_icon),
+            contentDescription = "Kinetic logo",
+            modifier = Modifier.size(66.dp).clip(RoundedCornerShape(19.dp))
+        )
+        Spacer(Modifier.width(12.dp))
+        Text("Kinetic", color = HomeWhite, fontSize = 37.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f))
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onMenu), contentAlignment = Alignment.Center) {
+            KIcon(IconKind.MENU, HomeWhite, Modifier.size(31.dp))
         }
     }
 }
 
 @Composable
-private fun ProjectCard(
+private fun CompositionCard(
     project: ProjectStore.ProjectInfo,
-    onClick: () -> Unit,
+    onOpen: () -> Unit,
     onDelete: () -> Unit,
     onExport: () -> Unit
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(22.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(KColors.Surface)
-            .border(1.dp, KColors.Line, shape).clickable(onClick = onClick)
-            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 3.dp),
+        Modifier.fillMaxWidth().height(137.dp).clip(shape).background(HomeNavy)
+            .border(1.dp, HomeBorder, shape).clickable(onClick = onOpen)
+            .padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        ProjectCardThumbnail(project, Modifier.width(100.dp).height(58.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(project.name, color = KColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        ProjectCardThumbnail(project, Modifier.width(192.dp).fillMaxHeight())
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 10.dp),
+            verticalArrangement = Arrangement.Center) {
+            Text(project.name, color = HomeWhite, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(7.dp))
+            Text("${project.layerCount} layers", color = HomeMuted, fontSize = 12.sp)
             Spacer(Modifier.height(3.dp))
-            Text("${project.layerCount} layers  ·  ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(project.updatedAt))}",
-                color = KColors.Muted, fontSize = 11.sp, maxLines = 1)
+            Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                .format(Date(project.updatedAt)), color = HomeMuted.copy(alpha = .78f),
+                fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton(onClick = onDelete) { KIcon(IconKind.DELETE, KColors.Muted) }
         var menuOpen by remember(project.id) { mutableStateOf(false) }
         Box {
-            IconButton(onClick = { menuOpen = true }) { KIcon(IconKind.MORE_V, KColors.Muted) }
+            Box(Modifier.size(38.dp).clip(CircleShape).clickable { menuOpen = true },
+                contentAlignment = Alignment.Center) {
+                KIcon(IconKind.MORE_V, HomeMuted, Modifier.size(22.dp))
+            }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(text = { Text("Export Project File", color = KColors.Text) }, onClick = {
-                    menuOpen = false
-                    onExport()
-                })
+                DropdownMenuItem(text = { Text("Open composition") }, onClick = { menuOpen = false; onOpen() })
+                DropdownMenuItem(text = { Text("Export composition") }, onClick = { menuOpen = false; onExport() })
+                DropdownMenuItem(text = { Text("Delete composition") }, onClick = { menuOpen = false; onDelete() })
             }
         }
     }
@@ -163,42 +217,63 @@ private fun ProjectCard(
 private fun ProjectCardThumbnail(project: ProjectStore.ProjectInfo, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var bitmap by remember(project.id) { mutableStateOf<Bitmap?>(null) }
-    val fallbackColor = 0xFF26313D.toInt()
-    val fallbackText = project.name
     LaunchedEffect(project.id, project.updatedAt) {
         bitmap = null
         bitmap = ProjectThumbnailRenderer.render(context, project.id)
     }
-    Box(modifier.clip(RoundedCornerShape(10.dp)).background(Color(fallbackColor)), contentAlignment = Alignment.Center) {
+    Box(modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xFF252B38)),
+        contentAlignment = Alignment.Center) {
         val frame = bitmap
         if (frame != null && !frame.isRecycled) {
-            Image(frame.asImageBitmap(), contentDescription = "Composition thumbnail",
+            Image(frame.asImageBitmap(), contentDescription = "Thumbnail for ${project.name}",
                 contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            Canvas(Modifier.fillMaxSize()) {
-                drawRect(Color(fallbackColor))
-                drawRect(Color.Black.copy(alpha = .18f), size = androidx.compose.ui.geometry.Size(size.width, size.height * .32f))
-            }
-            Text(fallbackText, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(4.dp))
+            Text(project.name, color = HomeWhite, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp))
         }
     }
 }
 
 @Composable
-private fun TrackBar(width: Float, offset: Float, color: Color) {
-    Row(Modifier.fillMaxWidth()) {
-        if (offset > 0f) Spacer(Modifier.weight(offset))
-        Box(Modifier.weight(width).height(14.dp).clip(RoundedCornerShape(7.dp)).background(color))
-        val rest = 1f - width - offset
-        if (rest > 0f) Spacer(Modifier.weight(rest))
+private fun HomeDock(
+    modifier: Modifier = Modifier,
+    onNewComposition: () -> Unit,
+    onSection: (String) -> Unit
+) {
+    Box(modifier.fillMaxWidth().height(91.dp)) {
+        Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(68.dp)
+                .background(HomeNavy).border(width = 1.dp, color = HomeBorder)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceAround
+        ) {
+            DockItem("Community", IconKind.SHARE) { onSection("Community") }
+            DockItem("Tools", IconKind.SLIDERS) { onSection("Tools") }
+            Spacer(Modifier.width(70.dp))
+            DockItem("Templates", IconKind.GRID) { onSection("Templates") }
+            DockItem("Profile", IconKind.INFO) { onSection("Profile") }
+        }
+        Box(
+            Modifier.align(Alignment.TopCenter).offset(y = 0.dp).size(69.dp)
+                .clip(CircleShape).background(HomeBlue).border(1.dp, HomeBlue, CircleShape)
+                .clickable(onClick = onNewComposition),
+            contentAlignment = Alignment.Center
+        ) {
+            KIcon(IconKind.PLUS, Color.White, Modifier.size(48.dp))
+        }
     }
 }
 
 @Composable
-private fun ActionButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(16.dp)
-    Box(modifier.clip(shape).background(KColors.Surface).border(1.dp, KColors.Line, shape).clickable(onClick = onClick).padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-        Text(label, color = KColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+private fun DockItem(label: String, icon: IconKind, onClick: () -> Unit) {
+    Column(
+        Modifier.width(78.dp).fillMaxHeight().clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        KIcon(icon, HomeMuted, Modifier.size(20.dp))
+        Spacer(Modifier.height(5.dp))
+        Text(label, color = HomeMuted, fontSize = 12.sp, maxLines = 1)
     }
 }
