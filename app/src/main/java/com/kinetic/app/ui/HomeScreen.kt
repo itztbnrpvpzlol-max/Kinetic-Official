@@ -171,7 +171,7 @@ private fun HomeHeader(onMenu: () -> Unit) {
             fontSize = 29.sp,
             fontWeight = FontWeight.Normal,
             fontFamily = androidx.compose.ui.text.font.FontFamily(
-                androidx.compose.ui.text.font.Font(R.font.archivo_black_regular)
+                androidx.compose.ui.text.font.Font(R.font.lilita_one_regular)
             ),
             modifier = Modifier.weight(1f).offset(y = 5.dp)
         )
