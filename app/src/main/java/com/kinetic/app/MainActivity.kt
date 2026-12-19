@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         TextEngine.installBrandTypeface(this)
         // Parse the EffectCraft catalog off the UI thread so the effects browser opens instantly.
         Thread { runCatching { com.kinetic.app.engine.EffectCatalog.effects } }.apply { name = "EffectCatalogLoad"; start() }
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.rgb(17, 24, 39)), navigationBarStyle = SystemBarStyle.dark(Color.rgb(17, 24, 39)))
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.rgb(20, 20, 20)), navigationBarStyle = SystemBarStyle.dark(Color.rgb(20, 20, 20)))
         val settings = AppSettings(applicationContext)
         val store = ProjectStore(applicationContext)
         setContent {
