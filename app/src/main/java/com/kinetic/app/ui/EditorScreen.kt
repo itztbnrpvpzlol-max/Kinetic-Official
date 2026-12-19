@@ -155,7 +155,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     var pendingTextTool by remember { mutableStateOf<String?>(null) }
     var exportBackTick by remember { mutableIntStateOf(0) }
     var openCameraPanelOnSelect by remember { mutableStateOf(false) }
-    var openParticlePanelOnSelect by remember { mutableStateOf(false) }
     var showShapePanel by remember { mutableStateOf(false) }
     var maskTool by remember { mutableStateOf("Pen") }
     var rotoForeground by remember { mutableStateOf(true) }
@@ -210,13 +209,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 openCameraPanelOnSelect = false
                 dockTool = "Camera"
                 showToolPanel = true
-            }
-            if (openParticlePanelOnSelect && editor.selected?.type == LayerType.PARTICULAR) {
-                openParticlePanelOnSelect = false
-                showPropertiesPanel = false
-                dockTool = "Particles"
-                showToolPanel = true
-                editor.selectProp(PropId.PARTICLE_RATE)
             }
         }
     }
@@ -493,7 +485,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 activeLayer != null,
                 activeLayer?.type == LayerType.CAMERA,
                 activeLayer?.type == LayerType.TEXT,
-                activeLayer?.type == LayerType.PARTICULAR,
                 showAddWheel,
                 customItems = customDockItems,
                 onCustomize = { customizingDock = true; showLayers = true },
@@ -514,12 +505,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 when (tool) {
                     "Select" -> { editor.select(null); showShapePanel = false; showToolPanel = false }
                     "Properties" -> if (activeLayer != null) { showToolPanel = false; showShapePanel = false; panelTab = 0; showPropertiesPanel = true }
-                    "Particles" -> if (activeLayer?.type == LayerType.PARTICULAR) {
-                        showPropertiesPanel = false
-                        showShapePanel = false
-                        showToolPanel = true
-                        editor.selectProp(PropId.PARTICLE_RATE)
-                    }
                     "Extract audio" -> {
                         if (activeLayer?.type == LayerType.VIDEO) {
                             showPropertiesPanel = false
@@ -546,13 +531,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                         showShapePanel = false
                         showToolPanel = true
                     }
-                    "Masking", "Vector" -> if (activeLayer?.type == LayerType.PARTICULAR) {
-                        showPropertiesPanel = false
-                        showShapePanel = false
-                        editor.playing = false
-                        dockTool = "Masking"
-                        showToolPanel = true
-                    } else if (activeLayer?.type == LayerType.TEXT) {
+                    "Masking", "Vector" -> if (activeLayer?.type == LayerType.TEXT) {
                         showPropertiesPanel = false
                         showShapePanel = false
                         editor.playing = false
@@ -859,7 +838,6 @@ private fun FloatingEditingDock(
     hasSelection: Boolean,
     cameraSelected: Boolean,
     textSelected: Boolean,
-    particleSelected: Boolean,
     wheelOpen: Boolean,
     customItems: List<String>,
     onCustomize: () -> Unit,
@@ -881,10 +859,6 @@ private fun FloatingEditingDock(
         cameraSelected -> listOf(
             "Camera" to IconKind.CAMERA,
             "Properties" to IconKind.SLIDERS
-        )
-        particleSelected -> listOf(
-            "Properties" to IconKind.SLIDERS,
-            "Effects" to IconKind.EFFECTS
         )
         else -> listOf(
             "Properties" to IconKind.SLIDERS,
@@ -1231,7 +1205,6 @@ private fun ToolEditPanel(
         "Volume" -> PropId.VOLUME
         "Blending" -> PropId.OPACITY
         "Camera" -> editor.selectedProp
-        "Particles" -> editor.selectedProp?.takeIf { it.isParticleProp } ?: PropId.PARTICLE_RATE
         "Edit", "Animate" -> editor.selectedProp?.takeIf { it.isTextProp }
         else -> null
     }
@@ -1321,9 +1294,9 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
     val textTool = tool == "Edit" || tool == "Animate"
     Column(
         Modifier.fillMaxSize().background(KColors.Surface).then(
-            if (tool == "Effects" || tool == "Particles" || textTool) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+            if (tool == "Effects" || textTool) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
         ),
-        verticalArrangement = if (tool == "Effects" || tool == "Particles" || textTool) Arrangement.spacedBy(0.dp)
+        verticalArrangement = if (tool == "Effects" || textTool) Arrangement.spacedBy(0.dp)
             else Arrangement.spacedBy(5.dp)
     ) {
         when (tool) {
@@ -1394,7 +1367,6 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
                 EffectControlsPanel(editor, layer, onOpenEffects)
             }
             "Camera" -> CameraControls(editor, layer)
-            "Particles" -> ParticularPanel(editor, layer)
             "Edit", "Animate" -> TextEditorPanel(editor, layer, textTab, onOpenMasking)
         }
     }
