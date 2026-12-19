@@ -20,7 +20,7 @@ internal object LayerRaster {
         layer: Layer, time: Float, maxEdge: Int, allowUpscale: Boolean = false,
         byId: Map<String, Layer>? = null
     ): Bitmap? {
-        if (layer.type != LayerType.TEXT && layer.type != LayerType.SHAPE)
+        if (layer.type != LayerType.TEXT && layer.type != LayerType.SHAPE) return null
         val logicalWidth = layer.width.toInt().coerceIn(1, 4096)
         val logicalHeight = layer.height.toInt().coerceIn(1, 4096)
         val fit = maxEdge.toFloat() / maxOf(logicalWidth, logicalHeight)

@@ -125,7 +125,7 @@ fun typeIcon(t: LayerType): IconKind = when (t) {
     LayerType.NULL -> IconKind.NULL
     LayerType.PRECOMP -> IconKind.LAYERS
     LayerType.CAMERA -> IconKind.CAMERA
-    LayerType.PARTICULAR -> IconKind.PARTICLES
+    LayerType.PARTICULAR -> IconKind.LAYERS
 }
 
 @OptIn(kotlinx.coroutines.FlowPreview::class, ExperimentalFoundationApi::class)
