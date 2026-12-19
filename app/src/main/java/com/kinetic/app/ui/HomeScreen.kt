@@ -244,15 +244,14 @@ private fun HomeDock(
         Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(66.dp)
                 .background(HomeNavy)
-                .padding(horizontal = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceAround
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            DockItem("Community", IconKind.SHARE) { onSection("Community") }
-            DockItem("Tools", IconKind.SLIDERS) { onSection("Tools") }
+            DockItem("Community", IconKind.SHARE, Modifier.weight(1f)) { onSection("Community") }
+            DockItem("Tools", IconKind.SLIDERS, Modifier.weight(1f)) { onSection("Tools") }
             Spacer(Modifier.width(66.dp))
-            DockItem("Templates", IconKind.GRID) { onSection("Templates") }
-            DockItem("Profile", IconKind.INFO) { onSection("Profile") }
+            DockItem("Templates", IconKind.GRID, Modifier.weight(1f)) { onSection("Templates") }
+            DockItem("Profile", IconKind.INFO, Modifier.weight(1f)) { onSection("Profile") }
         }
         Box(
             Modifier.align(Alignment.TopCenter).offset(y = (-1).dp).size(66.dp)
@@ -266,15 +265,31 @@ private fun HomeDock(
 }
 
 @Composable
-private fun DockItem(label: String, icon: IconKind, onClick: () -> Unit) {
+private fun DockItem(
+    label: String,
+    icon: IconKind,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     Box(
-        Modifier.width(78.dp).fillMaxHeight().clickable(onClick = onClick),
+        modifier.fillMaxHeight().clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            KIcon(icon, HomeMuted, Modifier.size(18.dp))
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Box(Modifier.size(width = 22.dp, height = 20.dp), contentAlignment = Alignment.Center) {
+                KIcon(icon, HomeMuted, Modifier.size(18.dp))
+            }
             Spacer(Modifier.height(4.dp))
-            Text(label, color = HomeMuted, fontSize = 11.sp, maxLines = 1)
+            Text(
+                label,
+                color = HomeMuted,
+                fontSize = 11.sp,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }
