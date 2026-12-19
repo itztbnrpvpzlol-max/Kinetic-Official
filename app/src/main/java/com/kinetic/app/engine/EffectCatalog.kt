@@ -340,7 +340,7 @@ object EffectCategories {
     private val byName: Map<String, String> = buildMap {
         fun move(category: String, vararg names: String) = names.forEach { put(it, category) }
         // Stylize
-        move(COLOR_LIGHT, "Glow", "Posterize", "Threshold", "RGB Threshold", "Channel Threshold", "Palette Map", "Vignette", "Film Burn")
+        move(COLOR_LIGHT, "Posterize", "Threshold", "RGB Threshold", "Channel Threshold", "Palette Map", "Vignette", "Film Burn")
         move(MOTION, "Strobe Light")
         move(DISTORTION, "Motion Tile", "Edge Tile Repeat", "Kaleidoscope", "Hexagonal Tiles", "Scatter")
         move(MOTION, "Transform")
