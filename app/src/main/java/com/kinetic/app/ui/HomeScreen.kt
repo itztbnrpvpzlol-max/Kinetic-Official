@@ -150,7 +150,7 @@ fun HomeScreen(
 @Composable
 private fun HomeHeader(onMenu: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(84.dp).background(HomeNavy)
+        Modifier.fillMaxWidth().statusBarsPadding().height(84.dp).background(HomeCard)
             .padding(start = 9.dp, end = 23.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -243,7 +243,7 @@ private fun HomeDock(
     Box(modifier.fillMaxWidth().navigationBarsPadding().height(76.dp)) {
         Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(66.dp)
-                .background(HomeNavy)
+                .background(HomeCard)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
