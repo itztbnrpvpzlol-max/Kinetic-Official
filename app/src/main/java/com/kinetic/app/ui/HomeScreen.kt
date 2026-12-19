@@ -165,8 +165,16 @@ private fun HomeHeader(onMenu: () -> Unit) {
             modifier = Modifier.size(55.dp).clip(RoundedCornerShape(17.dp))
         )
         Spacer(Modifier.width(11.dp))
-        Text("Kinetic", color = HomeWhite, fontSize = 29.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f))
+        Text(
+            "Kinetic",
+            color = HomeWhite,
+            fontSize = 29.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = androidx.compose.ui.text.font.FontFamily(
+                androidx.compose.ui.text.font.Font(R.font.oswald_variable, weight = FontWeight.Bold)
+            ),
+            modifier = Modifier.weight(1f)
+        )
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onMenu), contentAlignment = Alignment.Center) {
             KIcon(IconKind.MENU, HomeWhite, Modifier.size(31.dp))
         }
