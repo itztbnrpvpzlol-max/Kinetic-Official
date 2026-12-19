@@ -3,6 +3,7 @@ package com.kinetic.app.ui
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,6 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -248,11 +252,11 @@ private fun HomeDock(
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            DockItem("Community", IconKind.SHARE, Modifier.weight(1f)) { onSection("Community") }
-            DockItem("Tools", IconKind.SLIDERS, Modifier.weight(1f)) { onSection("Tools") }
+            DockItem("Community", DockIcon.COMMUNITY, Modifier.weight(1f)) { onSection("Community") }
+            DockItem("Tools", DockIcon.TOOLS, Modifier.weight(1f)) { onSection("Tools") }
             Spacer(Modifier.width(66.dp))
             DockItem("Templates", IconKind.GRID, Modifier.weight(1f)) { onSection("Templates") }
-            DockItem("Profile", IconKind.INFO, Modifier.weight(1f)) { onSection("Profile") }
+            DockItem("Profile", DockIcon.PROFILE, Modifier.weight(1f)) { onSection("Profile") }
         }
         Box(
             Modifier.align(Alignment.TopCenter).offset(y = (-1).dp).size(66.dp)
@@ -265,10 +269,60 @@ private fun HomeDock(
     }
 }
 
+private enum class DockIcon { PROFILE, COMMUNITY, TOOLS }
+
+@Composable
+private fun DockGlyph(icon: DockIcon, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val stroke = Stroke(width = size.minDimension * 0.105f, cap = StrokeCap.Round)
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        when (icon) {
+            DockIcon.PROFILE -> {
+                drawCircle(tint, radius = size.minDimension * 0.43f, center = androidx.compose.ui.geometry.Offset(cx, cy), style = stroke)
+                drawCircle(tint, radius = size.minDimension * 0.14f, center = androidx.compose.ui.geometry.Offset(cx, cy - size.height * 0.14f), style = stroke)
+                val shoulders = Path().apply {
+                    moveTo(cx - size.width * 0.27f, cy + size.height * 0.23f)
+                    cubicTo(cx - size.width * 0.22f, cy - size.height * 0.02f, cx + size.width * 0.22f, cy - size.height * 0.02f, cx + size.width * 0.27f, cy + size.height * 0.23f)
+                }
+                drawPath(shoulders, tint, style = stroke)
+            }
+            DockIcon.COMMUNITY -> {
+                drawCircle(tint, size.minDimension * 0.135f, androidx.compose.ui.geometry.Offset(cx, cy - size.height * 0.25f), style = stroke)
+                drawCircle(tint, size.minDimension * 0.105f, androidx.compose.ui.geometry.Offset(cx - size.width * 0.31f, cy - size.height * 0.12f), style = stroke)
+                drawCircle(tint, size.minDimension * 0.105f, androidx.compose.ui.geometry.Offset(cx + size.width * 0.31f, cy - size.height * 0.12f), style = stroke)
+                val centerBody = Path().apply {
+                    moveTo(cx - size.width * 0.28f, cy + size.height * 0.30f)
+                    cubicTo(cx - size.width * 0.23f, cy - size.height * 0.02f, cx + size.width * 0.23f, cy - size.height * 0.02f, cx + size.width * 0.28f, cy + size.height * 0.30f)
+                }
+                drawPath(centerBody, tint, style = stroke)
+                val leftBody = Path().apply {
+                    moveTo(cx - size.width * 0.47f, cy + size.height * 0.22f)
+                    cubicTo(cx - size.width * 0.48f, cy + size.height * 0.03f, cx - size.width * 0.39f, cy - size.height * 0.01f, cx - size.width * 0.29f, cy + size.height * 0.01f)
+                }
+                val rightBody = Path().apply {
+                    moveTo(cx + size.width * 0.47f, cy + size.height * 0.22f)
+                    cubicTo(cx + size.width * 0.48f, cy + size.height * 0.03f, cx + size.width * 0.39f, cy - size.height * 0.01f, cx + size.width * 0.29f, cy + size.height * 0.01f)
+                }
+                drawPath(leftBody, tint, style = stroke)
+                drawPath(rightBody, tint, style = stroke)
+            }
+            DockIcon.TOOLS -> {
+                val radius = size.minDimension * 0.34f
+                val dotRadius = size.minDimension * 0.075f
+                for (i in 0 until 8) {
+                    val angle = Math.toRadians((i * 45.0) - 90.0)
+                    drawCircle(tint, dotRadius, androidx.compose.ui.geometry.Offset(cx + kotlin.math.cos(angle).toFloat() * radius, cy + kotlin.math.sin(angle).toFloat() * radius))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun DockItem(
     label: String,
-    icon: IconKind,
+    icon: DockIcon,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -281,7 +335,7 @@ private fun DockItem(
             verticalArrangement = Arrangement.Center
         ) {
             Box(Modifier.size(width = 22.dp, height = 20.dp), contentAlignment = Alignment.Center) {
-                KIcon(icon, HomeMuted, Modifier.size(18.dp))
+                DockGlyph(icon, HomeMuted, Modifier.size(22.dp))
             }
             Spacer(Modifier.height(4.dp))
             Text(
