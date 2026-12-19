@@ -182,7 +182,7 @@ private fun CompositionCard(
     Row(
         Modifier.fillMaxWidth().height(114.dp).clip(shape).background(HomeNavy)
             .border(1.dp, HomeBorder, shape).clickable(onClick = onOpen)
-            .padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 8.dp),
+            .padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         ProjectCardThumbnail(project, Modifier.width(160.dp).fillMaxHeight())
