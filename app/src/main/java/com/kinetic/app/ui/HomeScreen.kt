@@ -255,7 +255,7 @@ private fun HomeDock(
             DockItem("Community", DockIcon.COMMUNITY, Modifier.weight(1f)) { onSection("Community") }
             DockItem("Tools", DockIcon.TOOLS, Modifier.weight(1f)) { onSection("Tools") }
             Spacer(Modifier.width(66.dp))
-            DockItem("Templates", IconKind.GRID, Modifier.weight(1f)) { onSection("Templates") }
+            DockItem("Templates", DockIcon.TEMPLATES, Modifier.weight(1f)) { onSection("Templates") }
             DockItem("Profile", DockIcon.PROFILE, Modifier.weight(1f)) { onSection("Profile") }
         }
         Box(
@@ -269,7 +269,7 @@ private fun HomeDock(
     }
 }
 
-private enum class DockIcon { PROFILE, COMMUNITY, TOOLS }
+private enum class DockIcon { PROFILE, COMMUNITY, TOOLS, TEMPLATES }
 
 @Composable
 private fun DockGlyph(icon: DockIcon, tint: Color, modifier: Modifier = Modifier) {
@@ -306,6 +306,21 @@ private fun DockGlyph(icon: DockIcon, tint: Color, modifier: Modifier = Modifier
                 }
                 drawPath(leftBody, tint, style = stroke)
                 drawPath(rightBody, tint, style = stroke)
+            }
+            DockIcon.TEMPLATES -> {
+                val cell = size.minDimension * 0.13f
+                val gap = size.minDimension * 0.09f
+                val total = cell * 3f + gap * 2f
+                val left = (size.width - total) / 2f
+                val top = (size.height - total) / 2f
+                for (row in 0 until 3) for (col in 0 until 3) {
+                    drawRoundRect(
+                        tint,
+                        topLeft = androidx.compose.ui.geometry.Offset(left + col * (cell + gap), top + row * (cell + gap)),
+                        size = androidx.compose.ui.geometry.Size(cell, cell),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(cell * 0.18f)
+                    )
+                }
             }
             DockIcon.TOOLS -> {
                 val radius = size.minDimension * 0.34f
