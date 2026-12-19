@@ -514,11 +514,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 when (tool) {
                     "Select" -> { editor.select(null); showShapePanel = false; showToolPanel = false }
                     "Properties" -> if (activeLayer != null) { showToolPanel = false; showShapePanel = false; panelTab = 0; showPropertiesPanel = true }
-                    "3D Particles" -> {
-                        dockTool = "Select"
-                        openParticlePanelOnSelect = true
-                        editor.addParticular()
-                    }
                     "Particles" -> if (activeLayer?.type == LayerType.PARTICULAR) {
                         showPropertiesPanel = false
                         showShapePanel = false
@@ -679,12 +674,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                             Modifier.align(Alignment.CenterStart).offset(x = 25.dp)) {
                             show3DMenu = false
                             showCameraDialog = true
-                        }
-                        AddLayerWheelButton("3D Particles", IconKind.PARTICLES,
-                            Modifier.align(Alignment.CenterEnd).offset(x = (-25).dp)) {
-                            show3DMenu = false
-                            openParticlePanelOnSelect = true
-                            editor.addParticular()
                         }
                         Box(
                             Modifier.size(58.dp).clip(CircleShape)
@@ -895,7 +884,6 @@ private fun FloatingEditingDock(
         )
         particleSelected -> listOf(
             "Properties" to IconKind.SLIDERS,
-            "Particles" to IconKind.PARTICLES,
             "Effects" to IconKind.EFFECTS
         )
         else -> listOf(
