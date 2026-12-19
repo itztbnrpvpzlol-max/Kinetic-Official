@@ -169,9 +169,9 @@ private fun HomeHeader(onMenu: () -> Unit) {
             "Kinetic",
             color = HomeWhite,
             fontSize = 29.sp,
-            fontWeight = FontWeight.Normal,
+            fontWeight = FontWeight.Bold,
             fontFamily = androidx.compose.ui.text.font.FontFamily(
-                androidx.compose.ui.text.font.Font(R.font.fredoka_variable, weight = FontWeight.Medium)
+                androidx.compose.ui.text.font.Font(R.font.fredoka_variable, weight = FontWeight.Bold)
             ),
             modifier = Modifier.weight(1f).offset(y = 5.dp)
         )
