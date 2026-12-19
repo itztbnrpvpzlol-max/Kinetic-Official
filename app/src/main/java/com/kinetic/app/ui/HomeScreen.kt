@@ -33,7 +33,7 @@ import java.text.DateFormat
 import java.util.Date
 
 private val HomeNavy = Color(0xFF111827)
-private val HomeCard = Color(0xFF0E0E0E)
+private val HomeCard = Color(0xFF141414)
 private val HomeBlack = Color(0xFF000000)
 private val HomeWhite = Color(0xFFF7F7F8)
 private val HomeMuted = Color(0xFFCBD0D8)
