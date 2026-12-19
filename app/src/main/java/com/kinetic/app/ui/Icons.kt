@@ -29,7 +29,7 @@ enum class IconKind {
     LOCK, UNLOCK, SETTINGS, EXPORT, IMPORT, DELETE, CUT, SPLIT, CROP, ROTATE, FLIP,
     COPY, DUPLICATE, TRIM_START, TRIM_END, BRING_TO_PLAYHEAD, BRING_TO_PLAYHEAD_LEFT, EXTEND_TO_PLAYHEAD, EXTEND_TO_PLAYHEAD_LEFT, MORE, ZOOM_IN, ZOOM_OUT, EFFECTS, FILTER, MASK, BLEND, WAVEFORM, SEARCH,
     BACK, FRAME_BACK, FRAME_FORWARD, SKIP_START, SKIP_END, CLOSE, CHECK, SHARE, FOLDER, HOME, MIC, MUTE, VOLUME, GRID, ALIGN, FIT,
-    FULLSCREEN, DOWNLOAD, UPLOAD, INFO, GRAPH, MOTION, MORE_V, PASTE, SOLID, CAMERA, VECTOR, EDIT, PARTICLES, MOTION_BLUR, THREE_D, ALIGN_L, ALIGN_C, ALIGN_R
+    FULLSCREEN, DOWNLOAD, UPLOAD, INFO, GRAPH, MOTION, MORE_V, PASTE, SOLID, CAMERA, VECTOR, EDIT, MOTION_BLUR, THREE_D, ALIGN_L, ALIGN_C, ALIGN_R
 }
 
 @Composable
@@ -105,10 +105,6 @@ fun KIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(22.dp)
                 sparkle(.43f,.52f,.27f,.39f)
                 sparkle(.79f,.23f,.105f,.15f)
                 sparkle(.78f,.78f,.105f,.15f)
-            }
-            IconKind.PARTICLES -> {
-                outlinedCircle(.5f,.5f,.13f)
-                for(i in 0 until 8){ val a=i*Math.PI/4; val x=.5f+.32f*cos(a).toFloat(); val y=.5f+.32f*sin(a).toFloat(); filledCircle(x,y,.07f) }
             }
             IconKind.MOTION_BLUR -> {
                 line(pt(.12f,.3f),pt(.62f,.3f)); line(pt(.22f,.5f),pt(.82f,.5f)); line(pt(.12f,.7f),pt(.62f,.7f))
