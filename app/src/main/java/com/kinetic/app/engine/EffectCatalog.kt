@@ -97,7 +97,8 @@ object EffectCatalog {
         if (!EffectCraftNative.available) return (KineticMotionEffects.effects + KineticLooksEffects.effects).also { loaded = it }
         val parsed = runCatching {
             val json = EffectCraftNative.nativeCatalogJson() ?: error("native catalog returned nothing")
-            parse(JSONObject(json).getJSONArray("effects"))
+            // Glow is intentionally retired from the Effects Browser.
+            parse(JSONObject(json).getJSONArray("effects")).filterNot { it.name.equals("Glow", ignoreCase = true) }
         }.onFailure { failure = it.message ?: it.javaClass.simpleName }.getOrDefault(emptyList())
         val combined = parsed + SapphireEffectAliases.build(parsed) + KineticMotionEffects.effects + KineticLooksEffects.effects
         if (combined.isNotEmpty()) loaded = combined
