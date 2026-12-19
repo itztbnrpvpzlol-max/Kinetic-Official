@@ -90,7 +90,9 @@ android {
 val downloadInterAssets by tasks.registering {
     val fontFile = interGeneratedRes.map { it.file("font/inter_variable.ttf") }
     val licenseFile = interGeneratedAssets.map { it.file("fonts/Inter-OFL.txt") }
-    outputs.files(fontFile, licenseFile)
+    val oswaldFontFile = interGeneratedRes.map { it.file("font/oswald_variable.ttf") }
+    val oswaldLicenseFile = interGeneratedAssets.map { it.file("fonts/Oswald-OFL.txt") }
+    outputs.files(fontFile, licenseFile, oswaldFontFile, oswaldLicenseFile)
 
     doLast {
         val font = fontFile.get().asFile
@@ -116,6 +118,30 @@ val downloadInterAssets by tasks.registering {
             .getInputStream()
             .use { input -> license.outputStream().use { output -> input.copyTo(output) } }
         require(license.length() > 1_000L) { "Inter OFL license download was incomplete." }
+        val oswaldFont = oswaldFontFile.get().asFile
+        oswaldFont.parentFile.mkdirs()
+        URL("https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/Oswald%5Bwght%5D.ttf")
+            .openConnection()
+            .apply {
+                connectTimeout = 20_000
+                readTimeout = 30_000
+            }
+            .getInputStream()
+            .use { input -> oswaldFont.outputStream().use { output -> input.copyTo(output) } }
+        require(oswaldFont.length() > 50_000L) { "Oswald font download was incomplete." }
+
+        val oswaldLicense = oswaldLicenseFile.get().asFile
+        oswaldLicense.parentFile.mkdirs()
+        URL("https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/OFL.txt")
+            .openConnection()
+            .apply {
+                connectTimeout = 20_000
+                readTimeout = 30_000
+            }
+            .getInputStream()
+            .use { input -> oswaldLicense.outputStream().use { output -> input.copyTo(output) } }
+        require(oswaldLicense.length() > 1_000L) { "Oswald OFL license download was incomplete." }
+
     }
 }
 
