@@ -27,6 +27,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -165,7 +167,7 @@ private fun HomeHeader(onMenu: () -> Unit) {
             modifier = Modifier.size(55.dp).clip(RoundedCornerShape(17.dp))
         )
         Spacer(Modifier.width(11.dp))
-        Text("Kinetic", color = HomeWhite, fontSize = 29.sp, fontWeight = FontWeight.Bold,
+        Text("Kinetic", color = HomeWhite, fontSize = 29.sp, fontFamily = FontFamily(Font(R.font.ds_snowfall)),
             modifier = Modifier.weight(1f))
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onMenu), contentAlignment = Alignment.Center) {
             KIcon(IconKind.MENU, HomeWhite, Modifier.size(31.dp))
