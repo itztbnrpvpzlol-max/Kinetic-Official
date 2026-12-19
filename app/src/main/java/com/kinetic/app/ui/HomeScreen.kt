@@ -74,17 +74,17 @@ fun HomeScreen(
             HomeHeader(onMenu = { showMenu = true })
             Column(
                 Modifier.fillMaxSize().padding(horizontal = 16.dp)
-                    .padding(bottom = 88.dp)
+                    .padding(bottom = 84.dp)
             ) {
-                Spacer(Modifier.height(32.dp))
+                Spacer(Modifier.height(27.dp))
                 // Intentionally empty hero card: reserved for a future homepage feature.
                 Box(
-                    Modifier.fillMaxWidth().height(182.dp).clip(RoundedCornerShape(23.dp))
-                        .background(HomeNavy).border(1.dp, HomeBorder, RoundedCornerShape(23.dp))
+                    Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(21.dp))
+                        .background(HomeNavy).border(1.dp, HomeBorder, RoundedCornerShape(21.dp))
                 )
-                Spacer(Modifier.height(22.dp))
-                Text("Compositions", color = HomeWhite, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(20.dp))
+                Text("Compositions", color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(17.dp))
                 if (projects.isEmpty()) {
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
                         Text("No compositions yet", color = HomeMuted, fontSize = 14.sp,
@@ -152,7 +152,7 @@ fun HomeScreen(
 @Composable
 private fun HomeHeader(onMenu: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(92.dp).background(HomeNavy)
+        Modifier.fillMaxWidth().statusBarsPadding().height(84.dp).background(HomeNavy)
             .border(width = 1.dp, color = HomeBorder, shape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp))
             .padding(start = 9.dp, end = 23.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -160,10 +160,10 @@ private fun HomeHeader(onMenu: () -> Unit) {
         Image(
             painter = painterResource(R.drawable.kinetic_icon),
             contentDescription = "Kinetic logo",
-            modifier = Modifier.size(60.dp).clip(RoundedCornerShape(19.dp))
+            modifier = Modifier.size(55.dp).clip(RoundedCornerShape(17.dp))
         )
-        Spacer(Modifier.width(12.dp))
-        Text("Kinetic", color = HomeWhite, fontSize = 32.sp, fontWeight = FontWeight.Bold,
+        Spacer(Modifier.width(11.dp))
+        Text("Kinetic", color = HomeWhite, fontSize = 29.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f))
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onMenu), contentAlignment = Alignment.Center) {
             KIcon(IconKind.MENU, HomeWhite, Modifier.size(31.dp))
@@ -180,13 +180,27 @@ private fun CompositionCard(
 ) {
     val shape = RoundedCornerShape(22.dp)
     Row(
-        Modifier.fillMaxWidth().height(114.dp).clip(shape).background(HomeNavy)
+        Modifier.fillMaxWidth().height(108.dp).clip(shape).background(HomeNavy)
             .border(1.dp, HomeBorder, shape).clickable(onClick = onOpen)
             .padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         ProjectCardThumbnail(project, Modifier.width(160.dp).fillMaxHeight())
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(11.dp))
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(project.name, color = HomeWhite, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(5.dp))
+            Text("${project.layerCount} layers", color = HomeMuted, fontSize = 12.sp,
+                maxLines = 1)
+            Spacer(Modifier.height(3.dp))
+            Text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(project.updatedAt)),
+                color = HomeMuted.copy(alpha = .82f), fontSize = 10.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         var menuOpen by remember(project.id) { mutableStateOf(false) }
         Box {
             Box(Modifier.size(38.dp).clip(CircleShape).clickable { menuOpen = true },
@@ -229,27 +243,28 @@ private fun HomeDock(
     onNewComposition: () -> Unit,
     onSection: (String) -> Unit
 ) {
-    Box(modifier.fillMaxWidth().height(91.dp)) {
+    Box(modifier.fillMaxWidth().navigationBarsPadding().height(76.dp)) {
         Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(68.dp)
-                .background(HomeNavy).border(width = 1.dp, color = HomeBorder)
-                .padding(horizontal = 8.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(66.dp)
+                .background(HomeNavy)
+                .padding(horizontal = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceAround
         ) {
             DockItem("Community", IconKind.SHARE) { onSection("Community") }
             DockItem("Tools", IconKind.SLIDERS) { onSection("Tools") }
-            Spacer(Modifier.width(70.dp))
+            Spacer(Modifier.width(66.dp))
             DockItem("Templates", IconKind.GRID) { onSection("Templates") }
             DockItem("Profile", IconKind.INFO) { onSection("Profile") }
         }
+        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp).background(HomeBorder))
         Box(
-            Modifier.align(Alignment.TopCenter).offset(y = 0.dp).size(74.dp)
+            Modifier.align(Alignment.TopCenter).offset(y = (-1).dp).size(66.dp)
                 .clip(CircleShape).background(HomeBlue).border(1.dp, HomeBlue, CircleShape)
                 .clickable(onClick = onNewComposition),
             contentAlignment = Alignment.Center
         ) {
-            KIcon(IconKind.PLUS, Color.White, Modifier.size(48.dp))
+            KIcon(IconKind.PLUS, Color.White, Modifier.size(43.dp))
         }
     }
 }
@@ -260,6 +275,10 @@ private fun DockItem(label: String, icon: IconKind, onClick: () -> Unit) {
         Modifier.width(78.dp).fillMaxHeight().clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = HomeMuted, fontSize = 12.sp, maxLines = 1)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            KIcon(icon, HomeMuted, Modifier.size(18.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(label, color = HomeMuted, fontSize = 11.sp, maxLines = 1)
+        }
     }
 }
