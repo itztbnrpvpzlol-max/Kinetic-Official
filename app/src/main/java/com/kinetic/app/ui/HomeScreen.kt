@@ -80,7 +80,7 @@ fun HomeScreen(
                 // Intentionally empty hero card: reserved for a future homepage feature.
                 Box(
                     Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(21.dp))
-                        .background(HomeNavy).border(1.dp, HomeBorder, RoundedCornerShape(21.dp))
+                        .background(HomeNavy).border(0.65.dp, HomeBorder, RoundedCornerShape(21.dp))
                 )
                 Spacer(Modifier.height(20.dp))
                 Text("Compositions", color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -153,7 +153,7 @@ fun HomeScreen(
 private fun HomeHeader(onMenu: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().height(84.dp).background(HomeNavy)
-            .border(width = 1.dp, color = HomeBorder, shape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp))
+            .border(width = 0.65.dp, color = HomeBorder, shape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp))
             .padding(start = 9.dp, end = 23.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -181,7 +181,7 @@ private fun CompositionCard(
     val shape = RoundedCornerShape(22.dp)
     Row(
         Modifier.fillMaxWidth().height(108.dp).clip(shape).background(HomeNavy)
-            .border(1.dp, HomeBorder, shape).clickable(onClick = onOpen)
+            .border(0.65.dp, HomeBorder, shape).clickable(onClick = onOpen)
             .padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -257,10 +257,10 @@ private fun HomeDock(
             DockItem("Templates", IconKind.GRID) { onSection("Templates") }
             DockItem("Profile", IconKind.INFO) { onSection("Profile") }
         }
-        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(1.dp).background(HomeBorder))
+        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(0.65.dp).background(HomeBorder))
         Box(
             Modifier.align(Alignment.TopCenter).offset(y = (-1).dp).size(66.dp)
-                .clip(CircleShape).background(HomeBlue).border(1.dp, HomeBlue, CircleShape)
+                .clip(CircleShape).background(HomeBlue)
                 .clickable(onClick = onNewComposition),
             contentAlignment = Alignment.Center
         ) {
