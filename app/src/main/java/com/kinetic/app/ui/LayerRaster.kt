@@ -20,10 +20,9 @@ internal object LayerRaster {
         layer: Layer, time: Float, maxEdge: Int, allowUpscale: Boolean = false,
         byId: Map<String, Layer>? = null
     ): Bitmap? {
-        if (layer.type != LayerType.TEXT && layer.type != LayerType.SHAPE && layer.type != LayerType.PARTICULAR) return null
-        val particles = layer.type == LayerType.PARTICULAR
-        val logicalWidth = (if (particles) com.kinetic.app.model.COMP_W else layer.width).toInt().coerceIn(1, 4096)
-        val logicalHeight = (if (particles) com.kinetic.app.model.COMP_H else layer.height).toInt().coerceIn(1, 4096)
+        if (layer.type != LayerType.TEXT && layer.type != LayerType.SHAPE)
+        val logicalWidth = layer.width.toInt().coerceIn(1, 4096)
+        val logicalHeight = layer.height.toInt().coerceIn(1, 4096)
         val fit = maxEdge.toFloat() / maxOf(logicalWidth, logicalHeight)
         val scale = if (allowUpscale) fit else minOf(1f, fit)
         val w = (logicalWidth * scale).roundToInt().coerceAtLeast(1)
@@ -49,7 +48,6 @@ internal object LayerRaster {
                     canvas.drawPath(path, paint)
                 }
             }
-            LayerType.PARTICULAR -> ParticleRenderer.draw(canvas, layer, time, byId ?: emptyMap(), if (allowUpscale) 8000 else 4000)
             else -> Unit
         }
         return bitmap
