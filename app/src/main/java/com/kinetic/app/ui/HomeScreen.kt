@@ -173,7 +173,7 @@ private fun HomeHeader(onMenu: () -> Unit) {
             fontFamily = androidx.compose.ui.text.font.FontFamily(
                 androidx.compose.ui.text.font.Font(R.font.archivo_black_regular)
             ),
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f).offset(y = 5.dp)
         )
         Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onMenu), contentAlignment = Alignment.Center) {
             KIcon(IconKind.MENU, HomeWhite, Modifier.size(31.dp))
