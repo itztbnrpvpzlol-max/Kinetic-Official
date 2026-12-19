@@ -152,7 +152,7 @@ fun HomeScreen(
 @Composable
 private fun HomeHeader(onMenu: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(110.dp).background(HomeNavy)
+        Modifier.fillMaxWidth().statusBarsPadding().height(80.dp).background(HomeNavy)
             .border(width = 1.dp, color = HomeBorder, shape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp))
             .padding(start = 9.dp, end = 23.dp),
         verticalAlignment = Alignment.CenterVertically
