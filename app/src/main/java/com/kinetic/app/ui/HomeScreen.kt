@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,7 +33,7 @@ import java.text.DateFormat
 import java.util.Date
 
 private val HomeNavy = Color(0xFF111827)
-private val HomeBorder = Color(0xFF596273)
+private val HomeCard = Color(0xFF0E0E0E)
 private val HomeBlack = Color(0xFF000000)
 private val HomeWhite = Color(0xFFF7F7F8)
 private val HomeMuted = Color(0xFFCBD0D8)
@@ -80,7 +79,7 @@ fun HomeScreen(
                 // Intentionally empty hero card: reserved for a future homepage feature.
                 Box(
                     Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(21.dp))
-                        .background(HomeNavy).border(0.65.dp, HomeBorder, RoundedCornerShape(21.dp))
+                        .background(HomeCard)
                 )
                 Spacer(Modifier.height(20.dp))
                 Text("Compositions", color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -123,7 +122,6 @@ fun HomeScreen(
             Column(
                 Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(285.dp)
                     .background(HomeNavy).statusBarsPadding().navigationBarsPadding()
-                    .border(width = 1.dp, color = HomeBorder)
                     .padding(horizontal = 22.dp, vertical = 24.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -153,7 +151,6 @@ fun HomeScreen(
 private fun HomeHeader(onMenu: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().height(84.dp).background(HomeNavy)
-            .border(width = 0.65.dp, color = HomeBorder, shape = RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp))
             .padding(start = 9.dp, end = 23.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -180,8 +177,8 @@ private fun CompositionCard(
 ) {
     val shape = RoundedCornerShape(22.dp)
     Row(
-        Modifier.fillMaxWidth().height(108.dp).clip(shape).background(HomeNavy)
-            .border(0.65.dp, HomeBorder, shape).clickable(onClick = onOpen)
+        Modifier.fillMaxWidth().height(108.dp).clip(shape).background(HomeCard)
+            .clickable(onClick = onOpen)
             .padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -191,7 +188,7 @@ private fun CompositionCard(
             Modifier.weight(1f),
             verticalArrangement = Arrangement.Center
         ) {
-            Text(project.name, color = HomeWhite, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            Text(project.name, color = HomeWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(5.dp))
             Text("${project.layerCount} layers", color = HomeMuted, fontSize = 12.sp,
@@ -257,7 +254,6 @@ private fun HomeDock(
             DockItem("Templates", IconKind.GRID) { onSection("Templates") }
             DockItem("Profile", IconKind.INFO) { onSection("Profile") }
         }
-        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(0.65.dp).background(HomeBorder))
         Box(
             Modifier.align(Alignment.TopCenter).offset(y = (-1).dp).size(66.dp)
                 .clip(CircleShape).background(HomeBlue)
