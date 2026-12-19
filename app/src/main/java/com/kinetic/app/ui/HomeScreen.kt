@@ -34,6 +34,7 @@ import java.util.Date
 
 private val HomeNavy = Color(0xFF111827)
 private val HomeCard = Color(0xFF141414)
+private val HomeChrome = Color(0xFF141414)
 private val HomeBlack = Color(0xFF000000)
 private val HomeWhite = Color(0xFFF7F7F8)
 private val HomeMuted = Color(0xFFCBD0D8)
@@ -150,7 +151,7 @@ fun HomeScreen(
 @Composable
 private fun HomeHeader(onMenu: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(84.dp).background(HomeCard)
+        Modifier.fillMaxWidth().statusBarsPadding().height(84.dp).background(HomeChrome)
             .padding(start = 9.dp, end = 23.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -243,7 +244,7 @@ private fun HomeDock(
     Box(modifier.fillMaxWidth().navigationBarsPadding().height(76.dp)) {
         Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(66.dp)
-                .background(HomeCard)
+                .background(HomeChrome)
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
