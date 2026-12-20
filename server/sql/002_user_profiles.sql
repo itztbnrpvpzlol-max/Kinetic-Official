@@ -1,0 +1,7 @@
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS status_message TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS about_me TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS avatar_url TEXT,
+  ADD COLUMN IF NOT EXISTS banner_url TEXT;
+CREATE INDEX IF NOT EXISTS users_username_lower_profile_idx ON users (LOWER(username));
