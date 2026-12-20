@@ -159,6 +159,12 @@ app.get("/v1/auth/me", authenticate, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+app.get("/v1/users/:username/posts", async (req,res,next) => {
+  try {
+    const r=await pool.query("SELECT p.id,p.post_type AS type,p.body,p.media_url AS \"mediaUrl\",p.project_id AS \"projectId\",p.created_at AS \"createdAt\",u.id AS \"userId\",u.username,u.display_name AS \"displayName\",u.avatar_url AS \"avatarUrl\",(SELECT COUNT(*) FROM post_likes l WHERE l.post_id=p.id)::int AS likes,(SELECT COUNT(*) FROM post_comments c WHERE c.post_id=p.id)::int AS comments,(SELECT COUNT(*) FROM post_reposts x WHERE x.post_id=p.id)::int AS reposts,COALESCE((SELECT json_agg(json_build_object('id',po.id,'label',po.label,'votes',(SELECT COUNT(*) FROM poll_votes pv WHERE pv.option_id=po.id)) ORDER BY po.id) FROM poll_options po WHERE po.post_id=p.id),'[]'::json) AS \"pollOptions\" FROM posts p JOIN users u ON u.id=p.user_id WHERE LOWER(u.username)=LOWER($1) AND p.blocked_at IS NULL AND p.visibility='public' ORDER BY p.created_at DESC LIMIT 100",[cleanText(req.params.username)]);
+    res.json({posts:r.rows});
+  } catch(e){next(e);}
+});
 app.get("/v1/users/:username", async (req, res, next) => {
   try {
     const result = await pool.query(
@@ -399,7 +405,7 @@ app.post("/v1/admin/users/:id/ban",authenticate,async(req,res,next)=>{
 });
 app.post("/v1/admin/users/:id/suspend",authenticate,async(req,res,next)=>{
  const hours=Math.min(24*365,Math.max(1,Number(req.body?.hours)||24));
- try{if(!await requirePermission(req,res,"users.suspend"))return;await pool.query("UPDATE users SET suspended_until=NOW()+($2||' hours')::interval WHERE id=$1",[req.params.id,hours]);await pool.query("UPDATE user_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL",[req.params.id]);await audit(req,req.params.id,"user.suspend",{hours});res.json({success:true});}
+ try{if(!await requirePermission(req,res,"users.suspend"))return;await pool.query("UPDATE users SET suspended_until=NOW()+($2::text || ' hours')::interval WHERE id=$1",[req.params.id,hours]);await pool.query("UPDATE user_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL",[req.params.id]);await audit(req,req.params.id,"user.suspend",{hours});res.json({success:true});}
  catch(e){next(e);}
 });
 app.post("/v1/admin/users/:id/signout",authenticate,async(req,res,next)=>{
