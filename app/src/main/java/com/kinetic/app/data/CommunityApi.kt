@@ -8,6 +8,7 @@ import java.io.File
 
 data class CommunityPollOption(val id:String,val label:String,val votes:Int)
 data class CommunityComment(val id:String,val username:String,val displayName:String,val body:String)
+data class CommunityAccount(val id:String,val username:String,val displayName:String,val avatarUrl:String?)
 
 data class CommunityPost(
     val id: String, val type: String, val body: String, val mediaUrl: String?,
@@ -52,6 +53,11 @@ class CommunityApi {
         }
         CommunityResponse(true, posts)
     } catch(e: Exception) { CommunityResponse(false,error=e.message) }
+    fun connections(userId:String,kind:String):CommunityResponse<List<CommunityAccount>> = try {
+        val safe=if(kind=="followers")"followers" else "following"
+        val a=call("GET","/v1/users/"+userId+"/"+safe,null).optJSONArray("users")?:JSONArray()
+        CommunityResponse(true,(0 until a.length()).map{a.getJSONObject(it).let{u->CommunityAccount(u.optString("id"),u.optString("username"),u.optString("display_name"),u.optString("avatar_url").takeIf{v->v.isNotBlank()&&v!="null"})}})
+    }catch(e:Exception){CommunityResponse(false,error=e.message)}
     fun userPosts(username:String):CommunityResponse<List<CommunityPost>> = try {
         val array=call("GET","/v1/users/"+java.net.URLEncoder.encode(username,"UTF-8")+"/posts",null).optJSONArray("posts")?:JSONArray()
         val posts=(0 until array.length()).map{n->array.getJSONObject(n).let{p->
