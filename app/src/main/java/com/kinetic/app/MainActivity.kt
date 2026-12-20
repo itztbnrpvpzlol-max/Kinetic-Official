@@ -211,19 +211,28 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = { settingsFrom = Screen.HOME; screen = Screen.SETTINGS },
                                 projects = projects,
                                 onOpenProject = { info ->
-                                    val saved = store.load(info.id)
-                                    if (saved != null) {
-                                        val e = EditorState(settings, saved.id, saved.name)
-                                        e.restoreProject(
-                                            saved.duration, saved.resolution, saved.layers, saved.time,
-                                            saved.comp ?: com.kinetic.app.model.CompSettings(
-                                                name = saved.name, duration = saved.duration, fps = settings.lastComp.fps
-                                            ),
-                                            saved.beatMarkers
-                                        )
-                                        editor = e
-                                        screen = Screen.EDITOR
-                                    } else projects = store.list()
+                                    Thread {
+                                        val access = accountToken?.let { authApi.projectAccess(it, info.id) }
+                                        runOnUiThread {
+                                            if (access == false) {
+                                                Toast.makeText(this@MainActivity, "This project has been blocked by staff.", Toast.LENGTH_LONG).show()
+                                            } else {
+                                                val saved = store.load(info.id)
+                                                if (saved != null) {
+                                                    val e = EditorState(settings, saved.id, saved.name)
+                                                    e.restoreProject(
+                                                        saved.duration, saved.resolution, saved.layers, saved.time,
+                                                        saved.comp ?: com.kinetic.app.model.CompSettings(
+                                                            name = saved.name, duration = saved.duration, fps = settings.lastComp.fps
+                                                        ),
+                                                        saved.beatMarkers
+                                                    )
+                                                    editor = e
+                                                    screen = Screen.EDITOR
+                                                } else projects = store.list()
+                                            }
+                                        }
+                                    }.apply { name = "KineticProjectAccess"; start() }
                                 },
                                 onDeleteProject = { info -> store.delete(info.id); projects = store.list() },
                                 username = accountUsername,
