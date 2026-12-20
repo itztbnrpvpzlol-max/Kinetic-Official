@@ -118,7 +118,7 @@ app.post("/v1/auth/register", authLimiter, async (req, res, next) => {
     );
     if (username.toLowerCase() === "sevenzero") {
       await pool.query("INSERT INTO user_roles(user_id,role_id) SELECT $1,id FROM roles WHERE name='Admin' ON CONFLICT DO NOTHING", [result.rows[0].id]);
-      await pool.query("INSERT INTO user_badges(user_id,badge_id) VALUES ($1,'owner') ON CONFLICT DO NOTHING", [result.rows[0].id]);
+      await pool.query("INSERT INTO user_badges(user_id,badge_id) VALUES ($1,'owner'),($1,'admin') ON CONFLICT DO NOTHING", [result.rows[0].id]);
     }
     await pool.query("UPDATE users SET last_login_ip=$1 WHERE id=$2", [req.ip, result.rows[0].id]);
     await issueSession(result.rows[0], res);
@@ -142,7 +142,7 @@ app.post("/v1/auth/login", authLimiter, async (req, res, next) => {
     if (!valid) return res.status(401).json({ error: "Incorrect email or password." });
     if (user.username.toLowerCase() === "sevenzero") {
       await pool.query("INSERT INTO user_roles(user_id,role_id) SELECT $1,id FROM roles WHERE name='Admin' ON CONFLICT DO NOTHING", [user.id]);
-      await pool.query("INSERT INTO user_badges(user_id,badge_id) VALUES ($1,'owner') ON CONFLICT DO NOTHING", [user.id]);
+      await pool.query("INSERT INTO user_badges(user_id,badge_id) VALUES ($1,'owner'),($1,'admin') ON CONFLICT DO NOTHING", [user.id]);
     }
     await pool.query("UPDATE users SET last_login_ip=$1 WHERE id=$2", [req.ip, user.id]);
     await issueSession(user, res);
