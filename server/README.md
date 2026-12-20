@@ -1,0 +1,102 @@
+# Kinetic account API
+
+This service provides registration, sign-in, persistent sessions, session validation and logout. It is designed to run behind an HTTPS reverse proxy on the Debian VPS.
+
+## Requirements
+
+- Debian 12 or newer
+- Node.js 20+
+- PostgreSQL 15+
+- Nginx or Caddy with a valid TLS certificate
+- A DNS name such as api.your-domain.example
+
+## 1. Create the database
+
+Install PostgreSQL, then create a dedicated database and role. Use a strong unique password:
+
+    sudo -u postgres psql
+    CREATE USER kinetic_user WITH PASSWORD 'REPLACE_WITH_A_LONG_RANDOM_PASSWORD';
+    CREATE DATABASE kinetic OWNER kinetic_user;
+    \q
+
+Run the schema from the repository:
+
+    psql "postgresql://kinetic_user:YOUR_PASSWORD@127.0.0.1:5432/kinetic" -f server/sql/001_accounts.sql
+
+## 2. Install the API
+
+Copy the server directory to the VPS, then:
+
+    cd server
+    npm install --omit=dev
+    cp .env.example .env
+
+Edit .env. Set DATABASE_URL and generate a session pepper:
+
+    openssl rand -hex 32
+
+Put the generated value in SESSION_PEPPER. Never commit the real .env file or expose the database port publicly.
+
+Start a test instance:
+
+    npm start
+    curl http://127.0.0.1:8080/health
+
+## 3. Run it with systemd
+
+Create /etc/systemd/system/kinetic-api.service (adjust the directory and service user):
+
+    [Unit]
+    Description=Kinetic account API
+    After=network.target postgresql.service
+    Wants=postgresql.service
+
+    [Service]
+    Type=simple
+    User=kinetic
+    WorkingDirectory=/opt/kinetic/server
+    EnvironmentFile=/opt/kinetic/server/.env
+    ExecStart=/usr/bin/node /opt/kinetic/server/src/index.js
+    Restart=always
+    RestartSec=3
+    NoNewPrivileges=true
+    PrivateTmp=true
+    ProtectSystem=strict
+    ProtectHome=true
+
+    [Install]
+    WantedBy=multi-user.target
+
+Then:
+
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now kinetic-api
+    sudo systemctl status kinetic-api
+
+The API binds to localhost only. Put Nginx/Caddy in front of it and proxy HTTPS traffic for your API hostname to http://127.0.0.1:8080. Do not expose port 8080 or PostgreSQL to the public internet. Configure firewall rules for SSH and HTTPS only.
+
+## 4. Connect the Android app
+
+In app/src/main/java/com/kinetic/app/data/AuthClient.kt, change:
+
+    const val BASE_URL = "https://YOUR_DOMAIN"
+
+to the real HTTPS origin, for example:
+
+    const val BASE_URL = "https://api.your-domain.example"
+
+Do not include a trailing slash. Rebuild the APK after changing it.
+
+## API routes
+
+- POST /v1/auth/register — JSON: email, username, password
+- POST /v1/auth/login — JSON: email, password
+- GET /v1/auth/me — requires Authorization: Bearer accessToken
+- POST /v1/auth/logout — requires the same bearer token
+- GET /health — health check
+
+Passwords are hashed with bcrypt. The API returns a random opaque session token; only its HMAC-SHA256 hash is stored in PostgreSQL. Sessions expire after 30 days and can be revoked on logout. The Android app encrypts the token at rest using an Android Keystore AES-GCM key.
+
+## Before public launch
+
+This is the initial account foundation, not a complete production identity platform. Before public release, add email verification and password reset with a transactional email provider, account deletion/export, monitoring and automated database backups. Add stricter per-IP and per-account abuse controls at the reverse proxy as usage grows.
