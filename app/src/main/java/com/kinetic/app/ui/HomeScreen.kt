@@ -384,13 +384,14 @@ private fun DockItem(
 @Composable
 private fun ProfileScreen(username: String, authToken: String) {
  val context = LocalContext.current
- val prefs = remember { context.getSharedPreferences("kinetic_profile", android.content.Context.MODE_PRIVATE) }
  var status by remember { mutableStateOf("") }
  var displayName by remember { mutableStateOf("") }
  var about by remember { mutableStateOf("") }
+ var editedUsername by remember { mutableStateOf(username) }
  var uploading by remember { mutableStateOf(false) }
  var pickingBanner by remember { mutableStateOf(false) }
  var saving by remember { mutableStateOf(false) }
+ var editing by remember { mutableStateOf(false) }
  var saveMessage by remember { mutableStateOf<String?>(null) }
  var avatarBitmap by remember { mutableStateOf<Bitmap?>(null) }
  var bannerBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -407,9 +408,7 @@ private fun ProfileScreen(username: String, authToken: String) {
      if (result.success && uploadedBitmap != null) {
       if (kind == "banner") bannerBitmap = uploadedBitmap else avatarBitmap = uploadedBitmap
       saveMessage = if (kind == "banner") "Banner uploaded." else "Profile picture uploaded."
-     } else {
-      saveMessage = if (result.success) "Image uploaded, but it couldn't be displayed. Reopen your profile to retry." else (result.message ?: "Image upload failed.")
-     }
+     } else saveMessage = if (result.success) "Image uploaded, but it couldn't be displayed." else (result.message ?: "Image upload failed.")
     }
    }.apply { name = "KineticImageUpload"; start() }
   }
@@ -420,72 +419,113 @@ private fun ProfileScreen(username: String, authToken: String) {
    val user = result.user
    android.os.Handler(android.os.Looper.getMainLooper()).post {
     if (user != null) {
-     status = user.statusMessage; displayName = user.displayName; about = user.aboutMe
+     status = user.statusMessage; displayName = user.displayName; about = user.aboutMe; editedUsername = user.username
      Thread {
       val loadedAvatar = user.avatarUrl?.let { loadProfileBitmap(it) }
       val loadedBanner = user.bannerUrl?.let { loadProfileBitmap(it) }
-      android.os.Handler(android.os.Looper.getMainLooper()).post {
-       avatarBitmap = loadedAvatar
-       bannerBitmap = loadedBanner
-      }
+      android.os.Handler(android.os.Looper.getMainLooper()).post { avatarBitmap = loadedAvatar; bannerBitmap = loadedBanner }
      }.apply { name = "KineticProfileImages"; start() }
     } else saveMessage = result.message ?: "Couldn't load your profile."
    }
   }.apply { name = "KineticProfileLoad"; start() }
  }
  Column(Modifier.fillMaxSize().background(HomeBlack).statusBarsPadding().padding(bottom = 76.dp)) {
-  Row(Modifier.fillMaxWidth().height(62.dp).background(HomeChrome).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-   Text("Your profile", color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+  Row(Modifier.fillMaxWidth().height(62.dp).background(HomeBlack).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+   if (editing) {
+    Text("‹", color = HomeWhite, fontSize = 34.sp, modifier = Modifier.clickable { editing = false; saveMessage = null })
+    Spacer(Modifier.width(14.dp))
+    Text("Edit profile", color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+   } else {
+    Text("Profile", color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+    Text("□", color = HomeWhite, fontSize = 27.sp)
+   }
   }
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
-   item {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 18.dp).height(154.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF172D50)), contentAlignment = Alignment.Center) {
-     if (bannerBitmap != null) Image(bannerBitmap!!.asImageBitmap(), contentDescription = "Profile banner", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      if (bannerBitmap == null) Text("BANNER", color = HomeWhite.copy(alpha = .65f), fontSize = 11.sp)
-      androidx.compose.material3.TextButton(onClick = { pickingBanner = true; imagePicker.launch("image/*") }) { Text("Change banner", color = HomeWhite) }
+  if (!editing) {
+   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+    item {
+     Box(Modifier.fillMaxWidth().height(154.dp).background(Color(0xFF172D50))) {
+      if (bannerBitmap != null) Image(bannerBitmap!!.asImageBitmap(), contentDescription = "Profile banner", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+     }
+     Box(Modifier.fillMaxWidth().background(Color(0xFF1E1E1E)).height(58.dp)) {
+      Box(Modifier.padding(start = 30.dp).offset(y = (-45).dp).size(100.dp).clip(CircleShape).background(Color(0xFF292929)), contentAlignment = Alignment.Center) {
+       if (avatarBitmap != null) Image(avatarBitmap!!.asImageBitmap(), contentDescription = "Profile picture", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+       else Text(editedUsername.take(1).uppercase().ifBlank { "K" }, color = HomeWhite, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+      }
+     }
+     Column(Modifier.fillMaxWidth().background(Color(0xFF1E1E1E)).padding(horizontal = 30.dp).padding(bottom = 22.dp)) {
+      Text(displayName.ifBlank { editedUsername }, color = HomeWhite, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+      Text("@$editedUsername", color = Color(0xFF9A9A9A), fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+      Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 18.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+       ProfileStat("0", "Posts"); ProfileStat("0", "Followers"); ProfileStat("0", "Following")
+      }
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+       androidx.compose.material3.OutlinedButton(onClick = { editing = true; saveMessage = null }, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(30.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303030)), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = HomeWhite)) { Text("Edit profile", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+       androidx.compose.material3.Button(onClick = { saveMessage = "Post creation is coming soon." }, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(30.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF087FF5))) { Text("Create post", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+      }
+     }
+     Column(Modifier.fillMaxWidth().background(HomeBlack).padding(horizontal = 30.dp).padding(top = 24.dp)) {
+      Text("Posts", color = HomeWhite, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+      Text("No posts yet", color = Color(0xFF888888), fontSize = 14.sp, modifier = Modifier.padding(top = 22.dp, bottom = 28.dp))
+      saveMessage?.let { Text(it, color = HomeBlue, fontSize = 12.sp, modifier = Modifier.padding(bottom = 12.dp)) }
      }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp).offset(y = (-35).dp), verticalAlignment = Alignment.Bottom) {
-     Box(Modifier.size(92.dp).clip(CircleShape).background(Color(0xFF242A35)), contentAlignment = Alignment.Center) {
-      if (avatarBitmap != null) Image(avatarBitmap!!.asImageBitmap(), contentDescription = "Profile picture", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-      else Text(username.take(1).uppercase().ifBlank { "K" }, color = HomeWhite, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-      androidx.compose.material3.TextButton(onClick = { pickingBanner = false; imagePicker.launch("image/*") }) { Text("Edit", color = HomeWhite, fontSize = 10.sp) }
+   }
+  } else {
+   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    item {
+     Box(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(top = 18.dp).height(174.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF172D50))) {
+      if (bannerBitmap != null) Image(bannerBitmap!!.asImageBitmap(), contentDescription = "Profile banner preview", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
      }
-     Spacer(Modifier.width(14.dp))
-     Column(Modifier.padding(bottom = 8.dp)) {
-      Text(displayName.ifBlank { username }, color = HomeWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-      Text("@" + username, color = HomeMuted, fontSize = 13.sp)
+     Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp).offset(y = (-39).dp)) {
+      Box(Modifier.size(94.dp).clip(CircleShape).background(Color(0xFF292929)), contentAlignment = Alignment.Center) {
+       if (avatarBitmap != null) Image(avatarBitmap!!.asImageBitmap(), contentDescription = "Profile photo preview", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+       else Text(editedUsername.take(1).uppercase().ifBlank { "K" }, color = HomeWhite, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+      }
      }
-    }
-    Column(Modifier.padding(horizontal = 22.dp).offset(y = (-18).dp)) {
-     ProfileLabel("STATUS MESSAGE")
-     ProfileInput(status, { status = it }, "What's on your mind?")
-     Spacer(Modifier.height(20.dp)); ProfileLabel("DISPLAY NAME")
-     ProfileInput(displayName, { displayName = it }, "Your name")
-     Spacer(Modifier.height(20.dp)); ProfileLabel("ABOUT ME")
-     ProfileInput(about, { about = it }, "Tell the Kinetic community about yourself...", true)
-     Spacer(Modifier.height(18.dp))
-     androidx.compose.material3.Button(
-      onClick = {
+     Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).offset(y = (-18).dp)) {
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+       androidx.compose.material3.OutlinedButton(onClick = { pickingBanner = true; imagePicker.launch("image/*") }, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(28.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303030)), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = HomeWhite)) { Text(if (uploading && pickingBanner) "Uploading..." else "Change banner", fontSize = 13.sp) }
+       androidx.compose.material3.TextButton(onClick = { saveMessage = "Banner removal isn't available yet." }, modifier = Modifier.weight(1f)) { Text("Remove banner", color = Color(0xFFE04444), fontSize = 13.sp) }
+      }
+      Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+       androidx.compose.material3.OutlinedButton(onClick = { pickingBanner = false; imagePicker.launch("image/*") }, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(28.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303030)), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = HomeWhite)) { Text(if (uploading && !pickingBanner) "Uploading..." else "Change photo", fontSize = 13.sp) }
+       androidx.compose.material3.TextButton(onClick = { saveMessage = "Photo removal isn't available yet." }, modifier = Modifier.weight(1f)) { Text("Remove photo", color = Color(0xFFE04444), fontSize = 13.sp) }
+      }
+      Text("Banner: a photo or animated GIF in 3:1. GIFs up to 5 MB, 15 seconds and 1280 × 720.", color = Color(0xFF9A9A9A), fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 14.dp, bottom = 20.dp))
+      ProfileLabel("DISPLAY NAME")
+      ProfileInput(displayName, { displayName = it }, "Display name")
+      Spacer(Modifier.height(18.dp)); ProfileLabel("USERNAME")
+      ProfileInput(editedUsername, { editedUsername = it }, "Username")
+      Text("Username: 3–24 letters a–z, numbers or _.", color = Color(0xFFB0B0B0), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+      Spacer(Modifier.height(18.dp))
+      ProfileInput(about, { about = it }, "Bio", true)
+      Spacer(Modifier.height(28.dp))
+      androidx.compose.material3.Button(onClick = {
        if (!saving) {
         saving = true; saveMessage = null
         Thread {
          val result = api.updateProfile(authToken, displayName, status, about)
          android.os.Handler(android.os.Looper.getMainLooper()).post {
           saving = false
-          saveMessage = if (result.success) "Profile saved to your Kinetic account." else (result.message ?: "Couldn't save profile.")
+          saveMessage = if (result.success) "Profile saved." else (result.message ?: "Couldn't save profile.")
+          if (result.success) editing = false
          }
         }.apply { name = "KineticProfileSave"; start() }
        }
-      },
-      modifier = Modifier.fillMaxWidth(),
-      colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = HomeBlue)
-     ) { Text(if (saving) "Saving..." else "Save profile", color = Color.White) }
-     saveMessage?.let { Text(it, color = if (it.startsWith("Profile saved")) HomeBlue else Color(0xFFFF7777), modifier = Modifier.padding(top = 8.dp), fontSize = 12.sp) }
+      }, modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(30.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF087FF5))) { Text(if (saving) "Saving..." else "Save", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+      saveMessage?.let { Text(it, color = if (it == "Profile saved.") HomeBlue else Color(0xFFFF7777), fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)) }
+     }
     }
    }
   }
+ }
+}
+
+@Composable
+private fun ProfileStat(value: String, label: String) {
+ Column {
+  Text(value, color = HomeWhite, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+  Text(label, color = Color(0xFF9A9A9A), fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
  }
 }
 
