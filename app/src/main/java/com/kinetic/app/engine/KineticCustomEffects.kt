@@ -47,6 +47,7 @@ internal object KineticCustomEffects {
         for (effect in effects) {
             val base = current ?: source
             val next = when (effect.effectId) {
+                "kinetic.raster.glow" -> glow(base, effect, time)
                 "kinetic.raster.edge_colorize" -> edgeColorize(base, effect, time)
                 "kinetic.raster.psykoblobs" -> psykoBlobs(base, effect, time)
                 "kinetic.raster.blur_mocurves" -> blurMoCurves(base, effect, time, frameRate)
@@ -560,4 +561,95 @@ internal object KineticCustomEffects {
         }
         return output
     }
+
+    /** Kinetic-owned Glow: threshold extraction, separable Gaussian blur, remap and composite. */
+    private fun glow(source: Bitmap, effect: EffectInstance, time: Float): Bitmap? {
+        if (source.isRecycled) return null
+        val w=source.width; val h=source.height
+        val count=w.toLong()*h.toLong()
+        if(count<=0L || count>4_000_000L) return null
+        val src=IntArray(count.toInt()); source.getPixels(src,0,w,0,0,w,h)
+        fun v(k:String,d:Float)=value(effect,k,time,d)
+        fun cc(group:String,ch:String,d:Float)=v("$group.$ch",d).coerceIn(0f,1f)
+        val alphaMode=v("based_on",0f)>=0.5f
+        val threshold=v("threshold",60f).coerceIn(0f,100f)/100f
+        val radius=v("radius",10f).coerceAtLeast(0f)
+        val intensity=v("intensity",1f).coerceAtLeast(0f)
+        val dimensions=v("dimensions",0f).roundToInt()
+        val colorMode=v("colors",0f).roundToInt()
+        val operation=v("operation",10f).roundToInt()
+        val composite=v("composite_original",1f).roundToInt()
+        val a=floatArrayOf(cc("color_a","r",1f),cc("color_a","g",1f),cc("color_a","b",1f))
+        val b=floatArrayOf(cc("color_b","r",0f),cc("color_b","g",0f),cc("color_b","b",0f))
+        val mask=FloatArray(src.size*4)
+        for(i in src.indices) {
+            val c=src[i]; val alpha=Color.alpha(c)/255f
+            val r=Color.red(c)/255f; val g=Color.green(c)/255f; val bl=Color.blue(c)/255f
+            val lum=if(alphaMode) alpha else 0.2126f*r+0.7152f*g+0.0722f*bl
+            val t=if(threshold<=0f) 1f else ((lum-threshold)/(1f-threshold).coerceAtLeast(0.0001f)).coerceIn(0f,1f)
+            val m=t*alpha; val j=i*4
+            mask[j]=r*m; mask[j+1]=g*m; mask[j+2]=bl*m; mask[j+3]=m
+        }
+        // Downsample high-radius masks to bound work on mobile devices.
+        val scale=max(1,(radius/24f).roundToInt())
+        val sw=max(1,(w+scale-1)/scale); val sh=max(1,(h+scale-1)/scale)
+        var work=FloatArray(sw*sh*4)
+        for(y in 0 until sh) for(x in 0 until sw) {
+            val si=(min(y*scale,h-1)*w+min(x*scale,w-1))*4; val di=(y*sw+x)*4
+            for(ch in 0..3) work[di+ch]=mask[si+ch]
+        }
+        val sigma=(radius/3f/scale).coerceAtLeast(0.01f)
+        val support=if(radius==0f) 0 else (sigma*3f).roundToInt().coerceIn(1,72)
+        val kernel=FloatArray(support*2+1); var total=0f
+        for(d in -support..support){val q=exp(-(d*d)/(2f*sigma*sigma));kernel[d+support]=q;total+=q}
+        for(i in kernel.indices) kernel[i]/=total
+        fun pass(input:FloatArray,horizontal:Boolean):FloatArray {
+            val out=FloatArray(input.size)
+            for(y in 0 until sh) for(x in 0 until sw) for(ch in 0..3) {
+                var sum=0f
+                for(d in -support..support) {
+                    val xx=if(horizontal)(x+d).coerceIn(0,sw-1) else x
+                    val yy=if(horizontal)y else (y+d).coerceIn(0,sh-1)
+                    sum+=input[(yy*sw+xx)*4+ch]*kernel[d+support]
+                }
+                out[(y*sw+x)*4+ch]=sum
+            }
+            return out
+        }
+        if(radius>0f && dimensions!=2) work=pass(work,true)
+        if(radius>0f && dimensions!=1) work=pass(work,false)
+        fun sample(x:Int,y:Int,ch:Int)=work[(min(y/scale,sh-1)*sw+min(x/scale,sw-1))*4+ch]
+        fun blend(base:Float,glow:Float):Float=when(operation) {
+            0->base; 1,2,3->glow; 4->min(base,glow); 5->base*glow
+            8->base+glow-base*glow; 10,15,37,38->base+glow; 11,16->max(base,glow)
+            12->1f-(1f-base)*(1f-glow); 13,14->if(glow>=1f)1f else (base/(1f-glow).coerceAtLeast(0.0001f)).coerceAtMost(1f)
+            24,25->abs(base-glow); 26->base+glow-2f*base*glow; 27->(base-glow).coerceAtLeast(0f)
+            28->if(glow<=0.0001f)1f else (base/glow).coerceIn(0f,1f); else->base+glow
+        }
+        val out=IntArray(src.size)
+        val loops=v("loops",1f).coerceIn(0f,100f); val phase=v("phase",0f)/360f
+        val midpoint=(v("midpoint",50f)/100f).coerceIn(0.01f,0.99f)
+        val looping=v("looping",0f).roundToInt()
+        for(y in 0 until h) for(x in 0 until w) {
+            val i=y*w+x; val c=src[i]; val sa=Color.alpha(c)/255f
+            var gr=sample(x,y,0)*intensity; var gg=sample(x,y,1)*intensity
+            var gb=sample(x,y,2)*intensity; val ga=(sample(x,y,3)*intensity).coerceIn(0f,1f)
+            if(colorMode==1) {
+                var t=(0.2126f*gr+0.7152f*gg+0.0722f*gb).coerceIn(0f,1f)
+                if(looping!=0) { val q=t*loops+phase; val f=q-q.toInt()
+                    t=when(looping){1->f;2->1f-f;3->1f-abs(2f*f-1f);4->abs(2f*f-1f);else->t} }
+                val u=if(t<midpoint) 0.5f*t/midpoint else 0.5f+0.5f*(t-midpoint)/(1f-midpoint)
+                gr=b[0]+(a[0]-b[0])*u; gg=b[1]+(a[1]-b[1])*u; gb=b[2]+(a[2]-b[2])*u
+            }
+            val sr=Color.red(c)/255f; val sg=Color.green(c)/255f; val sb=Color.blue(c)/255f
+            val r=when(composite){2->gr;0->sr*sa+gr*(1f-sa);else->blend(sr,gr)*ga+sr*(1f-ga)}
+            val g=when(composite){2->gg;0->sg*sa+gg*(1f-sa);else->blend(sg,gg)*ga+sg*(1f-ga)}
+            val bl=when(composite){2->gb;0->sb*sa+gb*(1f-sa);else->blend(sb,gb)*ga+sb*(1f-ga)}
+            val alpha=when(composite){2->ga;else->max(sa,ga)}
+            out[i]=Color.argb((alpha.coerceIn(0f,1f)*255).roundToInt(),
+                (r.coerceIn(0f,1f)*255).roundToInt(),(g.coerceIn(0f,1f)*255).roundToInt(),(bl.coerceIn(0f,1f)*255).roundToInt())
+        }
+        return runCatching { Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888) }.getOrNull()
+    }
+
 }
