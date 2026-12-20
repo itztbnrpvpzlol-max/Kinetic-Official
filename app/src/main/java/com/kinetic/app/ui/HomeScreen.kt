@@ -122,7 +122,7 @@ fun HomeScreen(
         }
 
         AnimatedVisibility(visible = profileOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
-            ProfileScreen(username, authToken)
+            ProfileScreen(username, authToken, onMenu = { showMenu = true })
         }
 
         HomeDock(
@@ -382,7 +382,7 @@ private fun DockItem(
 
 
 @Composable
-private fun ProfileScreen(username: String, authToken: String) {
+private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Unit) {
  val context = LocalContext.current
  var status by remember { mutableStateOf("") }
  var displayName by remember { mutableStateOf("") }
@@ -430,41 +430,41 @@ private fun ProfileScreen(username: String, authToken: String) {
   }.apply { name = "KineticProfileLoad"; start() }
  }
  Column(Modifier.fillMaxSize().background(HomeBlack).statusBarsPadding().padding(bottom = 76.dp)) {
-  Row(Modifier.fillMaxWidth().height(62.dp).background(HomeBlack).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.fillMaxWidth().height(54.dp).background(Color(0xFF141414)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
    if (editing) {
     Text("‹", color = HomeWhite, fontSize = 34.sp, modifier = Modifier.clickable { editing = false; saveMessage = null })
     Spacer(Modifier.width(14.dp))
     Text("Edit profile", color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
    } else {
-    Text("Profile", color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-    Text("□", color = HomeWhite, fontSize = 27.sp)
+    Text("Profile", color = HomeWhite, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+    Box(Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onMenu), contentAlignment = Alignment.Center) { KIcon(IconKind.MENU, HomeWhite, Modifier.size(25.dp)) }
    }
   }
   if (!editing) {
    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
     item {
-     Box(Modifier.fillMaxWidth().height(154.dp).background(Color(0xFF172D50))) {
+     Box(Modifier.fillMaxWidth().height(128.dp).background(Color(0xFF172D50))) {
       if (bannerBitmap != null) Image(bannerBitmap!!.asImageBitmap(), contentDescription = "Profile banner", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
      }
-     Box(Modifier.fillMaxWidth().background(Color(0xFF1E1E1E)).height(58.dp)) {
-      Box(Modifier.padding(start = 30.dp).offset(y = (-45).dp).size(100.dp).clip(CircleShape).background(Color(0xFF292929)), contentAlignment = Alignment.Center) {
-       if (avatarBitmap != null) Image(avatarBitmap!!.asImageBitmap(), contentDescription = "Profile picture", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+     Box(Modifier.fillMaxWidth().background(Color(0xFF141414)).height(48.dp)) {
+      Box(Modifier.padding(start = 24.dp).offset(y = (-39).dp).size(84.dp).clip(CircleShape).background(Color(0xFF292929)), contentAlignment = Alignment.Center) {
+       if (avatarBitmap != null) Image(avatarBitmap!!.asImageBitmap(), contentDescription = "Profile picture", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
        else Text(editedUsername.take(1).uppercase().ifBlank { "K" }, color = HomeWhite, fontSize = 34.sp, fontWeight = FontWeight.Bold)
       }
      }
-     Column(Modifier.fillMaxWidth().background(Color(0xFF1E1E1E)).padding(horizontal = 30.dp).padding(bottom = 22.dp)) {
-      Text(displayName.ifBlank { editedUsername }, color = HomeWhite, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-      Text("@$editedUsername", color = Color(0xFF9A9A9A), fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
-      Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 18.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+     Column(Modifier.fillMaxWidth().background(Color(0xFF141414)).padding(horizontal = 24.dp).padding(bottom = 18.dp)) {
+      Text(displayName.ifBlank { editedUsername }, color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+      Text("@$editedUsername", color = Color(0xFF9A9A9A), fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))
+      Row(Modifier.fillMaxWidth().padding(top = 17.dp, bottom = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
        ProfileStat("0", "Posts"); ProfileStat("0", "Followers"); ProfileStat("0", "Following")
       }
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-       androidx.compose.material3.OutlinedButton(onClick = { editing = true; saveMessage = null }, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(30.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303030)), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = HomeWhite)) { Text("Edit profile", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+       androidx.compose.material3.OutlinedButton(onClick = { editing = true; saveMessage = null }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(30.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303030)), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = HomeWhite)) { Text("Edit profile", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
        androidx.compose.material3.Button(onClick = { saveMessage = "Post creation is coming soon." }, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(30.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF087FF5))) { Text("Create post", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
       }
      }
-     Column(Modifier.fillMaxWidth().background(HomeBlack).padding(horizontal = 30.dp).padding(top = 24.dp)) {
-      Text("Posts", color = HomeWhite, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+     Column(Modifier.fillMaxWidth().background(HomeBlack).padding(horizontal = 24.dp).padding(top = 20.dp)) {
+      Text("Posts", color = HomeWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
       Text("No posts yet", color = Color(0xFF888888), fontSize = 14.sp, modifier = Modifier.padding(top = 22.dp, bottom = 28.dp))
       saveMessage?.let { Text(it, color = HomeBlue, fontSize = 12.sp, modifier = Modifier.padding(bottom = 12.dp)) }
      }
@@ -477,8 +477,8 @@ private fun ProfileScreen(username: String, authToken: String) {
       if (bannerBitmap != null) Image(bannerBitmap!!.asImageBitmap(), contentDescription = "Profile banner preview", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
      }
      Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp).offset(y = (-39).dp)) {
-      Box(Modifier.size(94.dp).clip(CircleShape).background(Color(0xFF292929)), contentAlignment = Alignment.Center) {
-       if (avatarBitmap != null) Image(avatarBitmap!!.asImageBitmap(), contentDescription = "Profile photo preview", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+      Box(Modifier.size(82.dp).clip(CircleShape).background(Color(0xFF292929)), contentAlignment = Alignment.Center) {
+       if (avatarBitmap != null) Image(avatarBitmap!!.asImageBitmap(), contentDescription = "Profile photo preview", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
        else Text(editedUsername.take(1).uppercase().ifBlank { "K" }, color = HomeWhite, fontSize = 32.sp, fontWeight = FontWeight.Bold)
       }
      }
