@@ -302,14 +302,15 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     LaunchedEffect(editor, authToken) {
         snapshotFlow { listOf(editor.projectLayers, editor.duration, editor.compSettings, editor.projectName, editor.beatMarkers) }
             .collectLatest {
-                delay(1800)
+                delay(2500)
                 withContext(Dispatchers.IO) {
-                    runCatching { projectStore.save(editor) }
-                    if (authToken.isNotBlank()) {
+                    val localSave = runCatching { projectStore.save(editor) }
+                    if (localSave.isSuccess && authToken.isNotBlank()) {
                         val packageFile = File(ctx.cacheDir, "cloud-${editor.projectId}.kpkg")
                         try {
                             projectStore.exportCloudPackage(editor.projectId, packageFile.outputStream())
-                            cloudApi.uploadCloudProject(authToken, editor.projectId, editor.projectName, packageFile)
+                            val upload = cloudApi.uploadCloudProject(authToken, editor.projectId, editor.projectName, packageFile)
+                            if (!upload.success) android.util.Log.w("KineticCloud", upload.message ?: "Automatic cloud sync failed.")
                         } catch (error: Exception) {
                             android.util.Log.w("KineticCloud", "Automatic project sync failed", error)
                         } finally {
