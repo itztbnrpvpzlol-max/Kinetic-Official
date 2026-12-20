@@ -52,6 +52,13 @@ class CommunityApi {
         }
         CommunityResponse(true, posts)
     } catch(e: Exception) { CommunityResponse(false,error=e.message) }
+    fun userPosts(username:String):CommunityResponse<List<CommunityPost>> = try {
+        val array=call("GET","/v1/users/"+java.net.URLEncoder.encode(username,"UTF-8")+"/posts",null).optJSONArray("posts")?:JSONArray()
+        val posts=(0 until array.length()).map{n->array.getJSONObject(n).let{p->
+            CommunityPost(p.optString("id"),p.optString("type"),p.optString("body"),p.optString("mediaUrl").takeIf{it.isNotBlank()&&it!="null"},p.optString("createdAt"),p.optString("userId"),p.optString("projectId").takeIf{it.isNotBlank()&&it!="null"},p.optString("username"),p.optString("displayName"),p.optString("avatarUrl").takeIf{it.isNotBlank()&&it!="null"},p.optInt("likes"),p.optInt("comments"),p.optInt("reposts"),(p.optJSONArray("pollOptions")?:JSONArray()).let{opts->(0 until opts.length()).map{idx->opts.getJSONObject(idx).let{o->CommunityPollOption(o.optString("id"),o.optString("label"),o.optInt("votes"))}}})
+        }}
+        CommunityResponse(true,posts)
+    }catch(e:Exception){CommunityResponse(false,error=e.message)}
     fun createTextPost(token: String, body: String): CommunityResponse<String> = try {
         CommunityResponse(true,call("POST","/v1/posts",token,JSONObject().put("type","text").put("body",body)).optString("id"))
     } catch(e:Exception){CommunityResponse(false,error=e.message)}
