@@ -19,6 +19,7 @@ internal object GlowGpuRenderer {
     private const val EGL_CONTEXT_CLIENT_VERSION = 0x3098
     private const val GL_HALF_FLOAT = 0x140B
     private const val GL_RGBA16F = 0x881A
+    private const val GL_RGBA32F = 0x8814
     private const val VERTEX = """
         #version 300 es
         precision highp float;
@@ -193,7 +194,10 @@ internal object GlowGpuRenderer {
                     for(c in px){buf.put(((c shr 16)and 255).toByte());buf.put(((c shr 8)and 255).toByte());buf.put((c and 255).toByte());buf.put((c ushr 24).toByte())};buf.position(0)
                 }
             texture(tex[0],if(floatSource)GL_RGBA16F else GLES30.GL_RGBA8,if(floatSource)GL_HALF_FLOAT else GLES30.GL_UNSIGNED_BYTE,srcBuffer)
-            for(i in 1..5)texture(tex[i],GL_RGBA16F,GL_HALF_FLOAT,null)
+            val float32Targets = GLES30.glGetString(GLES30.GL_EXTENSIONS)?.contains("GL_EXT_color_buffer_float") == true
+            val workFormat = if(float32Targets) GL_RGBA32F else GL_RGBA16F
+            val workType = if(float32Targets) GLES30.GL_FLOAT else GL_HALF_FLOAT
+            for(i in 1..5)texture(tex[i],workFormat,workType,null)
             for(i in 0..4){GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER,fbo[i]);GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER,GLES30.GL_COLOR_ATTACHMENT0,GLES30.GL_TEXTURE_2D,tex[i+1],0);check(GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)==GLES30.GL_FRAMEBUFFER_COMPLETE)}
             GLES30.glViewport(0,0,w,h);GLES30.glUseProgram(program)
             val pos=GLES30.glGetAttribLocation(program,"position");val uv=GLES30.glGetAttribLocation(program,"uvIn")
