@@ -38,6 +38,9 @@ import com.kinetic.app.R
 import com.kinetic.app.data.ProjectStore
 import com.kinetic.app.data.KineticAuthApi
 import com.kinetic.app.data.KineticBadge
+import com.kinetic.app.data.CommunityApi
+import com.kinetic.app.data.CommunityPost
+import com.kinetic.app.data.KineticApiConfig
 import com.kinetic.app.model.CompSettings
 import java.text.DateFormat
 import java.util.Date
@@ -413,6 +416,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
  var postsCount by remember { mutableIntStateOf(0) }
  var followersCount by remember { mutableIntStateOf(0) }
  var followingCount by remember { mutableIntStateOf(0) }
+ var profilePosts by remember { mutableStateOf<List<CommunityPost>>(emptyList()) }
  val api = remember { KineticAuthApi() }
  val imagePicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
   if (uri != null && !uploading) {
@@ -439,6 +443,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
     if (user != null) {
      status = user.statusMessage; displayName = user.displayName; about = user.aboutMe; editedUsername = user.username
       profileBadges = user.badges; postsCount = user.posts; followersCount = user.followers; followingCount = user.following
+      profilePosts = postResult.value.orEmpty()
      Thread {
       val loadedAvatar = user.avatarUrl?.let { loadProfileBitmap(it) }
       val loadedBanner = user.bannerUrl?.let { loadProfileBitmap(it) }
@@ -485,7 +490,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
      }
      Column(Modifier.fillMaxWidth().background(HomeBlack).padding(horizontal = 24.dp).padding(top = 20.dp)) {
       Text("Posts", color = HomeWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-      Text("No posts yet", color = Color(0xFF888888), fontSize = 14.sp, modifier = Modifier.padding(top = 22.dp, bottom = 28.dp))
+      if (profilePosts.isEmpty()) Text("No posts yet", color = Color(0xFF888888), fontSize = 14.sp, modifier = Modifier.padding(top = 22.dp, bottom = 28.dp)) else profilePosts.forEach { post -> ProfilePostPreview(post) }
       saveMessage?.let { Text(it, color = HomeBlue, fontSize = 12.sp, modifier = Modifier.padding(bottom = 12.dp)) }
      }
     }
@@ -538,6 +543,22 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
     }
    }
   }
+ }
+}
+
+@Composable
+private fun ProfilePostPreview(post: CommunityPost) {
+ var media by remember(post.id) { mutableStateOf<Bitmap?>(null) }
+ LaunchedEffect(post.mediaUrl) {
+  val raw = post.mediaUrl
+  media = if (raw.isNullOrBlank()) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+   loadProfileBitmap(if (raw.startsWith("http")) raw else KineticApiConfig.BASE_URL + raw)
+  }
+ }
+ Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C1C)).padding(12.dp)) {
+  if (post.body.isNotBlank()) Text(post.body, color = HomeWhite, fontSize = 14.sp)
+  if (media != null) Image(media!!.asImageBitmap(), contentDescription = "Post media", modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).padding(top = 8.dp), contentScale = ContentScale.Fit)
+  Text(post.type.uppercase() + "  ·  " + post.likes + " likes  ·  " + post.comments + " comments", color = Color(0xFF929292), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
  }
 }
 
