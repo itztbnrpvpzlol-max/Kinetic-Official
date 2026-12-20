@@ -1,0 +1,163 @@
+require("dotenv").config();
+
+const crypto = require("node:crypto");
+const express = require("express");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+const bcrypt = require("bcryptjs");
+const { Pool } = require("pg");
+
+const app = express();
+const port = Number(process.env.PORT || 8080);
+const pepper = process.env.SESSION_PEPPER;
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: true } : undefined,
+  max: 15,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 5000
+});
+
+if (!pepper || pepper.length < 32) {
+  throw new Error("SESSION_PEPPER must be configured with at least 32 characters.");
+}
+
+app.disable("x-powered-by");
+app.use(helmet());
+app.use(express.json({ limit: "16kb" }));
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 12,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "Too many account attempts. Please wait and try again." }
+});
+
+function cleanText(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+function hashToken(token) {
+  return crypto.createHmac("sha256", pepper).update(token).digest("hex");
+}
+function createSessionToken() {
+  return crypto.randomBytes(32).toString("base64url");
+}
+function publicUser(row) {
+  return { id: row.id, email: row.email, username: row.username };
+}
+
+async function issueSession(user, res) {
+  const accessToken = createSessionToken();
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  await pool.query(
+    "INSERT INTO user_sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3)",
+    [user.id, hashToken(accessToken), expiresAt]
+  );
+  res.json({ accessToken, expiresAt: expiresAt.toISOString(), user: publicUser(user) });
+}
+
+async function authenticate(req, res, next) {
+  try {
+    const header = req.get("authorization") || "";
+    const match = header.match(/^Bearer ([A-Za-z0-9_-]{30,})$/);
+    if (!match) return res.status(401).json({ error: "Please sign in to continue." });
+    const result = await pool.query(
+      "SELECT u.id, u.email, u.username FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW() LIMIT 1",
+      [hashToken(match[1])]
+    );
+    if (result.rowCount !== 1) return res.status(401).json({ error: "Your session has expired. Please sign in again." });
+    req.user = result.rows[0];
+    req.sessionTokenHash = hashToken(match[1]);
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
+app.get("/health", async (_req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    res.json({ status: "ok", service: "kinetic-api" });
+  } catch {
+    res.status(503).json({ status: "unavailable" });
+  }
+});
+
+app.post("/v1/auth/register", authLimiter, async (req, res, next) => {
+  const email = cleanText(req.body?.email).toLowerCase();
+  const username = cleanText(req.body?.username);
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return res.status(400).json({ error: "Enter a valid email address." });
+  }
+  if (!/^[A-Za-z0-9_]{3,24}$/.test(username)) {
+    return res.status(400).json({ error: "Username must be 3–24 characters using letters, numbers or underscores." });
+  }
+  if (password.length < 10 || password.length > 72) {
+    return res.status(400).json({ error: "Password must be between 10 and 72 characters." });
+  }
+  try {
+    const passwordHash = await bcrypt.hash(password, 12);
+    const result = await pool.query(
+      "INSERT INTO users (email, username, password_hash) VALUES ($1, $2, $3) RETURNING id, email, username",
+      [email, username, passwordHash]
+    );
+    await issueSession(result.rows[0], res);
+  } catch (error) {
+    if (error.code === "23505") return res.status(409).json({ error: "That email address or username is already registered." });
+    next(error);
+  }
+});
+
+app.post("/v1/auth/login", authLimiter, async (req, res, next) => {
+  const email = cleanText(req.body?.email).toLowerCase();
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  if (!email || !password) return res.status(400).json({ error: "Enter your email and password." });
+  try {
+    const result = await pool.query(
+      "SELECT id, email, username, password_hash FROM users WHERE LOWER(email) = $1 LIMIT 1",
+      [email]
+    );
+    const user = result.rows[0];
+    const valid = user ? await bcrypt.compare(password, user.password_hash) : false;
+    if (!valid) return res.status(401).json({ error: "Incorrect email or password." });
+    await issueSession(user, res);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/v1/auth/me", authenticate, (req, res) => {
+  res.json({ user: publicUser(req.user) });
+});
+
+app.post("/v1/auth/logout", authenticate, async (req, res, next) => {
+  try {
+    await pool.query(
+      "UPDATE user_sessions SET revoked_at = NOW() WHERE token_hash = $1 AND revoked_at IS NULL",
+      [req.sessionTokenHash]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.use((error, _req, res, _next) => {
+  console.error("Kinetic API error:", error);
+  res.status(500).json({ error: "Something went wrong on the server. Please try again." });
+});
+
+const server = app.listen(port, "127.0.0.1", () => {
+  console.log("Kinetic API listening on 127.0.0.1:" + port);
+});
+
+async function shutdown() {
+  server.close(async () => {
+    await pool.end();
+    process.exit(0);
+  });
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
