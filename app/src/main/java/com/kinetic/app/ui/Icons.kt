@@ -1,6 +1,9 @@
 package com.kinetic.app.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -8,12 +11,15 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.kinetic.app.R
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -29,11 +35,49 @@ enum class IconKind {
     LOCK, UNLOCK, SETTINGS, EXPORT, IMPORT, DELETE, CUT, SPLIT, CROP, ROTATE, FLIP,
     COPY, DUPLICATE, TRIM_START, TRIM_END, BRING_TO_PLAYHEAD, BRING_TO_PLAYHEAD_LEFT, EXTEND_TO_PLAYHEAD, EXTEND_TO_PLAYHEAD_LEFT, MORE, ZOOM_IN, ZOOM_OUT, EFFECTS, FILTER, MASK, BLEND, WAVEFORM, SEARCH,
     BACK, FRAME_BACK, FRAME_FORWARD, SKIP_START, SKIP_END, CLOSE, CHECK, SHARE, FOLDER, HOME, MIC, MUTE, VOLUME, GRID, ALIGN, FIT,
-    FULLSCREEN, DOWNLOAD, UPLOAD, INFO, GRAPH, MOTION, MORE_V, PASTE, SOLID, CAMERA, VECTOR, EDIT, MOTION_BLUR, THREE_D, ALIGN_L, ALIGN_C, ALIGN_R
+    FULLSCREEN, DOWNLOAD, UPLOAD, INFO, GRAPH, MOTION, MORE_V, PASTE, SOLID, CAMERA, VECTOR, EDIT, MOTION_BLUR, THREE_D, ALIGN_L, ALIGN_C, ALIGN_R, CLOCK
+}
+
+private fun importedIcon(kind: IconKind): Int? = when (kind) {
+    IconKind.SKIP_START -> R.drawable.ic_k_skip_start
+    IconKind.SKIP_END -> R.drawable.ic_k_skip_end
+    IconKind.FRAME_BACK -> R.drawable.ic_k_frame_prev
+    IconKind.FRAME_FORWARD -> R.drawable.ic_k_frame_next
+    IconKind.SEARCH -> R.drawable.ic_k_search
+    IconKind.EXPORT, IconKind.SHARE -> R.drawable.ic_k_export
+    IconKind.CLOCK -> R.drawable.ic_k_clock
+    IconKind.EYE, IconKind.EYE_OFF -> R.drawable.ic_k_eye
+    IconKind.SETTINGS -> R.drawable.ic_k_settings
+    IconKind.FOLDER -> R.drawable.ic_k_folder
+    IconKind.DELETE -> R.drawable.ic_k_trash
+    IconKind.MUSIC -> R.drawable.ic_k_audio_list
+    IconKind.HOME -> R.drawable.ic_k_home
+    IconKind.UNLOCK -> R.drawable.ic_k_unlock
+    IconKind.STAR -> R.drawable.ic_k_star
+    IconKind.SLIDERS -> R.drawable.ic_k_switches
+    IconKind.CAMERA -> R.drawable.ic_k_camera
+    IconKind.COPY, IconKind.DUPLICATE -> R.drawable.ic_k_duplicate
+    IconKind.GRID -> R.drawable.ic_k_grid
+    else -> null
 }
 
 @Composable
 fun KIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(22.dp)) {
+    val res = importedIcon(kind)
+    if (res != null) {
+        Box(modifier) {
+            Image(painterResource(res), null, Modifier.fillMaxSize(), colorFilter = ColorFilter.tint(tint))
+            if (kind == IconKind.EYE_OFF) Canvas(Modifier.fillMaxSize()) {
+                drawLine(tint, Offset(size.width * .16f, size.height * .84f), Offset(size.width * .84f, size.height * .16f), strokeWidth = size.width * .09f, cap = StrokeCap.Round)
+            }
+        }
+        return
+    }
+    KIconCanvas(kind, tint, modifier)
+}
+
+@Composable
+private fun KIconCanvas(kind: IconKind, tint: Color, modifier: Modifier) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
@@ -52,6 +96,7 @@ fun KIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(22.dp)
             drawRoundRect(tint, pt(x, y), Size(w * rw, h * rh), CornerRadius(w * radius), style = st)
 
         when (kind) {
+            IconKind.CLOCK -> { outlinedCircle(.5f,.5f,.36f); line(pt(.5f,.28f),pt(.5f,.52f)); line(pt(.5f,.52f),pt(.68f,.52f)) }
             IconKind.EYE, IconKind.EYE_OFF -> {
                 val p = Path().apply {
                     moveTo(w * .08f, h * .5f)

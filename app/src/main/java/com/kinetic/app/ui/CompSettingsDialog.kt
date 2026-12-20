@@ -143,6 +143,7 @@ fun CompSettingsDialog(
                 }
                 FieldRow("Duration") {
                     DialogField(dur, { s -> dur = s.filter { it.isDigit() || it == '.' }.take(8) }, Modifier.width(110.dp), KeyboardType.Decimal)
+                    KIcon(IconKind.CLOCK, KColors.Dim, Modifier.size(16.dp))
                     Text(
                         "sec" + (durValue?.let { "  ·  ${(it * fps).roundToInt()} frames" } ?: ""),
                         color = KColors.Dim, fontSize = 12.sp
