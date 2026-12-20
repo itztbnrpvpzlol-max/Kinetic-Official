@@ -1,6 +1,7 @@
 package com.kinetic.app.ui
 
 import android.graphics.Bitmap
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -43,6 +44,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -133,6 +135,9 @@ fun typeIcon(t: LayerType): IconKind = when (t) {
 }
 
 @OptIn(kotlinx.coroutines.FlowPreview::class, ExperimentalFoundationApi::class)
+private val BeatYellow = Color(0xFFFFC83D)
+private val PlayheadBlue = Color(0xFF2461CF)
+
 @Composable
 fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
@@ -311,35 +316,43 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
             }
         }
         // Frame-count playhead: a compact frame badge, striped downward pointer and fixed guide.
+        val onBeat by remember { derivedStateOf { editor.beatMarkers.any { kotlin.math.abs(it - editor.time) <= editor.frame / 2f } } }
+        val headColor by animateColorAsState(if (onBeat) BeatYellow else PlayheadBlue, tween(80), label = "playhead")
         Canvas(Modifier.fillMaxSize()) {
             val x = size.width / 2f
+            val originX = leftPx + leadingPadPx
+            editor.beatMarkers.forEach { marker ->
+                val mx = originX + marker * pps * dens - hScroll.value
+                if (mx >= leftPx && mx <= size.width) {
+                    drawLine(BeatYellow.copy(alpha = 0.30f), Offset(mx, 56.dp.toPx()), Offset(mx, size.height), 2.dp.toPx())
+                }
+            }
             if (x >= leftPx - 1f && x <= size.width) {
+                val c = headColor
                 val frameNumber = (editor.time / editor.frame).roundToInt().coerceAtLeast(0)
                 val label = frameNumber.toString()
                 val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = android.graphics.Color.WHITE
-                    textSize = 10.sp.toPx()
+                    color = if (onBeat) 0xFF1A1300.toInt() else android.graphics.Color.WHITE
+                    textSize = 11.sp.toPx()
                     typeface = frameTypeface ?: Typeface.DEFAULT_BOLD
                     textAlign = Paint.Align.CENTER
                 }
-                val badgeWidth = (badgePaint.measureText(label) + 14.dp.toPx()).coerceAtLeast(34.dp.toPx())
-                val badgeTop = 28.dp.toPx()
-                drawRoundRect(KColors.Accent, Offset(x - badgeWidth / 2f, badgeTop),
-                    Size(badgeWidth, 18.dp.toPx()), CornerRadius(5.dp.toPx()))
-                drawContext.canvas.nativeCanvas.drawText(label, x, badgeTop + 12.5.dp.toPx(), badgePaint)
-                drawLine(KColors.Accent, Offset(x, 54.dp.toPx()), Offset(x, size.height), 1.dp.toPx())
+                val badgeWidth = (badgePaint.measureText(label) + 16.dp.toPx()).coerceAtLeast(40.dp.toPx())
+                val badgeTop = 26.dp.toPx()
+                val lineTop = 58.dp.toPx()
+                drawLine(c.copy(alpha = 0.22f), Offset(x, lineTop), Offset(x, size.height), 9.dp.toPx())
+                drawLine(c, Offset(x, lineTop), Offset(x, size.height), 3.dp.toPx())
+                drawLine(Color.White.copy(alpha = 0.35f), Offset(x, lineTop), Offset(x, size.height), 1.dp.toPx())
                 val pointer = Path().apply {
-                    moveTo(x - 6.dp.toPx(), 47.dp.toPx())
-                    lineTo(x + 6.dp.toPx(), 47.dp.toPx())
-                    lineTo(x, 55.dp.toPx())
+                    moveTo(x - 8.dp.toPx(), 46.dp.toPx())
+                    lineTo(x + 8.dp.toPx(), 46.dp.toPx())
+                    lineTo(x, 61.dp.toPx())
                     close()
                 }
-                drawPath(pointer, KColors.Accent)
-                for (stripe in -1..1) {
-                    val y = 48.dp.toPx() + stripe * 2.5.dp.toPx()
-                    val half = (6f - (y - 47.dp.toPx()) * 0.72f).coerceAtLeast(1f).dp.toPx()
-                    drawLine(Color.White.copy(alpha = 0.9f), Offset(x - half, y), Offset(x + half, y), 0.7.dp.toPx())
-                }
+                drawPath(pointer, c)
+                drawRoundRect(c, Offset(x - badgeWidth / 2f, badgeTop),
+                    Size(badgeWidth, 21.dp.toPx()), CornerRadius(7.dp.toPx()))
+                drawContext.canvas.nativeCanvas.drawText(label, x, badgeTop + 15.dp.toPx(), badgePaint)
             }
         }
         // Dedicated playhead grip: dragging this scrubs; dragging anywhere else
@@ -407,14 +420,16 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp)
         editor.beatMarkers.forEach { marker ->
             val x = originX + marker * pps * dens
             if (x in 0f..size.width) {
-                drawLine(KColors.Accent.copy(alpha = 0.72f), Offset(x, 0f), Offset(x, size.height), 1.5.dp.toPx())
-                val head = Path().apply {
-                    moveTo(x - 4.dp.toPx(), 1.dp.toPx())
-                    lineTo(x + 4.dp.toPx(), 1.dp.toPx())
-                    lineTo(x, 7.dp.toPx())
+                drawLine(BeatYellow, Offset(x, 0f), Offset(x, size.height), 3.dp.toPx())
+                val flag = Path().apply {
+                    moveTo(x - 7.dp.toPx(), 0f)
+                    lineTo(x + 7.dp.toPx(), 0f)
+                    lineTo(x + 7.dp.toPx(), 8.dp.toPx())
+                    lineTo(x, 14.dp.toPx())
+                    lineTo(x - 7.dp.toPx(), 8.dp.toPx())
                     close()
                 }
-                drawPath(head, KColors.Accent)
+                drawPath(flag, BeatYellow)
             }
         }
         var frameIndex = 0
