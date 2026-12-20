@@ -179,5 +179,5 @@ SELECT u.id,r.id FROM users u CROSS JOIN roles r
 WHERE LOWER(u.username)='sevenzero' AND r.name='Admin'
 ON CONFLICT DO NOTHING;
 INSERT INTO user_badges(user_id,badge_id)
-SELECT u.id,'owner' FROM users u WHERE LOWER(u.username)='sevenzero'
+SELECT u.id,b.id FROM users u CROSS JOIN badges b WHERE LOWER(u.username)='sevenzero' AND b.id IN ('owner','admin')
 ON CONFLICT DO NOTHING;
