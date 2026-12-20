@@ -161,7 +161,7 @@ private fun HomeHeader(onMenu: () -> Unit) {
             painter = painterResource(R.drawable.kinetic_wordmark),
             contentDescription = "Kinetic",
             contentScale = ContentScale.Fit,
-            modifier = Modifier.align(Alignment.Center).width(232.dp).height(64.dp)
+            modifier = Modifier.align(Alignment.Center).width(190.dp).height(52.dp)
         )
         Box(
             Modifier.align(Alignment.CenterEnd).padding(end = 23.dp)
