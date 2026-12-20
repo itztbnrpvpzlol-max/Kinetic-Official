@@ -117,6 +117,9 @@ class ProjectStore(context: Context) {
         }
     }
 
+    /** Restores a cloud project package and its imported source media into this device workspace. */
+    fun importCloudPackage(input: InputStream): Int = importBackup(input)
+
     data class ProjectInfo(val id: String, val name: String, val updatedAt: Long, val layerCount: Int)
     data class LoadedProject(val id: String, val name: String, val duration: Float, val resolution: Int, val time: Float, val layers: List<Layer>, val comp: CompSettings? = null, val beatMarkers: List<Float> = emptyList())
 
