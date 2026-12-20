@@ -100,3 +100,48 @@ Passwords are hashed with bcrypt. The API returns a random opaque session token;
 ## Before public launch
 
 This is the initial account foundation, not a complete production identity platform. Before public release, add email verification and password reset with a transactional email provider, account deletion/export, monitoring and automated database backups. Add stricter per-IP and per-account abuse controls at the reverse proxy as usage grows.
+
+## 5. Install and configure Caddy
+
+Point the DNS A record for your API hostname at the VPS public IPv4 address (and AAAA if IPv6 is configured). Install Caddy using its official Debian repository instructions. Then:
+
+    sudo cp server/deploy/Caddyfile /etc/caddy/Caddyfile
+    sudo nano /etc/caddy/Caddyfile
+
+Replace api.your-domain.example with your real hostname. Caddy obtains and renews the HTTPS certificate automatically once DNS and ports 80/443 are reachable.
+
+    sudo systemctl enable --now caddy
+    sudo systemctl reload caddy
+
+Allow inbound SSH and web traffic only. With UFW, for example:
+
+    sudo ufw allow OpenSSH
+    sudo ufw allow 80/tcp
+    sudo ufw allow 443/tcp
+    sudo ufw enable
+
+Do not open ports 5432 or 8080 publicly.
+
+## 6. Create the service account and install the systemd unit
+
+Create a dedicated unprivileged Linux user and copy the application files to the documented path:
+
+    sudo useradd --system --home /opt/kinetic --create-home --shell /usr/sbin/nologin kinetic
+    sudo mkdir -p /opt/kinetic
+    sudo chown -R kinetic:kinetic /opt/kinetic
+
+Copy this repository's server directory to /opt/kinetic/server, install production dependencies there, and create /opt/kinetic/server/.env owned by kinetic with mode 600. Copy the supplied unit file:
+
+    sudo cp server/deploy/kinetic-api.service /etc/systemd/system/kinetic-api.service
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now kinetic-api
+    sudo journalctl -u kinetic-api -f
+
+Test both the local service and public HTTPS endpoint:
+
+    curl http://127.0.0.1:8080/health
+    curl https://api.your-domain.example/health
+
+## Account behavior
+
+The app requires a successful account creation or sign-in before first use. It keeps the session token encrypted with Android Keystore. If the API is temporarily unreachable after a user has already signed in, the app keeps the cached session so local editing remains available; the server still validates every future authenticated API request. A server-rejected/expired session returns the user to sign-in.
