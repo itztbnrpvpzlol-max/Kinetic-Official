@@ -105,6 +105,16 @@ CREATE TABLE IF NOT EXISTS poll_votes (
   PRIMARY KEY(post_id, user_id)
 );
 
+CREATE TABLE IF NOT EXISTS user_media (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  storage_key TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  bytes BIGINT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS user_media_user_idx ON user_media(user_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS cloud_projects (
   id UUID PRIMARY KEY,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -157,11 +167,11 @@ SELECT r.id,p.key FROM roles r CROSS JOIN permissions p WHERE r.name='Admin'
 ON CONFLICT DO NOTHING;
 
 INSERT INTO badges(id,name,description,asset_url,sort_order) VALUES
- ('verified','Verified','Verified creator','https://cdn.discordapp.com/assets/5e74e9b6196c6a4b2a8b.svg',10),
- ('pro','Pro','Kinetic Pro member','https://cdn.jsdelivr.net/gh/merlinfuchs/discord-badges@master/PNG/nitro.png',20),
- ('admin','Admin','Kinetic administrator','https://cdn.jsdelivr.net/gh/merlinfuchs/discord-badges@master/PNG/discord_staff.png',30),
- ('developer','Developer','Kinetic developer','https://cdn.jsdelivr.net/gh/merlinfuchs/discord-badges@master/PNG/active_developer.png',40),
- ('owner','Owner','Kinetic owner','https://cdn.jsdelivr.net/gh/merlinfuchs/discord-badges@master/PNG/discord_partner.png',50)
+ ('verified','Verified','Verified creator','https://cdn.jsdelivr.net/gh/merlinfuchs/discord-badges@main/PNG/early_verified_developer.png',10),
+ ('pro','Pro','Kinetic Pro member','https://cdn.jsdelivr.net/gh/merlinfuchs/discord-badges@main/PNG/nitro.png',20),
+ ('admin','Admin','Kinetic administrator','https://cdn.jsdelivr.net/gh/merlinfuchs/discord-badges@main/PNG/staff.png',30),
+ ('developer','Developer','Kinetic developer','https://cdn.jsdelivr.net/gh/merlinfuchs/discord-badges@main/PNG/active_developer.png',40),
+ ('owner','Owner','Kinetic owner','https://cdn.jsdelivr.net/gh/merlinfuchs/discord-badges@main/PNG/partnered_server_owner.png',50)
 ON CONFLICT(id) DO NOTHING;
 
 INSERT INTO user_roles(user_id,role_id)
