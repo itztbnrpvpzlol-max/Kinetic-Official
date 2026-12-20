@@ -13,9 +13,9 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Set this to the HTTPS origin of the Kinetic API after deploying server/. */
+/** HTTPS origin of the deployed Kinetic API. */
 object KineticApiConfig {
-    const val BASE_URL = "https://YOUR_DOMAIN"
+    const val BASE_URL = "https://api.onixnodes.com"
 }
 
 data class KineticUser(val id: String, val email: String, val username: String)
