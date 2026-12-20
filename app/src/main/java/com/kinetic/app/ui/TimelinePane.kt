@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -234,6 +235,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
                 state = layerListState,
+                contentPadding = PaddingValues(bottom = 84.dp),
                 // Stable item keys let Compose retain only the visible layer rows.
                 // Large projects no longer compose every layer and every property row.
             ) {
