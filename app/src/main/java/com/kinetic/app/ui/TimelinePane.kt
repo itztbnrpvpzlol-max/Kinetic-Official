@@ -1,6 +1,9 @@
 package com.kinetic.app.ui
 
 import android.graphics.Bitmap
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.spring
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -333,12 +336,12 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
         val hitTime by remember { derivedStateOf { editor.beatMarkers.firstOrNull { kotlin.math.abs(it - editor.time) <= editor.frame / 2f } } }
         val pulse = remember { Animatable(0f) }
         var lastHit by remember { mutableStateOf<Float?>(null) }
-        LaunchedEffect(hitTime) {
-            val hit = hitTime
-            if (hit != null) {
+        LaunchedEffect(Unit) {
+            snapshotFlow { hitTime }.filterNotNull().collectLatest { hit ->
                 lastHit = hit
                 pulse.snapTo(1f)
-                pulse.animateTo(0f, tween(700))
+                delay(220)
+                pulse.animateTo(0f, tween(450))
             }
         }
         Canvas(Modifier.fillMaxSize()) {
