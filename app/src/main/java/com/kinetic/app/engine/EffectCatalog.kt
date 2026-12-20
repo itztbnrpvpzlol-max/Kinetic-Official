@@ -94,7 +94,7 @@ object EffectCatalog {
     @Synchronized
     private fun load(): List<EcEffect> {
         loaded?.let { return it }
-        if (!EffectCraftNative.available) return (KineticMotionEffects.effects + KineticLooksEffects.effects).also { loaded = it }
+        if (!EffectCraftNative.available) return (KineticMotionEffects.effects + KineticLooksEffects.effects + KineticGlowEffect.effects).also { loaded = it }
         val parsed = runCatching {
             val json = EffectCraftNative.nativeCatalogJson() ?: error("native catalog returned nothing")
             // Keep the native After Effects-style Glow effect in the catalog; its native renderer handles the blur/composite pipeline.
