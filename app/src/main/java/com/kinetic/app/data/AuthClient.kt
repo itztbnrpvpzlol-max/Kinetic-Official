@@ -24,7 +24,7 @@ data class KineticBadge(val id: String, val name: String, val assetUrl: String)
 data class KineticUser(
     val id: String, val email: String, val username: String,
     val displayName: String = "", val statusMessage: String = "", val aboutMe: String = "",
-    val avatarUrl: String? = null, val bannerUrl: String? = null
+    val avatarUrl: String? = null, val bannerUrl: String? = null, val badges: List<KineticBadge> = emptyList()
 )
 
 data class AuthResult(
