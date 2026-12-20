@@ -40,6 +40,7 @@ import com.kinetic.app.data.KineticAuthApi
 import com.kinetic.app.data.KineticBadge
 import com.kinetic.app.data.CommunityApi
 import com.kinetic.app.data.CommunityPost
+import com.kinetic.app.data.CommunityAccount
 import com.kinetic.app.data.KineticApiConfig
 import com.kinetic.app.model.CompSettings
 import java.text.DateFormat
@@ -417,6 +418,9 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
  var followersCount by remember { mutableIntStateOf(0) }
  var followingCount by remember { mutableIntStateOf(0) }
  var profilePosts by remember { mutableStateOf<List<CommunityPost>>(emptyList()) }
+ var profileUserId by remember { mutableStateOf("") }
+ var connectionTitle by remember { mutableStateOf<String?>(null) }
+ var connections by remember { mutableStateOf<List<CommunityAccount>>(emptyList()) }
  val api = remember { KineticAuthApi() }
  val imagePicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
   if (uri != null && !uploading) {
@@ -481,7 +485,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
       Text("@$editedUsername", color = Color(0xFF9A9A9A), fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))
       if (profileBadges.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { profileBadges.forEach { ProfileBadgeChip(it) } }
       Row(Modifier.fillMaxWidth().padding(top = 17.dp, bottom = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-       ProfileStat(postsCount.toString(), "Posts"); ProfileStat(followersCount.toString(), "Followers"); ProfileStat(followingCount.toString(), "Following")
+       ProfileStat(postsCount.toString(), "Posts"); ProfileStat(followersCount.toString(), "Followers") { loadProfileConnections(profileUserId, "followers") { connectionTitle = "Followers"; connections = it } }; ProfileStat(followingCount.toString(), "Following") { loadProfileConnections(profileUserId, "following") { connectionTitle = "Following"; connections = it } }
       }
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
        androidx.compose.material3.OutlinedButton(onClick = { editing = true; saveMessage = null }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(30.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303030)), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = HomeWhite)) { Text("Edit profile", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
@@ -544,6 +548,14 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
    }
   }
  }
+ if (connectionTitle != null) androidx.compose.material3.AlertDialog(
+  onDismissRequest = { connectionTitle = null },
+  title = { Text(connectionTitle!!, color = HomeWhite) },
+  text = { Column { if (connections.isEmpty()) Text("No accounts to show.", color = Color.LightGray) else connections.forEach { account -> Text("@"+account.username, color = HomeWhite, modifier = Modifier.padding(vertical = 5.dp)) } } },
+  confirmButton = { androidx.compose.material3.TextButton(onClick = { connectionTitle = null }) { Text("Close") } },
+  containerColor = Color(0xFF1E1E1E)
+ )
+
 }
 
 @Composable
@@ -575,9 +587,16 @@ private fun ProfileBadgeChip(badge: KineticBadge) {
  }
 }
 
+private fun loadProfileConnections(userId: String, kind: String, onResult: (List<CommunityAccount>) -> Unit) {
+ Thread {
+  val result = CommunityApi().connections(userId, kind)
+  android.os.Handler(android.os.Looper.getMainLooper()).post { onResult(result.value.orEmpty()) }
+ }.apply { name = "KineticProfileConnections"; start() }
+}
+
 @Composable
-private fun ProfileStat(value: String, label: String) {
- Column {
+private fun ProfileStat(value: String, label: String, onClick: () -> Unit = {}) {
+ Column(Modifier.clickable(onClick = onClick)) {
   Text(value, color = HomeWhite, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
   Text(label, color = Color(0xFF9A9A9A), fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
  }
