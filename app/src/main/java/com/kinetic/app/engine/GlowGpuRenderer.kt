@@ -315,9 +315,43 @@ internal object GlowGpuRenderer {
                 flipped.put(row)
             }
             flipped.position(0);out.copyPixelsFromBuffer(flipped)
+
+            // Android's accelerated Canvas path is substantially more reliable with
+            // ordinary ARGB_8888 bitmaps on devices whose GPU exposes GLES3 but has
+            // incomplete F16 bitmap sampling support. Keep F16 only when the source
+            // itself carries F16/HDR data; normal preview layers get a display-ready
+            // ARGB_8888 result. The working passes above remain floating point.
+            val result = if (floatSource) {
+                out
+            } else {
+                val pixels = IntArray(w * h)
+                out.getPixels(pixels, 0, w, 0, 0, w, h)
+                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(pixels, 0, w, 0, 0, w, h) }
+                    .also { out.recycle() }
+            }
+
+            // A failed/unsupported readback must never replace a visible source
+            // frame with a fully transparent bitmap. Returning null activates the
+            // independent CPU Glow implementation in KineticCustomEffects.
+            if (!floatSource) {
+                val sourcePixels = IntArray(w * h)
+                val resultPixels = IntArray(w * h)
+                source.getPixels(sourcePixels, 0, w, 0, 0, w, h)
+                result.getPixels(resultPixels, 0, w, 0, 0, w, h)
+                var sourceCoverage = 0
+                var resultCoverage = 0
+                for (i in sourcePixels.indices) {
+                    if ((sourcePixels[i] ushr 24) != 0) sourceCoverage++
+                    if ((resultPixels[i] ushr 24) != 0) resultCoverage++
+                }
+                if (sourceCoverage > 0 && resultCoverage == 0) {
+                    result.recycle()
+                    throw IllegalStateException("Glow GPU readback returned a fully transparent frame")
+                }
+            }
             GLES30.glDeleteFramebuffers(5,fbo,0);GLES30.glDeleteTextures(6,tex,0)
             EGL14.eglMakeCurrent(display,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT)
-            out
+            result
         }catch(_:Throwable){
             runCatching {
                 if(display!=EGL14.EGL_NO_DISPLAY && context!=EGL14.EGL_NO_CONTEXT) {
