@@ -157,8 +157,8 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
                         Thread { val vote = api.vote(token, postId, optionId); android.os.Handler(android.os.Looper.getMainLooper()).post { if (!vote.success) message = vote.error else refresh() } }.apply { name = "KineticPollVote"; start() }
                     },
                     onDownload = { post ->
-                        val projectId = post.projectId ?: return@CommunityPostCard
-                        Thread {
+                        val projectId = post.projectId
+                        if (projectId != null) Thread {
                             val file = File(context.cacheDir, "shared-${projectId}.kpkg")
                             val result = api.downloadProjectPackage(token, post.id, file)
                             if (result.success) {
