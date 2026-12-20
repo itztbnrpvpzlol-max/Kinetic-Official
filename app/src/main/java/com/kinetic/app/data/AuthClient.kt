@@ -24,7 +24,8 @@ data class AuthResult(
     val success: Boolean,
     val token: String? = null,
     val user: KineticUser? = null,
-    val message: String? = null
+    val message: String? = null,
+    val unauthorized: Boolean = false
 )
 
 class AuthSessionStore(context: Context) {
@@ -106,7 +107,7 @@ class KineticAuthApi {
             val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             val json = if (responseText.isBlank()) JSONObject() else JSONObject(responseText)
             if (code !in 200..299) {
-                AuthResult(false, message = json.optString("error").ifBlank { "Server error ($code)." })
+                AuthResult(false, message = json.optString("error").ifBlank { "Server error ($code)." }, unauthorized = code == 401)
             } else {
                 val userJson = json.optJSONObject("user")
                 val user = userJson?.let {
