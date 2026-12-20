@@ -19,6 +19,8 @@ object KineticApiConfig {
     const val BASE_URL = "https://api.onixnodes.com"
 }
 
+data class KineticBadge(val id: String, val name: String, val assetUrl: String)
+
 data class KineticUser(
     val id: String, val email: String, val username: String,
     val displayName: String = "", val statusMessage: String = "", val aboutMe: String = "",
@@ -193,7 +195,12 @@ class KineticAuthApi {
                         it.optString("id"), it.optString("email"), it.optString("username"),
                         it.optString("displayName"), it.optString("statusMessage"), it.optString("aboutMe"),
                         it.optString("avatarUrl").takeIf { v -> v.isNotBlank() && v != "null" },
-                        it.optString("bannerUrl").takeIf { v -> v.isNotBlank() && v != "null" }
+                        it.optString("bannerUrl").takeIf { v -> v.isNotBlank() && v != "null" },
+                        (it.optJSONArray("badges") ?: org.json.JSONArray()).let { array ->
+                            (0 until array.length()).map { index -> array.getJSONObject(index).let { badge ->
+                                KineticBadge(badge.optString("id"), badge.optString("name"), badge.optString("assetUrl"))
+                            } }
+                        }
                     )
                 }
                 AuthResult(
