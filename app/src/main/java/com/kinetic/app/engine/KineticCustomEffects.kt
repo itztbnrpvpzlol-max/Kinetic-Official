@@ -592,6 +592,29 @@ internal object KineticCustomEffects {
         val midpoint = (p("midpoint", 50f) / 100f).coerceIn(0.01f, 0.99f)
         val looping = p("looping", 0f).roundToInt()
 
+        // Primary path: Kinetic's independent GLES 3.0 RGBA16F pipeline.
+        // It keeps highlight extraction, both blur passes and compositing on the GPU.
+        // If half-float render targets or GLES3 are unavailable, retain the CPU fallback.
+        GlowGpuRenderer.render(
+            source = source,
+            threshold = threshold * 100f,
+            radius = radius,
+            intensity = intensity,
+            basedOnAlpha = basedOnAlpha,
+            horizontalOnly = dimensions == 1,
+            verticalOnly = dimensions == 2,
+            colorMode = colorMode,
+            colorA = colorA,
+            colorB = colorB,
+            looping = looping,
+            loops = loops,
+            phaseDegrees = phase * 360f,
+            midpoint = midpoint * 100f,
+            composite = composite,
+            operation = operation
+        )?.let { return it }
+
+        // Compatibility fallback for devices without a working GLES3 half-float target.
         // Extract a soft highlight matte. Unlike a hard cutoff this retains a smooth
         // transition around the threshold, which is essential for a convincing halo.
         val highlights = FloatArray(input.size * 4)
