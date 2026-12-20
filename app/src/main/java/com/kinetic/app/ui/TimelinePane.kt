@@ -6,7 +6,8 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 import android.net.Uri
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -59,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
@@ -68,6 +70,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -148,8 +152,10 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     var paneRootY by remember { mutableFloatStateOf(0f) }
     var leftWidth by remember { mutableFloatStateOf(160f) }
     // Never let the layer column cover the transport center; the playhead must remain visible there.
-    val maxLeftWidth = (paneW / dens / 2f - 16f).coerceAtLeast(152f).coerceAtMost(320f)
-    val leftW = leftWidth.coerceIn(152f, maxLeftWidth).dp
+    val maxLeftWidth = (paneW / dens / 2f - 28f).coerceAtLeast(152f).coerceAtMost(320f)
+    var railCollapsed by remember { mutableStateOf(false) }
+    val expandedLeftW = leftWidth.coerceIn(152f, maxLeftWidth).dp
+    val leftW by animateDpAsState(if (railCollapsed) 40.dp else expandedLeftW, tween(200), label = "rail")
     val leftPx = with(density) { leftW.toPx() }
     val contentSec = max(editor.duration, editor.layers.maxOfOrNull { it.end } ?: 0f)
     // The track viewport starts immediately after the resizable layer-controls column.
@@ -229,11 +235,28 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
         Column(Modifier.fillMaxSize().padding(top = 30.dp).horizontalScroll(hScroll)) {
             Column(Modifier.width(leftW + contentW).fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth().height(30.dp)) {
-                    Spacer(
-                        Modifier.width(leftW)
+                    Box(
+                        Modifier.width(leftW).fillMaxHeight().clipToBounds()
                             .graphicsLayer { translationX = hScroll.value.toFloat() }
                             .zIndex(1f)
-                    )
+                            .background(KColors.Bg),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(28.dp, 22.dp).clip(RoundedCornerShape(7.dp))
+                                    .background(KColors.Surface2)
+                                    .clickable { railCollapsed = !railCollapsed },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                KIcon(if (railCollapsed) IconKind.NEXT else IconKind.BACK, KColors.Text, Modifier.size(14.dp))
+                            }
+                            if (leftW >= RailMinW) Text(
+                                "Layers", color = KColors.Muted, fontSize = 10.sp, maxLines = 1,
+                                modifier = Modifier.padding(start = 8.dp)
+                            )
+                        }
+                    }
                     Ruler(editor, pps, contentW, leadingPad)
                 }
                 LazyColumn(
@@ -292,7 +315,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
         }.toFloat()
         val handleTop = (60f + layerStackHeight / 2f - 17f)
             .coerceIn(30f, (paneH / dens - 34f).coerceAtLeast(30f))
-        if (editor.layers.isNotEmpty()) {
+        if (editor.layers.isNotEmpty() && !railCollapsed) {
             Box(
                 Modifier.offset(x = leftW - 4.dp, y = handleTop.dp).width(8.dp).height(34.dp)
                     .pointerInput(maxLeftWidth, dens) {
@@ -307,50 +330,62 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 Box(Modifier.width(4.dp).height(34.dp).clip(RoundedCornerShape(4.dp)).background(KColors.Muted))
             }
         }
-        val onBeat by remember { derivedStateOf { editor.beatMarkers.any { kotlin.math.abs(it - editor.time) <= editor.frame / 2f } } }
-        val headColor by animateColorAsState(if (onBeat) BeatYellow else PlayheadBlue, tween(90), label = "playhead")
+        val hitTime by remember { derivedStateOf { editor.beatMarkers.firstOrNull { kotlin.math.abs(it - editor.time) <= editor.frame / 2f } } }
+        val pulse = remember { Animatable(0f) }
+        var lastHit by remember { mutableStateOf<Float?>(null) }
+        LaunchedEffect(hitTime) {
+            val hit = hitTime
+            if (hit != null) {
+                lastHit = hit
+                pulse.snapTo(1f)
+                pulse.animateTo(0f, tween(700))
+            }
+        }
         Canvas(Modifier.fillMaxSize()) {
             val x = size.width / 2f
             val originX = leftPx + leadingPadPx
             val trackTop = 60.dp.toPx()
+            val mix = if (hitTime != null) 1f else pulse.value
+            val flashed = lastHit
+            val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
             editor.beatMarkers.forEach { marker ->
                 val mx = originX + marker * pps * dens - hScroll.value
                 if (mx >= leftPx && mx <= size.width) {
-                    drawLine(BeatYellow.copy(alpha = 0.6f), Offset(mx, trackTop), Offset(mx, size.height), 3.dp.toPx())
+                    val m = if (flashed != null && kotlin.math.abs(marker - flashed) < 0.0001f) mix else 0f
+                    drawLine(
+                        BeatYellow.copy(alpha = lerp(0.5f, 1f, m)), Offset(mx, trackTop), Offset(mx, size.height),
+                        lerp(2f, 5f, m).dp.toPx(), pathEffect = if (m > 0.05f) null else dash
+                    )
                 }
             }
             if (x >= leftPx - 1f && x <= size.width) {
-                val c = headColor
+                val c = lerp(PlayheadBlue, BeatYellow, mix)
                 val label = (editor.time / editor.frame).roundToInt().coerceAtLeast(0).toString()
                 val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = if (onBeat) 0xFF1A1300.toInt() else android.graphics.Color.WHITE
+                    color = if (mix > 0.5f) 0xFF161100.toInt() else android.graphics.Color.WHITE
                     textSize = 11.sp.toPx()
                     typeface = frameTypeface ?: Typeface.DEFAULT_BOLD
                     textAlign = Paint.Align.CENTER
                 }
-                val badgeW = (badgePaint.measureText(label) + 18.dp.toPx()).coerceAtLeast(42.dp.toPx())
-                val badgeH = 21.dp.toPx()
-                val badgeTop = 25.dp.toPx()
-                val lineTop = 58.dp.toPx()
-                drawLine(c, Offset(x, lineTop), Offset(x, size.height), 4.dp.toPx(), StrokeCap.Round)
-                drawLine(Color.White.copy(alpha = 0.30f), Offset(x, lineTop), Offset(x, size.height), 1.2.dp.toPx())
-                val pointer = Path().apply {
-                    moveTo(x - 8.dp.toPx(), badgeTop + badgeH - 2.dp.toPx())
-                    lineTo(x + 8.dp.toPx(), badgeTop + badgeH - 2.dp.toPx())
-                    lineTo(x, lineTop + 3.dp.toPx())
-                    close()
-                }
-                drawPath(pointer, c)
-                drawRoundRect(c, Offset(x - badgeW / 2f, badgeTop), Size(badgeW, badgeH), CornerRadius(7.dp.toPx()))
-                drawContext.canvas.nativeCanvas.drawText(label, x, badgeTop + 14.5.dp.toPx(), badgePaint)
+                val pillH = lerp(20f, 23f, mix).dp.toPx()
+                val pillW = (badgePaint.measureText(label) + lerp(18f, 26f, mix).dp.toPx()).coerceAtLeast(lerp(40f, 50f, mix).dp.toPx())
+                val pillTop = 26.dp.toPx()
+                val lineTop = pillTop + pillH / 2f
+                val lineW = lerp(3f, 5f, mix).dp.toPx()
+                drawLine(Color.Black.copy(alpha = 0.45f), Offset(x, lineTop), Offset(x, size.height), lineW + 2.dp.toPx(), StrokeCap.Round)
+                drawLine(c, Offset(x, lineTop), Offset(x, size.height), lineW, StrokeCap.Round)
+                drawRoundRect(Color.Black.copy(alpha = 0.45f), Offset(x - pillW / 2f - 1.dp.toPx(), pillTop - 1.dp.toPx()),
+                    Size(pillW + 2.dp.toPx(), pillH + 2.dp.toPx()), CornerRadius(pillH / 2f + 1.dp.toPx()))
+                drawRoundRect(c, Offset(x - pillW / 2f, pillTop), Size(pillW, pillH), CornerRadius(pillH / 2f))
+                drawContext.canvas.nativeCanvas.drawText(label, x, pillTop + pillH / 2f + 4.dp.toPx(), badgePaint)
             }
         }
         // Dedicated playhead grip: dragging this scrubs; dragging anywhere else
         // in the track viewport is left to horizontalScroll for normal timeline panning.
         Box(
             Modifier
-                .offset(x = (paneW / dens / 2f - 14f).dp, y = 30.dp)
-                .size(28.dp, 30.dp)
+                .offset(x = (paneW / dens / 2f - 26f).dp, y = 24.dp)
+                .size(52.dp, 36.dp)
                 .pointerInput(editor, pps) {
                     detectTapGestures { editor.toggleBeatMarkerAtPlayhead() }
                 }
@@ -410,16 +445,15 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp)
         editor.beatMarkers.forEach { marker ->
             val x = originX + marker * pps * dens
             if (x in 0f..size.width) {
-                drawLine(BeatYellow, Offset(x, 0f), Offset(x, size.height), 3.dp.toPx())
-                val flag = Path().apply {
-                    moveTo(x - 7.dp.toPx(), 0f)
-                    lineTo(x + 7.dp.toPx(), 0f)
-                    lineTo(x + 7.dp.toPx(), 8.dp.toPx())
+                drawLine(BeatYellow, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+                drawRoundRect(BeatYellow, Offset(x - 5.5.dp.toPx(), 0f), Size(11.dp.toPx(), 10.dp.toPx()), CornerRadius(3.dp.toPx()))
+                val tip = Path().apply {
+                    moveTo(x - 4.dp.toPx(), 9.dp.toPx())
+                    lineTo(x + 4.dp.toPx(), 9.dp.toPx())
                     lineTo(x, 14.dp.toPx())
-                    lineTo(x - 7.dp.toPx(), 8.dp.toPx())
                     close()
                 }
-                drawPath(flag, BeatYellow)
+                drawPath(tip, BeatYellow)
             }
         }
         var frameIndex = 0
@@ -442,6 +476,7 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp)
         }
     }
 }
+private val RailMinW = 140.dp
 private val BeatYellow = Color(0xFFFFC83D)
 private val PlayheadBlue = Color(0xFF1E4FC2)
 
@@ -495,11 +530,12 @@ private fun LayerRow(
                 .background(if (selected) KColors.RowSel else KColors.Row)
         ) {
             Row(
-                Modifier.width(leftW).fillMaxHeight()
+                Modifier.width(leftW).fillMaxHeight().clipToBounds()
                     .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f)
                     .background(if (selected) KColors.RowSel else KColors.Row),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (leftW >= RailMinW) {
                 Box(
                     Modifier.size(28.dp).clickable { editor.toggleVisible(layer.id) },
                     contentAlignment = Alignment.Center
@@ -595,6 +631,7 @@ private fun LayerRow(
                 ) {
                     KIcon(IconKind.THREE_D, if (layer.is3D) Color.White else KColors.Dim, Modifier.size(16.dp))
                 }
+                }
             }
             Box(
                 Modifier.width(contentW).fillMaxHeight().clickable(
@@ -661,12 +698,12 @@ private fun KeyframeTrackRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.width(leftW).fillMaxHeight()
+            Modifier.width(leftW).fillMaxHeight().clipToBounds()
                 .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f)
                 .background(KColors.Bg).padding(start = 12.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            Text(
+            if (leftW >= RailMinW) Text(
                 trackLabel,
                 color = KColors.Muted,
                 fontSize = 9.sp,
@@ -770,12 +807,12 @@ private fun EffectKeyframeTrackRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.width(leftW).fillMaxHeight()
+            Modifier.width(leftW).fillMaxHeight().clipToBounds()
                 .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f)
                 .background(KColors.Bg).padding(start = 12.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            Text(
+            if (leftW >= RailMinW) Text(
                 "${effect.name} · $parameter",
                 color = KColors.Muted,
                 fontSize = 9.sp,
