@@ -11,19 +11,31 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import com.kinetic.app.data.AppSettings
+import com.kinetic.app.data.AuthSessionStore
+import com.kinetic.app.data.KineticAuthApi
 import com.kinetic.app.data.MediaLoader
 import com.kinetic.app.data.ProjectStore
 import com.kinetic.app.model.EditorState
+import com.kinetic.app.ui.AuthScreen
 import com.kinetic.app.ui.EditorScreen
 import com.kinetic.app.ui.HomeScreen
+import com.kinetic.app.ui.KColors
 import com.kinetic.app.ui.KineticTheme
 import com.kinetic.app.ui.SettingsScreen
 import com.kinetic.app.ui.TextEngine
@@ -44,11 +56,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         TextEngine.installBrandTypeface(this)
-        // Parse the EffectCraft catalog off the UI thread so the effects browser opens instantly.
-        Thread { runCatching { com.kinetic.app.engine.EffectCatalog.effects } }.apply { name = "EffectCatalogLoad"; start() }
-        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Color.rgb(20, 20, 20)), navigationBarStyle = SystemBarStyle.dark(Color.rgb(20, 20, 20)))
+        Thread { runCatching { com.kinetic.app.engine.EffectCatalog.effects } }
+            .apply { name = "EffectCatalogLoad"; start() }
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.rgb(20, 20, 20)),
+            navigationBarStyle = SystemBarStyle.dark(Color.rgb(20, 20, 20))
+        )
         val settings = AppSettings(applicationContext)
         val store = ProjectStore(applicationContext)
+        val sessionStore = AuthSessionStore(applicationContext)
+        val authApi = KineticAuthApi()
+
         setContent {
             KineticTheme {
                 val deviceDensity = LocalDensity.current
@@ -58,113 +76,176 @@ class MainActivity : ComponentActivity() {
                         fontScale = deviceDensity.fontScale * settings.interfaceScale
                     )
                 ) {
-                var screen by remember { mutableStateOf(Screen.HOME) }
-                var settingsFrom by remember { mutableStateOf(Screen.HOME) }
-                var editor by remember { mutableStateOf<EditorState?>(null) }
-                var projects by remember { mutableStateOf(store.list()) }
-                var projectExportId by remember { mutableStateOf<String?>(null) }
+                    var screen by remember { mutableStateOf(Screen.HOME) }
+                    var settingsFrom by remember { mutableStateOf(Screen.HOME) }
+                    var editor by remember { mutableStateOf<EditorState?>(null) }
+                    var projects by remember { mutableStateOf(store.list()) }
+                    var projectExportId by remember { mutableStateOf<String?>(null) }
+                    var authChecked by remember { mutableStateOf(false) }
+                    var signedIn by remember { mutableStateOf(false) }
+                    var authLoading by remember { mutableStateOf(false) }
+                    var authError by remember { mutableStateOf<String?>(null) }
 
-                val backupExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
-                    if (uri != null) Thread {
-                        val result = runCatching {
-                            contentResolver.openOutputStream(uri)?.use { store.exportBackup(it) }
-                                ?: error("Unable to create backup file")
+                    LaunchedEffect(Unit) {
+                        val token = sessionStore.read()
+                        if (token == null) {
+                            authChecked = true
+                        } else {
+                            Thread {
+                                val result = authApi.me(token)
+                                runOnUiThread {
+                                    signedIn = result.success && result.user != null
+                                    if (!signedIn) sessionStore.clear()
+                                    authChecked = true
+                                }
+                            }.apply { name = "KineticSessionCheck"; start() }
                         }
-                        runOnUiThread {
-                            val message = result.fold(
-                                { "Backed up ${it} projects and their imported media." },
-                                { "Backup failed: ${it.message ?: "unknown error"}" }
-                            )
-                            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
-                        }
-                    }.apply { name = "KineticBackupExport"; start() }
-                }
-                val projectExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-                    val id = projectExportId
-                    projectExportId = null
-                    if (uri != null && id != null) Thread {
-                        val result = runCatching {
-                            contentResolver.openOutputStream(uri)?.use { store.exportProjectFile(id, it) }
-                                ?: error("Unable to create project file")
-                        }
-                        runOnUiThread {
-                            Toast.makeText(this@MainActivity,
-                                result.fold({ "Project exported." }, { "Project export failed: ${it.message ?: "unknown error"}" }),
-                                Toast.LENGTH_LONG).show()
-                        }
-                    }.apply { name = "KineticProjectExport"; start() }
-                }
-                val backupImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) Thread {
-                        val result = runCatching {
-                            contentResolver.openInputStream(uri)?.use { store.importBackup(it) }
-                                ?: error("Unable to open backup file")
-                        }
-                        runOnUiThread {
-                            projects = store.list()
-                            val message = result.fold(
-                                { "Restored ${it} projects and their imported media." },
-                                { "Restore failed: ${it.message ?: "unknown error"}" }
-                            )
-                            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
-                        }
-                    }.apply { name = "KineticBackupImport"; start() }
-                }
-                when (screen) {
-                    Screen.HOME -> HomeScreen(
-                        newCompDefaults = settings.lastComp,
-                        onNewComposition = { cs ->
-                            settings.rememberComp(cs)
-                            editor = EditorState(settings, projectName = cs.name).also { it.applyComp(cs) }
-                            screen = Screen.EDITOR
-                        },
-                        onImportProject = { },
-                        onExportProject = { info ->
-                            projectExportId = info.id
-                            val fileName = info.name.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifBlank { "Kinetic-Project" }
-                            projectExport.launch("$fileName.kinetic")
-                        },
-                        onOpenSettings = { settingsFrom = Screen.HOME; screen = Screen.SETTINGS },
-                        projects = projects,
-                        onOpenProject = { info ->
-                            val saved = store.load(info.id)
-                            if (saved != null) {
-                                val e = EditorState(settings, saved.id, saved.name)
-                                e.restoreProject(
-                                    saved.duration, saved.resolution, saved.layers, saved.time,
-                                    saved.comp ?: com.kinetic.app.model.CompSettings(name = saved.name, duration = saved.duration, fps = settings.lastComp.fps),
-                                    saved.beatMarkers
+                    }
+
+                    val backupExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+                        if (uri != null) Thread {
+                            val result = runCatching {
+                                contentResolver.openOutputStream(uri)?.use { store.exportBackup(it) }
+                                    ?: error("Unable to create backup file")
+                            }
+                            runOnUiThread {
+                                val message = result.fold(
+                                    { "Backed up ${it} projects and their imported media." },
+                                    { "Backup failed: ${it.message ?: "unknown error"}" }
                                 )
-                                editor = e
-                                screen = Screen.EDITOR
-                            } else projects = store.list()
-                        },
-                        onDeleteProject = { info -> store.delete(info.id); projects = store.list() }
-                    )
-                    Screen.EDITOR -> {
-                        val e = editor
-                        if (e != null) EditorScreen(
-                            editor = e,
-                            onExit = {
-                                e.playing = false
-                                runCatching { store.save(e) }
+                                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                            }
+                        }.apply { name = "KineticBackupExport"; start() }
+                    }
+                    val projectExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+                        val id = projectExportId
+                        projectExportId = null
+                        if (uri != null && id != null) Thread {
+                            val result = runCatching {
+                                contentResolver.openOutputStream(uri)?.use { store.exportProjectFile(id, it) }
+                                    ?: error("Unable to create project file")
+                            }
+                            runOnUiThread {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    result.fold({ "Project exported." }, { "Project export failed: ${it.message ?: "unknown error"}" }),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }.apply { name = "KineticProjectExport"; start() }
+                    }
+                    val backupImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                        if (uri != null) Thread {
+                            val result = runCatching {
+                                contentResolver.openInputStream(uri)?.use { store.importBackup(it) }
+                                    ?: error("Unable to open backup file")
+                            }
+                            runOnUiThread {
                                 projects = store.list()
-                                editor = null
-                                screen = Screen.HOME
-                            },
-                            onOpenSettings = { settingsFrom = Screen.EDITOR; screen = Screen.SETTINGS }
-                        )
+                                val message = result.fold(
+                                    { "Restored ${it} projects and their imported media." },
+                                    { "Restore failed: ${it.message ?: "unknown error"}" }
+                                )
+                                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                            }
+                        }.apply { name = "KineticBackupImport"; start() }
                     }
-                    Screen.SETTINGS -> {
-                        BackHandler { screen = settingsFrom }
-                        SettingsScreen(
-                            settings,
-                            onBack = { screen = settingsFrom },
-                            onBackupProjects = { backupExport.launch("Kinetic-Projects-Backup.zip") },
-                            onRestoreBackup = { backupImport.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
+
+                    if (!authChecked) {
+                        Box(
+                            modifier = Modifier.fillMaxSize().background(KColors.Bg),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(color = KColors.Accent)
+                        }
+                    } else if (!signedIn) {
+                        AuthScreen(
+                            loading = authLoading,
+                            error = authError,
+                            onSubmit = { register, email, username, password ->
+                                if (!authLoading) {
+                                    authLoading = true
+                                    authError = null
+                                    Thread {
+                                        val result = if (register) authApi.register(email, username, password)
+                                            else authApi.login(email, password)
+                                        runOnUiThread {
+                                            authLoading = false
+                                            if (result.success && result.token != null && result.user != null) {
+                                                sessionStore.save(result.token)
+                                                signedIn = true
+                                                authError = null
+                                                screen = Screen.HOME
+                                                projects = store.list()
+                                            } else {
+                                                authError = result.message ?: "Unable to sign in. Please try again."
+                                            }
+                                        }
+                                    }.apply { name = "KineticAccountRequest"; start() }
+                                }
+                            }
                         )
+                    } else {
+                        when (screen) {
+                            Screen.HOME -> HomeScreen(
+                                newCompDefaults = settings.lastComp,
+                                onNewComposition = { cs ->
+                                    settings.rememberComp(cs)
+                                    editor = EditorState(settings, projectName = cs.name).also { it.applyComp(cs) }
+                                    screen = Screen.EDITOR
+                                },
+                                onImportProject = { },
+                                onExportProject = { info ->
+                                    projectExportId = info.id
+                                    val fileName = info.name.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifBlank { "Kinetic-Project" }
+                                    projectExport.launch("$fileName.kinetic")
+                                },
+                                onOpenSettings = { settingsFrom = Screen.HOME; screen = Screen.SETTINGS },
+                                projects = projects,
+                                onOpenProject = { info ->
+                                    val saved = store.load(info.id)
+                                    if (saved != null) {
+                                        val e = EditorState(settings, saved.id, saved.name)
+                                        e.restoreProject(
+                                            saved.duration, saved.resolution, saved.layers, saved.time,
+                                            saved.comp ?: com.kinetic.app.model.CompSettings(
+                                                name = saved.name, duration = saved.duration, fps = settings.lastComp.fps
+                                            ),
+                                            saved.beatMarkers
+                                        )
+                                        editor = e
+                                        screen = Screen.EDITOR
+                                    } else projects = store.list()
+                                },
+                                onDeleteProject = { info -> store.delete(info.id); projects = store.list() }
+                            )
+                            Screen.EDITOR -> {
+                                val e = editor
+                                if (e != null) EditorScreen(
+                                    editor = e,
+                                    onExit = {
+                                        e.playing = false
+                                        runCatching { store.save(e) }
+                                        projects = store.list()
+                                        editor = null
+                                        screen = Screen.HOME
+                                    },
+                                    onOpenSettings = { settingsFrom = Screen.EDITOR; screen = Screen.SETTINGS }
+                                )
+                            }
+                            Screen.SETTINGS -> {
+                                BackHandler { screen = settingsFrom }
+                                SettingsScreen(
+                                    settings,
+                                    onBack = { screen = settingsFrom },
+                                    onBackupProjects = { backupExport.launch("Kinetic-Projects-Backup.zip") },
+                                    onRestoreBackup = {
+                                        backupImport.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                                    }
+                                )
+                            }
+                        }
                     }
-                }
                 }
             }
         }
