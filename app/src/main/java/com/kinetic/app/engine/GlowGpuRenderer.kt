@@ -34,6 +34,7 @@ internal object GlowGpuRenderer {
         out vec4 fragColor;
         uniform sampler2D image;
         uniform sampler2D originalImage;
+        uniform sampler2D wideImage;
         uniform vec2 texel;
         uniform int passType;
         uniform int basedOnAlpha;
@@ -100,8 +101,9 @@ internal object GlowGpuRenderer {
                 fragColor=sum;
                 return;
             }
-            vec3 glow=src.rgb*intensity;
-            float glowA=clamp(src.a*intensity*1.35,0.0,1.0);
+            vec4 wide=texture(wideImage,uv);
+            vec3 glow=(src.rgb*0.72+wide.rgb*0.88)*intensity;
+            float glowA=clamp((src.a*0.72+wide.a*0.88)*intensity*1.35,0.0,1.0);
             if(colorMode==1){
                 float t=clamp(lum(glow),0.0,1.0);
                 float u=remap(t);
@@ -175,8 +177,8 @@ internal object GlowGpuRenderer {
             check(EGL14.eglMakeCurrent(display,surface,surface,context))
             val w=source.width; val h=source.height
             val floatSource=source.config==Bitmap.Config.RGBA_F16
-            val tex=IntArray(4); val fbo=IntArray(3)
-            GLES30.glGenTextures(4,tex,0); GLES30.glGenFramebuffers(3,fbo,0)
+            val tex=IntArray(6); val fbo=IntArray(5)
+            GLES30.glGenTextures(6,tex,0); GLES30.glGenFramebuffers(5,fbo,0)
             fun texture(id:Int,internal:Int,type:Int,data:java.nio.Buffer?){
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,id)
                 GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_MIN_FILTER,GLES30.GL_LINEAR)
@@ -191,8 +193,8 @@ internal object GlowGpuRenderer {
                     for(c in px){buf.put(((c shr 16)and 255).toByte());buf.put(((c shr 8)and 255).toByte());buf.put((c and 255).toByte());buf.put((c ushr 24).toByte())};buf.position(0)
                 }
             texture(tex[0],if(floatSource)GL_RGBA16F else GLES30.GL_RGBA8,if(floatSource)GL_HALF_FLOAT else GLES30.GL_UNSIGNED_BYTE,srcBuffer)
-            for(i in 1..3)texture(tex[i],GL_RGBA16F,GL_HALF_FLOAT,null)
-            for(i in 0..2){GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER,fbo[i]);GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER,GLES30.GL_COLOR_ATTACHMENT0,GLES30.GL_TEXTURE_2D,tex[i+1],0);check(GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)==GLES30.GL_FRAMEBUFFER_COMPLETE)}
+            for(i in 1..5)texture(tex[i],GL_RGBA16F,GL_HALF_FLOAT,null)
+            for(i in 0..4){GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER,fbo[i]);GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER,GLES30.GL_COLOR_ATTACHMENT0,GLES30.GL_TEXTURE_2D,tex[i+1],0);check(GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)==GLES30.GL_FRAMEBUFFER_COMPLETE)}
             GLES30.glViewport(0,0,w,h);GLES30.glUseProgram(program)
             val pos=GLES30.glGetAttribLocation(program,"position");val uv=GLES30.glGetAttribLocation(program,"uvIn")
             quad.position(0);GLES30.glEnableVertexAttribArray(pos);GLES30.glVertexAttribPointer(pos,2,GLES30.GL_FLOAT,false,16,quad)
@@ -200,7 +202,8 @@ internal object GlowGpuRenderer {
             fun uni1(name:String,v:Int)=GLES30.glUniform1i(GLES30.glGetUniformLocation(program,name),v)
             fun unif(name:String,v:Float)=GLES30.glUniform1f(GLES30.glGetUniformLocation(program,name),v)
             fun univ3(name:String,v:FloatArray)=GLES30.glUniform3f(GLES30.glGetUniformLocation(program,name),v[0],v[1],v[2])
-            fun draw(input:Int,target:Int,pass:Int,axis:Int){
+            fun draw(input:Int,target:Int,pass:Int,axis:Int,sigma:Float=radius){
+                unif("radius",sigma)
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER,if(target<0)0 else fbo[target])
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,tex[input])
                 uni1("image",0);uni1("passType",pass);uni1("horizontal",axis)
@@ -213,21 +216,22 @@ internal object GlowGpuRenderer {
             unif("loops",loops);unif("phase",phaseDegrees/360f);unif("midpoint",midpoint/100f)
             univ3("colorA",colorA);univ3("colorB",colorB);uni1("compositeMode",composite);uni1("blendMode",operation)
             draw(0,0,0,1)
-            // Gaussian blur is separable. Axis mode skips the disallowed pass.
-            var current=1
-            if(!verticalOnly){draw(1,1,1,1);current=2}
-            if(!horizontalOnly){draw(if(current==2)2 else 1,2,1,0);current=3}
-            // Composite shader reads the blurred image. Original is bound separately by the next pass.
+            // Two independent blur scales create a luminous core and broad outer bloom.
+            val tightH=if(!verticalOnly){draw(1,1,1,1,radius*0.55f);2}else 1
+            val tightV=if(!horizontalOnly){draw(tightH,2,1,0,radius*0.55f);3}else tightH
+            val wideH=if(!verticalOnly){draw(1,3,1,1,radius*1.55f);4}else 1
+            val wideV=if(!horizontalOnly){draw(wideH,4,1,0,radius*1.55f);5}else wideH
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER,fbo[0])
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,tex[0])
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE1);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,tex[if(current==3)3 else if(current==2)2 else 1])
-            uni1("originalImage",0);uni1("image",1);uni1("passType",3)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE1);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,tex[tightV])
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE2);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,tex[wideV])
+            uni1("originalImage",0);uni1("image",1);uni1("wideImage",2);uni1("passType",3)
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP,0,4)
             val out=Bitmap.createBitmap(w,h,Bitmap.Config.RGBA_F16)
             val bytes=ByteBuffer.allocateDirect(w*h*8).order(ByteOrder.nativeOrder())
             GLES30.glReadPixels(0,0,w,h,GLES30.GL_RGBA,GL_HALF_FLOAT,bytes)
             bytes.position(0);out.copyPixelsFromBuffer(bytes)
-            GLES30.glDeleteFramebuffers(3,fbo,0);GLES30.glDeleteTextures(4,tex,0);out
+            GLES30.glDeleteFramebuffers(5,fbo,0);GLES30.glDeleteTextures(6,tex,0);out
         }catch(_:Throwable){null}
     }
 }
