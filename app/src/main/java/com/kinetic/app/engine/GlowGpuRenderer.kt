@@ -153,7 +153,9 @@ internal object GlowGpuRenderer {
             if(colorMode==1){
                 float t=clamp(lum(glow),0.0,1.0);
                 float u=remap(t);
-                glow=mix(colorB,colorA,u);
+                vec3 ca=srgbInput==1?toLinear(colorA):colorA;
+                vec3 cb=srgbInput==1?toLinear(colorB):colorB;
+                glow=mix(cb,ca,u);
             }
             vec4 original=texture(originalImage,uv);
             vec3 originalStraight=original.a>0.00001?original.rgb/original.a:vec3(0.0);
@@ -171,7 +173,7 @@ internal object GlowGpuRenderer {
             }
             if(blendMode==37)glowA=min(1.0,original.a+glowA);
             if(blendMode==38)result=glow*original.rgb;
-            if(compositeMode==2){ fragColor=vec4(glow,glowA); return; }
+            if(compositeMode==2){ vec3 only=srgbInput==1?toSrgb(glow):glow; fragColor=vec4(only*glowA,glowA); return; }
             if(compositeMode==0){
                 float a=original.a+glowA*(1.0-original.a);
                 vec3 p=originalStraight*original.a+result*glowA*(1.0-original.a);
