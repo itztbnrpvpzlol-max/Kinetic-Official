@@ -8,7 +8,7 @@ import java.io.File
 
 data class CommunityPost(
     val id: String, val type: String, val body: String, val mediaUrl: String?,
-    val createdAt: String, val userId: String, val username: String,
+    val createdAt: String, val userId: String, val projectId: String?, val username: String,
     val displayName: String, val avatarUrl: String?, val likes: Int,
     val comments: Int, val reposts: Int
 )
@@ -43,7 +43,7 @@ class CommunityApi {
             val p = array.getJSONObject(i)
             CommunityPost(p.optString("id"),p.optString("type"),p.optString("body"),
                 p.optString("mediaUrl").takeIf { it.isNotBlank() && it != "null" },
-                p.optString("createdAt"),p.optString("userId"),p.optString("username"),
+                p.optString("createdAt"),p.optString("userId"),p.optString("projectId").takeIf { it.isNotBlank() && it != "null" },p.optString("username"),
                 p.optString("displayName"),p.optString("avatarUrl").takeIf { it.isNotBlank() && it != "null" },
                 p.optInt("likes"),p.optInt("comments"),p.optInt("reposts"))
         }
@@ -85,6 +85,24 @@ class CommunityApi {
         }catch(e:Exception){CommunityResponse(false,error=e.message)}
         finally{c?.disconnect()}
     }
+    fun createProjectPost(token:String,projectId:String,body:String):CommunityResponse<String> = try {
+        CommunityResponse(true,call("POST","/v1/posts",token,JSONObject().put("type","project").put("body",body).put("projectId",projectId)).optString("id"))
+    }catch(e:Exception){CommunityResponse(false,error=e.message)}
+
+    fun downloadProjectPackage(token:String,postId:String,target:File):CommunityResponse<File> {
+        var c:HttpURLConnection?=null
+        return try {
+            c=(URL(KineticApiConfig.BASE_URL.trimEnd('/')+"/v1/posts/"+postId+"/project").openConnection() as HttpURLConnection).apply {
+                requestMethod="GET";connectTimeout=20000;readTimeout=180000
+                setRequestProperty("Authorization","Bearer $token")
+            }
+            if(c.responseCode !in 200..299) error("Project download failed ("+c.responseCode+").")
+            c.inputStream.use{input->target.outputStream().buffered().use{input.copyTo(it)}}
+            CommunityResponse(true,target)
+        }catch(e:Exception){target.delete();CommunityResponse(false,error=e.message)}
+        finally{c?.disconnect()}
+    }
+
     fun createMediaPost(token:String,type:String,body:String,mediaUrl:String):CommunityResponse<String> = try {
         CommunityResponse(true,call("POST","/v1/posts",token,JSONObject().put("type",type).put("body",body).put("mediaUrl",mediaUrl)).optString("id"))
     }catch(e:Exception){CommunityResponse(false,error=e.message)}
