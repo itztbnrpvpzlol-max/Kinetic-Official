@@ -78,7 +78,8 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
                     val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
                     val kind = mime.substringBefore("/")
                     if (kind !in setOf("image", "video", "audio")) error("Choose an image, video or audio file.")
-                    val file = File(context.cacheDir, "community-upload-${System.nanoTime()}")
+                    val extension = when (mime) { "image/jpeg" -> ".jpg"; "image/png" -> ".png"; "image/webp" -> ".webp"; "video/mp4" -> ".mp4"; "video/webm" -> ".webm"; "audio/mpeg" -> ".mp3"; "audio/mp4" -> ".m4a"; "audio/wav" -> ".wav"; else -> "" }
+                    val file = File(context.cacheDir, "community-upload-${System.nanoTime()}$extension")
                     context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } } ?: error("Cannot read selected file.")
                     val uploaded = api.uploadMedia(token, file, mime)
                     file.delete()
