@@ -570,12 +570,7 @@ internal object KineticCustomEffects {
         if (source.isRecycled) return null
         val w = source.width
         val h = source.height
-        val pixels = w.toLong() * h.toLong()
-        if (pixels <= 0L || pixels > 4_000_000L) return null
-        val renderPixels = rw.toLong() * rh.toLong()
-        if (renderPixels <= 0L || renderPixels > 4_000_000L) { if (working !== source) working.recycle(); return null }
-        val input = IntArray(renderPixels.toInt())
-        working.getPixels(input, 0, rw, 0, 0, rw, rh)
+        if (w <= 0 || h <= 0 || w.toLong() * h.toLong() > 4_000_000L) return null
         fun p(key: String, fallback: Float) = value(effect, key, time, fallback)
         fun color(group: String, component: String, fallback: Float) =
             p("$group.$component", fallback).coerceIn(0f, 1f)
@@ -590,13 +585,17 @@ internal object KineticCustomEffects {
             val oh = h.toLong() + pad * 2L
             if (ow * oh > 4_000_000L) return null
             runCatching {
-                Bitmap.createBitmap(ow.toInt(), oh.toInt(), Bitmap.Config.ARGB_8888).also { padded ->
+                Bitmap.createBitmap(ow.toInt(), oh.toInt(), if (source.config == Bitmap.Config.RGBA_F16) Bitmap.Config.RGBA_F16 else Bitmap.Config.ARGB_8888).also { padded ->
                     Canvas(padded).drawBitmap(source, pad.toFloat(), pad.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG))
                 }
             }.getOrNull() ?: return null
         } else source
         val rw = working.width
         val rh = working.height
+        val renderPixels = rw.toLong() * rh.toLong()
+        if (renderPixels <= 0L || renderPixels > 4_000_000L) { if (working !== source) working.recycle(); return null }
+        val input = IntArray(renderPixels.toInt())
+        working.getPixels(input, 0, rw, 0, 0, rw, rh)
         val dimensions = p("dimensions", 0f).roundToInt()
         val colorMode = p("colors", 0f).roundToInt()
         val operation = p("operation", 10f).roundToInt()
@@ -657,19 +656,19 @@ internal object KineticCustomEffects {
         // A two-scale bloom gives the tight luminous edge plus the soft outer spill
         // seen in After Effects, instead of a single flat blur that looks like a shadow.
         val scale = max(1, (radius / 18f).roundToInt())
-        val sw = max(1, (w + scale - 1) / scale)
-        val sh = max(1, (h + scale - 1) / scale)
+        val sw = max(1, (rw + scale - 1) / scale)
+        val sh = max(1, (rh + scale - 1) / scale)
         fun downsample(): FloatArray {
             val result = FloatArray(sw * sh * 4)
             for (y in 0 until sh) for (x in 0 until sw) {
                 val x0 = x * scale
                 val y0 = y * scale
-                val x1 = min(w, x0 + scale)
-                val y1 = min(h, y0 + scale)
+                val x1 = min(rw, x0 + scale)
+                val y1 = min(rh, y0 + scale)
                 val dst = (y * sw + x) * 4
                 var samples = 0
                 for (sy in y0 until y1) for (sx in x0 until x1) {
-                    val src = (sy * w + sx) * 4
+                    val src = (sy * rw + sx) * 4
                     for (ch in 0..3) result[dst + ch] += highlights[src + ch]
                     samples++
                 }
