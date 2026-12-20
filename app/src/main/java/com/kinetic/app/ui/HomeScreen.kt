@@ -443,6 +443,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
   Thread {
    val result = api.me(authToken)
    val user = result.user
+   val postResult = user?.let { CommunityApi().userPosts(it.username) }
    android.os.Handler(android.os.Looper.getMainLooper()).post {
     if (user != null) {
      status = user.statusMessage; displayName = user.displayName; about = user.aboutMe; editedUsername = user.username
