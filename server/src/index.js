@@ -160,23 +160,13 @@ app.get("/v1/auth/me", authenticate, async (req, res, next) => {
 
 app.get("/v1/users/:username", async (req, res, next) => {
   try {
-    const result = await pool.query("SELECT id, username, display_name, status_message, about_me, avatar_url, banner_url, created_at FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1", [cleanText(req.params.username)]);
+    const result = await pool.query(
+      "SELECT u.id,u.username,u.display_name,u.status_message,u.about_me,u.avatar_url,u.banner_url,u.created_at,(SELECT COUNT(*) FROM posts p WHERE p.user_id=u.id AND p.blocked_at IS NULL)::int AS posts,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id)::int AS followers,(SELECT COUNT(*) FROM follows f WHERE f.follower_id=u.id)::int AS following FROM users u WHERE LOWER(u.username)=LOWER($1) LIMIT 1",
+      [cleanText(req.params.username)]);
     if (!result.rowCount) return res.status(404).json({ error: "User not found." });
-    const u = result.rows[0];
-    res.json({ user: { id:u.id, username:u.username, displayName:u.display_name || "", statusMessage:u.status_message || "", aboutMe:u.about_me || "", avatarUrl:u.avatar_url || null, bannerUrl:u.banner_url || null, createdAt:u.created_at } });
-  } catch (error) { next(error); }
-});
-
-app.patch("/v1/users/me", authenticate, async (req, res, next) => {
-  const displayName = cleanText(req.body?.displayName);
-  const statusMessage = cleanText(req.body?.statusMessage);
-  const aboutMe = cleanText(req.body?.aboutMe);
-  if (displayName.length > 40) return res.status(400).json({ error: "Display name must be 40 characters or fewer." });
-  if (statusMessage.length > 100) return res.status(400).json({ error: "Status message must be 100 characters or fewer." });
-  if (aboutMe.length > 500) return res.status(400).json({ error: "About Me must be 500 characters or fewer." });
-  try {
-    const result = await pool.query("UPDATE users SET display_name=$1, status_message=$2, about_me=$3, updated_at=NOW() WHERE id=$4 RETURNING id,email,username,display_name,status_message,about_me,avatar_url,banner_url", [displayName,statusMessage,aboutMe,req.user.id]);
-    res.json({ user: publicUser(result.rows[0]) });
+    const u=result.rows[0];
+    const badges=await pool.query("SELECT b.id,b.name,b.asset_url AS \\"assetUrl\\" FROM user_badges ub JOIN badges b ON b.id=ub.badge_id WHERE ub.user_id=$1 ORDER BY b.sort_order",[u.id]);
+    res.json({ user: { id:u.id, username:u.username, displayName:u.display_name||"", statusMessage:u.status_message||"", aboutMe:u.about_me||"", avatarUrl:u.avatar_url||null, bannerUrl:u.banner_url||null, createdAt:u.created_at, posts:u.posts, followers:u.followers, following:u.following, badges:badges.rows } });
   } catch (error) { next(error); }
 });
 
@@ -256,17 +246,6 @@ async function roleNames(userId) {
   const r = await pool.query("SELECT r.id,r.name FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=$1 ORDER BY r.name", [userId]);
   return r.rows;
 }
-
-app.get("/v1/users/:username", async (req, res, next) => {
-  try {
-    const r = await pool.query(
-      "SELECT u.id,u.username,u.display_name,u.status_message,u.about_me,u.avatar_url,u.banner_url,u.created_at,(SELECT COUNT(*) FROM posts p WHERE p.user_id=u.id AND p.blocked_at IS NULL)::int AS posts,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id)::int AS followers,(SELECT COUNT(*) FROM follows f WHERE f.follower_id=u.id)::int AS following FROM users u WHERE LOWER(u.username)=LOWER($1) LIMIT 1",
-      [cleanText(req.params.username)]);
-    if (!r.rowCount) return res.status(404).json({ error: "User not found." });
-    const u = r.rows[0];
-    res.json({ user: { id:u.id, username:u.username, displayName:u.display_name, statusMessage:u.status_message, aboutMe:u.about_me, avatarUrl:u.avatar_url, bannerUrl:u.banner_url, createdAt:u.created_at, posts:u.posts, followers:u.followers, following:u.following, badges:await userBadges(u.id) } });
-  } catch (e) { next(e); }
-});
 
 app.post("/v1/users/:userId/follow", authenticate, async (req,res,next) => {
   try {
