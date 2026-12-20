@@ -225,7 +225,19 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onDeleteProject = { info -> store.delete(info.id); projects = store.list() },
                                 username = accountUsername,
-                                authToken = accountToken.orEmpty()
+                                authToken = accountToken.orEmpty(),
+                                onOpenCloudProject = { info ->
+                                    projects = store.list()
+                                    val saved = store.load(info.id)
+                                    if (saved != null) {
+                                        val e = EditorState(settings, saved.id, saved.name)
+                                        e.restoreProject(saved.duration, saved.resolution, saved.layers, saved.time,
+                                            saved.comp ?: com.kinetic.app.model.CompSettings(name = saved.name, duration = saved.duration, fps = settings.lastComp.fps),
+                                            saved.beatMarkers)
+                                        editor = e
+                                        screen = Screen.EDITOR
+                                    }
+                                }
                             )
                             Screen.EDITOR -> {
                                 val e = editor
