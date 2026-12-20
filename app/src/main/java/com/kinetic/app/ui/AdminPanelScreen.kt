@@ -128,7 +128,7 @@ fun AdminPanelScreen(token:String,onClose:()->Unit){
         confirmButton={TextButton(onClick={
             val perms=org.json.JSONArray(selectedPermissions.toList())
             Thread{val result=runCatching{api.action(token,"/v1/admin/roles",org.json.JSONObject().put("name",roleName).put("description","Custom staff role").put("permissions",perms))};val updated=runCatching{api.roles(token)};android.os.Handler(android.os.Looper.getMainLooper()).post{message=result.fold({"Role created."},{it.message});roles=updated.getOrDefault(roles);roleName="";selectedPermissions=emptySet();roleDialog=false}}.apply{name="KineticRoleCreate";start()}
-        }){Text("Create")},
+        }){Text("Create")} },
         dismissButton={TextButton(onClick={roleDialog=false}){Text("Cancel")}}
     )
     if(passwordDialog)AlertDialog(
