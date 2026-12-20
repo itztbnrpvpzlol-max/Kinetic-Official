@@ -92,8 +92,10 @@ class KineticAuthApi {
         return try {
             connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 12_000
-                readTimeout = 15_000
+                connectTimeout = 20_000
+                readTimeout = 30_000
+                useCaches = false
+                instanceFollowRedirects = false
                 setRequestProperty("Accept", "application/json")
                 if (body != null) {
                     doOutput = true
@@ -101,7 +103,13 @@ class KineticAuthApi {
                 }
                 if (!token.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $token")
             }
-            if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            if (body != null) {
+                // Send a fixed-length JSON body rather than chunked transfer encoding.
+                // This avoids stalls with some Android/reverse-proxy network combinations.
+                val payload = body.toString().toByteArray(Charsets.UTF_8)
+                connection.setFixedLengthStreamingMode(payload.size)
+                connection.outputStream.use { it.write(payload) }
+            }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
