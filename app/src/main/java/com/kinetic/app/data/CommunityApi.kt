@@ -6,6 +6,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.io.File
 
+data class CommunityPollOption(val id:String,val label:String,val votes:Int)
+
 data class CommunityPost(
     val id: String, val type: String, val body: String, val mediaUrl: String?,
     val createdAt: String, val userId: String, val projectId: String?, val username: String,
@@ -45,7 +47,7 @@ class CommunityApi {
                 p.optString("mediaUrl").takeIf { it.isNotBlank() && it != "null" },
                 p.optString("createdAt"),p.optString("userId"),p.optString("projectId").takeIf { it.isNotBlank() && it != "null" },p.optString("username"),
                 p.optString("displayName"),p.optString("avatarUrl").takeIf { it.isNotBlank() && it != "null" },
-                p.optInt("likes"),p.optInt("comments"),p.optInt("reposts"))
+                p.optInt("likes"),p.optInt("comments"),p.optInt("reposts"),(p.optJSONArray("pollOptions") ?: JSONArray()).let { options -> (0 until options.length()).map { n -> options.getJSONObject(n).let { CommunityPollOption(it.optString("id"),it.optString("label"),it.optInt("votes")) } } })
         }
         CommunityResponse(true, posts)
     } catch(e: Exception) { CommunityResponse(false,error=e.message) }
@@ -85,6 +87,14 @@ class CommunityApi {
         }catch(e:Exception){CommunityResponse(false,error=e.message)}
         finally{c?.disconnect()}
     }
+    fun createPollPost(token:String,body:String,options:List<String>):CommunityResponse<String> = try {
+        val array=JSONArray();options.forEach{array.put(it)}
+        CommunityResponse(true,call("POST","/v1/posts",token,JSONObject().put("type","poll").put("body",body).put("options",array)).optString("id"))
+    }catch(e:Exception){CommunityResponse(false,error=e.message)}
+    fun vote(token:String,postId:String,optionId:String):CommunityResponse<Boolean> = try {
+        call("POST","/v1/polls/$postId/vote",token,JSONObject().put("optionId",optionId));CommunityResponse(true,true)
+    }catch(e:Exception){CommunityResponse(false,error=e.message)}
+
     fun createProjectPost(token:String,projectId:String,body:String):CommunityResponse<String> = try {
         CommunityResponse(true,call("POST","/v1/posts",token,JSONObject().put("type","project").put("body",body).put("projectId",projectId)).optString("id"))
     }catch(e:Exception){CommunityResponse(false,error=e.message)}
