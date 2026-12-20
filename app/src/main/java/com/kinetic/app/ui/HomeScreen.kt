@@ -65,6 +65,9 @@ fun HomeScreen(
     var showNewComp by remember { mutableStateOf(false) }
     var profileOpen by remember { mutableStateOf(false) }
     var communityOpen by remember { mutableStateOf(false) }
+    var adminOpen by remember { mutableStateOf(false) }
+    var isAdmin by remember { mutableStateOf(false) }
+    LaunchedEffect(authToken) { if (authToken.isNotBlank()) { Thread { val allowed = com.kinetic.app.data.AdminApi().isAdmin(authToken); android.os.Handler(android.os.Looper.getMainLooper()).post { isAdmin = allowed } }.apply { name = "KineticAdminCheck"; start() } } }
     var showMenu by remember { mutableStateOf(false) }
     var infoDialog by remember { mutableStateOf<String?>(null) }
     if (showNewComp) CompSettingsDialog(
@@ -130,6 +133,10 @@ fun HomeScreen(
             CommunityScreen(authToken, username, onClose = { communityOpen = false })
         }
 
+        AnimatedVisibility(visible = adminOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
+            AdminPanelScreen(authToken, onClose = { adminOpen = false })
+        }
+
         HomeDock(
             modifier = Modifier.align(Alignment.BottomCenter),
             profileOpen = profileOpen,
@@ -154,7 +161,7 @@ fun HomeScreen(
                     KIcon(IconKind.CLOSE, HomeMuted, Modifier.size(23.dp).clickable { showMenu = false })
                 }
                 Spacer(Modifier.height(28.dp))
-                listOf("Account", "Performance", "Settings", "About").forEach { item ->
+                (listOf("Account", "Performance", "Settings", "About") + if (isAdmin) listOf("Admin panel") else emptyList()).forEach { item ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                             .clickable {
