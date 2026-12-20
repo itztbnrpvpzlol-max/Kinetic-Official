@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
                     var authLoading by remember { mutableStateOf(false) }
                     var authError by remember { mutableStateOf<String?>(null) }
                     var accountUsername by remember { mutableStateOf("user") }
+                    var accountToken by remember { mutableStateOf<String?>(null) }
 
                     LaunchedEffect(Unit) {
                         val token = sessionStore.read()
@@ -97,6 +98,7 @@ class MainActivity : ComponentActivity() {
                                 runOnUiThread {
                                     signedIn = result.success && result.user != null || !result.unauthorized
                                     result.user?.let { accountUsername = it.username }
+                                    accountToken = token
                                     if (result.unauthorized) sessionStore.clear()
                                     authChecked = true
                                 }
@@ -176,6 +178,7 @@ class MainActivity : ComponentActivity() {
                                             if (result.success && result.token != null && result.user != null) {
                                                 sessionStore.save(result.token)
                                                 accountUsername = result.user.username
+                                                accountToken = result.token
                                                 signedIn = true
                                                 authError = null
                                                 screen = Screen.HOME
@@ -221,7 +224,8 @@ class MainActivity : ComponentActivity() {
                                     } else projects = store.list()
                                 },
                                 onDeleteProject = { info -> store.delete(info.id); projects = store.list() },
-                                username = accountUsername
+                                username = accountUsername,
+                                authToken = accountToken.orEmpty()
                             )
                             Screen.EDITOR -> {
                                 val e = editor
