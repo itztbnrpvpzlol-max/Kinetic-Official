@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
                                     accountToken = token
                                     if (result.unauthorized) sessionStore.clear()
                                     authChecked = true
+                                    if (result.success && result.user != null) syncCloudProjects(token, store) { projects = store.list() }
                                 }
                             }.apply { name = "KineticSessionCheck"; start() }
                         }
@@ -183,6 +184,7 @@ class MainActivity : ComponentActivity() {
                                                 authError = null
                                                 screen = Screen.HOME
                                                 projects = store.list()
+                                                syncCloudProjects(result.token, store) { projects = store.list() }
                                             } else {
                                                 authError = result.message ?: "Unable to sign in. Please try again."
                                             }
@@ -271,4 +273,24 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    private fun syncCloudProjects(token: String, store: ProjectStore, onComplete: () -> Unit) {
+        Thread {
+            runCatching {
+                val local = store.list().associateBy { it.id }
+                val api = KineticAuthApi()
+                api.cloudProjects(token).forEach { remote ->
+                    val existing = local[remote.id]
+                    if (existing == null || remote.updatedAt > existing.updatedAt) {
+                        val file = java.io.File(cacheDir, "cloud-sync-" + remote.id + ".kpkg")
+                        if (api.downloadCloudProject(token, remote.id, file)) {
+                            runCatching { store.importCloudPackage(file.inputStream()) }
+                            file.delete()
+                        }
+                    }
+                }
+            }.onFailure { android.util.Log.w("KineticCloud", "Cloud workspace sync failed", it) }
+            runOnUiThread { onComplete() }
+        }.apply { name = "KineticCloudWorkspaceSync"; start() }
+    }
+
 }
