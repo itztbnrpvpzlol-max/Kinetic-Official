@@ -60,7 +60,8 @@ fun HomeScreen(
     onOpenProject: (ProjectStore.ProjectInfo) -> Unit,
     onDeleteProject: (ProjectStore.ProjectInfo) -> Unit,
     username: String,
-    authToken: String
+    authToken: String,
+    onOpenCloudProject: (ProjectStore.ProjectInfo) -> Unit
 ) {
     var showNewComp by remember { mutableStateOf(false) }
     var profileOpen by remember { mutableStateOf(false) }
@@ -130,7 +131,7 @@ fun HomeScreen(
         }
 
         AnimatedVisibility(visible = communityOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
-            CommunityScreen(authToken, username, onClose = { communityOpen = false })
+            CommunityScreen(authToken, username, projects, onOpenCloudProject, onClose = { communityOpen = false })
         }
 
         AnimatedVisibility(visible = adminOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
