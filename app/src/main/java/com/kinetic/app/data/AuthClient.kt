@@ -18,7 +18,11 @@ object KineticApiConfig {
     const val BASE_URL = "https://api.onixnodes.com"
 }
 
-data class KineticUser(val id: String, val email: String, val username: String)
+data class KineticUser(
+    val id: String, val email: String, val username: String,
+    val displayName: String = "", val statusMessage: String = "", val aboutMe: String = "",
+    val avatarUrl: String? = null, val bannerUrl: String? = null
+)
 
 data class AuthResult(
     val success: Boolean,
@@ -79,6 +83,13 @@ class KineticAuthApi {
 
     fun me(token: String) = request("GET", "/v1/auth/me", null, token)
 
+    fun updateProfile(token: String, displayName: String, statusMessage: String, aboutMe: String) =
+        request("PATCH", "/v1/users/me", JSONObject().put("displayName", displayName)
+            .put("statusMessage", statusMessage).put("aboutMe", aboutMe), token)
+
+    fun publicProfile(username: String) =
+        request("GET", "/v1/users/" + java.net.URLEncoder.encode(username, "UTF-8"), null, null)
+
     fun logout(token: String) { runCatching { request("POST", "/v1/auth/logout", JSONObject(), token) } }
 
     private fun post(path: String, body: JSONObject) = request("POST", path, body, null)
@@ -119,7 +130,12 @@ class KineticAuthApi {
             } else {
                 val userJson = json.optJSONObject("user")
                 val user = userJson?.let {
-                    KineticUser(it.optString("id"), it.optString("email"), it.optString("username"))
+                    KineticUser(
+                        it.optString("id"), it.optString("email"), it.optString("username"),
+                        it.optString("displayName"), it.optString("statusMessage"), it.optString("aboutMe"),
+                        it.optString("avatarUrl").takeIf { v -> v.isNotBlank() && v != "null" },
+                        it.optString("bannerUrl").takeIf { v -> v.isNotBlank() && v != "null" }
+                    )
                 }
                 AuthResult(
                     success = true,
