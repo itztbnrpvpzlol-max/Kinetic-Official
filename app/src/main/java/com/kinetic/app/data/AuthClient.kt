@@ -1,0 +1,131 @@
+package com.kinetic.app.data
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Set this to the HTTPS origin of the Kinetic API after deploying server/. */
+object KineticApiConfig {
+    const val BASE_URL = "https://YOUR_DOMAIN"
+}
+
+data class KineticUser(val id: String, val email: String, val username: String)
+
+data class AuthResult(
+    val success: Boolean,
+    val token: String? = null,
+    val user: KineticUser? = null,
+    val message: String? = null
+)
+
+class AuthSessionStore(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("kinetic_auth", Context.MODE_PRIVATE)
+    private val alias = "kinetic_auth_session_key"
+
+    fun save(token: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        prefs.edit().putString("session", Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)).apply()
+    }
+
+    fun read(): String? {
+        val encoded = prefs.getString("session", null) ?: return null
+        return runCatching {
+            val payload = Base64.decode(encoded, Base64.NO_WRAP)
+            require(payload.size > 12)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, payload.copyOfRange(0, 12)))
+            String(cipher.doFinal(payload.copyOfRange(12, payload.size)), Charsets.UTF_8)
+        }.getOrElse {
+            clear()
+            null
+        }
+    }
+
+    fun clear() { prefs.edit().remove("session").apply() }
+
+    private fun getOrCreateKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(alias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+}
+
+class KineticAuthApi {
+    fun register(email: String, username: String, password: String) =
+        post("/v1/auth/register", JSONObject().put("email", email.trim()).put("username", username.trim()).put("password", password))
+
+    fun login(email: String, password: String) =
+        post("/v1/auth/login", JSONObject().put("email", email.trim()).put("password", password))
+
+    fun me(token: String) = request("GET", "/v1/auth/me", null, token)
+
+    fun logout(token: String) { runCatching { request("POST", "/v1/auth/logout", JSONObject(), token) } }
+
+    private fun post(path: String, body: JSONObject) = request("POST", path, body, null)
+
+    private fun request(method: String, path: String, body: JSONObject?, token: String?): AuthResult {
+        val base = KineticApiConfig.BASE_URL.trimEnd('/')
+        if (!base.startsWith("https://") || base.contains("YOUR_DOMAIN")) {
+            return AuthResult(false, message = "Kinetic's server address has not been configured yet.")
+        }
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 12_000
+                readTimeout = 15_000
+                setRequestProperty("Accept", "application/json")
+                if (body != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                if (!token.isNullOrBlank()) setRequestProperty("Authorization", "Bearer $token")
+            }
+            if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val json = if (responseText.isBlank()) JSONObject() else JSONObject(responseText)
+            if (code !in 200..299) {
+                AuthResult(false, message = json.optString("error").ifBlank { "Server error ($code)." })
+            } else {
+                val userJson = json.optJSONObject("user")
+                val user = userJson?.let {
+                    KineticUser(it.optString("id"), it.optString("email"), it.optString("username"))
+                }
+                AuthResult(
+                    success = true,
+                    token = json.optString("accessToken").takeIf { it.isNotBlank() && it != "null" },
+                    user = user
+                )
+            }
+        } catch (error: Exception) {
+            AuthResult(false, message = when (error) {
+                is java.net.UnknownHostException -> "Cannot reach Kinetic's server. Check your connection."
+                is java.net.SocketTimeoutException -> "Kinetic's server took too long to respond. Try again."
+                else -> error.message ?: "Unable to connect to Kinetic's server."
+            })
+        } finally {
+            connection?.disconnect()
+        }
+    }
+}
