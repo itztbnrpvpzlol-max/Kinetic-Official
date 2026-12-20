@@ -469,8 +469,9 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
      Column(Modifier.fillMaxWidth().background(Color(0xFF141414)).padding(horizontal = 24.dp).padding(bottom = 18.dp)) {
       Text(displayName.ifBlank { editedUsername }, color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
       Text("@$editedUsername", color = Color(0xFF9A9A9A), fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))
+      if (profileBadges.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { profileBadges.forEach { ProfileBadgeChip(it) } }
       Row(Modifier.fillMaxWidth().padding(top = 17.dp, bottom = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-       ProfileStat("0", "Posts"); ProfileStat("0", "Followers"); ProfileStat("0", "Following")
+       ProfileStat(postsCount.toString(), "Posts"); ProfileStat(followersCount.toString(), "Followers"); ProfileStat(followingCount.toString(), "Following")
       }
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
        androidx.compose.material3.OutlinedButton(onClick = { editing = true; saveMessage = null }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(30.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303030)), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = HomeWhite)) { Text("Edit profile", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
@@ -532,6 +533,19 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
     }
    }
   }
+ }
+}
+
+@Composable
+private fun ProfileBadgeChip(badge: KineticBadge) {
+ val bitmap by androidx.compose.runtime.produceState<Bitmap?>(null, badge.assetUrl) {
+  value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+   runCatching { java.net.URL(badge.assetUrl).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
+  }
+ }
+ Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF242424)).padding(horizontal = 7.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+  if (bitmap != null) Image(bitmap!!.asImageBitmap(), contentDescription = badge.name, modifier = Modifier.size(16.dp), contentScale = ContentScale.Fit)
+  Text(badge.name, color = HomeWhite, fontSize = 10.sp, modifier = Modifier.padding(start = 4.dp))
  }
 }
 
