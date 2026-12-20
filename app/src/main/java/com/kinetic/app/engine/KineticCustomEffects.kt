@@ -816,18 +816,22 @@ internal object KineticCustomEffects {
                     outR = gr; outG = gg; outB = gb
                 }
                 0 -> {
-                    outAlpha = srcA + glowAlpha * (1f - srcA)
-                    val remain = if (outAlpha > 0f) 1f / outAlpha else 0f
-                    outR = (sr*srcA + br*glowAlpha*(1f-srcA))*remain
-                    outG = (sg*srcA + bg*glowAlpha*(1f-srcA))*remain
-                    outB = (sb*srcA + bb*glowAlpha*(1f-srcA))*remain
-                }
-                else -> {
+                    // On Top: composite the glow over the original, including
+                    // the bright glow contribution inside the glyphs themselves.
                     outAlpha = glowAlpha + srcA * (1f - glowAlpha)
                     val remain = if (outAlpha > 0f) 1f / outAlpha else 0f
                     outR = (br*glowAlpha + sr*srcA*(1f-glowAlpha))*remain
                     outG = (bg*glowAlpha + sg*srcA*(1f-glowAlpha))*remain
                     outB = (bb*glowAlpha + sb*srcA*(1f-glowAlpha))*remain
+                }
+                else -> {
+                    // Behind: preserve the source fully and put glow only into
+                    // the uncovered pixels around it.
+                    outAlpha = srcA + glowAlpha * (1f - srcA)
+                    val remain = if (outAlpha > 0f) 1f / outAlpha else 0f
+                    outR = (sr*srcA + br*glowAlpha*(1f-srcA))*remain
+                    outG = (sg*srcA + bg*glowAlpha*(1f-srcA))*remain
+                    outB = (sb*srcA + bb*glowAlpha*(1f-srcA))*remain
                 }
             }
             output[i] = Color.argb(
