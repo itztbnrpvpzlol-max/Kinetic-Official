@@ -448,7 +448,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
     if (user != null) {
      status = user.statusMessage; displayName = user.displayName; about = user.aboutMe; editedUsername = user.username
       profileBadges = user.badges; postsCount = user.posts; followersCount = user.followers; followingCount = user.following
-      profilePosts = postResult.value.orEmpty()
+      profilePosts = postResult?.value.orEmpty()
      Thread {
       val loadedAvatar = user.avatarUrl?.let { loadProfileBitmap(it) }
       val loadedBanner = user.bannerUrl?.let { loadProfileBitmap(it) }
