@@ -22,6 +22,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import android.net.Uri
+import android.widget.VideoView
+import android.widget.MediaController
+import android.media.MediaPlayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -201,6 +206,27 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
 }
 
 @Composable
+private fun CommunityAudioPlayer(url:String) {
+    var player by remember(url) { mutableStateOf<MediaPlayer?>(null) }
+    var ready by remember(url) { mutableStateOf(false) }
+    var playing by remember(url) { mutableStateOf(false) }
+    DisposableEffect(url) {
+        val mp=MediaPlayer()
+        player=mp
+        mp.setOnPreparedListener { ready=true }
+        mp.setOnCompletionListener { playing=false }
+        runCatching { mp.setDataSource(url); mp.prepareAsync() }.onFailure { ready=false }
+        onDispose { runCatching { mp.release() }; player=null }
+    }
+    Row(Modifier.fillMaxWidth().background(Color(0xFF101010)).padding(18.dp),verticalAlignment=Alignment.CenterVertically) {
+        Button(onClick={val p=player;if(ready&&p!=null){if(playing){p.pause();playing=false}else{p.start();playing=true}}},enabled=ready,colors=ButtonDefaults.buttonColors(containerColor=CommunityBlue)) {
+            Text(if(playing)"Pause audio" else "Play audio")
+        }
+        Text(if(ready)"Audio post" else "Loading audio...",color=CommunityMuted,modifier=Modifier.padding(start=12.dp))
+    }
+}
+
+@Composable
 private fun CommunityPostCard(
     post: CommunityPost, token: String, username: String, api: CommunityApi,
     onComment: () -> Unit, onFollow: (String, Boolean) -> Unit, onVote: (String, String) -> Unit, onDownload: (CommunityPost) -> Unit
@@ -231,15 +257,24 @@ private fun CommunityPostCard(
         }
         if (post.mediaUrl != null) {
             val url = if (post.mediaUrl.startsWith("http")) post.mediaUrl else KineticApiConfig.BASE_URL + post.mediaUrl
-            var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
-            LaunchedEffect(url) {
-                bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    runCatching { URL(url).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
+            when (post.type) {
+                "image" -> {
+                    var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
+                    LaunchedEffect(url) {
+                        bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching { URL(url).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().heightIn(min = 190.dp, max = 440.dp).background(Color(0xFF101010)), contentAlignment = Alignment.Center) {
+                        if (bitmap != null) Image(bitmap!!.asImageBitmap(), contentDescription = "Post image", modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
+                        else Text("IMAGE", color = CommunityMuted)
+                    }
                 }
-            }
-            Box(Modifier.fillMaxWidth().heightIn(min = 190.dp, max = 440.dp).background(Color(0xFF101010)), contentAlignment = Alignment.Center) {
-                if (bitmap != null) Image(bitmap!!.asImageBitmap(), contentDescription = "Post media", modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
-                else Text(post.type.uppercase(), color = CommunityMuted)
+                "video" -> AndroidView(
+                    factory = { ctx -> VideoView(ctx).apply { setMediaController(MediaController(ctx)); setVideoURI(Uri.parse(url)) } },
+                    modifier = Modifier.fillMaxWidth().height(320.dp)
+                )
+                "audio" -> CommunityAudioPlayer(url)
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
