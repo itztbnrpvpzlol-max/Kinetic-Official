@@ -403,6 +403,10 @@ app.post("/v1/admin/users/:id/ban",authenticate,async(req,res,next)=>{
  try{if(!await requirePermission(req,res,"users.ban"))return;await pool.query("UPDATE users SET banned_at=NOW() WHERE id=$1",[req.params.id]);await pool.query("UPDATE user_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL",[req.params.id]);await audit(req,req.params.id,"user.ban");res.json({success:true});}
  catch(e){next(e);}
 });
+app.post("/v1/admin/users/:id/unban",authenticate,async(req,res,next)=>{
+ try{if(!await requirePermission(req,res,"users.ban"))return;await pool.query("UPDATE users SET banned_at=NULL,suspended_until=NULL WHERE id=$1",[req.params.id]);await audit(req,req.params.id,"user.unban");res.json({success:true});}
+ catch(e){next(e);}
+});
 app.post("/v1/admin/users/:id/suspend",authenticate,async(req,res,next)=>{
  const hours=Math.min(24*365,Math.max(1,Number(req.body?.hours)||24));
  try{if(!await requirePermission(req,res,"users.suspend"))return;await pool.query("UPDATE users SET suspended_until=NOW()+($2::text || ' hours')::interval WHERE id=$1",[req.params.id,hours]);await pool.query("UPDATE user_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL",[req.params.id]);await audit(req,req.params.id,"user.suspend",{hours});res.json({success:true});}
