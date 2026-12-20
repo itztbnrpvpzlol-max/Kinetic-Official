@@ -264,9 +264,23 @@ internal object GlowGpuRenderer {
                     for(c in px){buf.put(((c shr 16)and 255).toByte());buf.put(((c shr 8)and 255).toByte());buf.put((c and 255).toByte());buf.put((c ushr 24).toByte())};buf.position(0)
                 }
             texture(tex[0],if(floatSource)GL_RGBA16F else GLES30.GL_RGBA8,if(floatSource)GL_HALF_FLOAT else GLES30.GL_UNSIGNED_BYTE,srcBuffer)
-            val float32Targets = GLES30.glGetString(GLES30.GL_EXTENSIONS)?.contains("GL_EXT_color_buffer_float") == true
-            val workFormat = if(float32Targets) GL_RGBA32F else GL_RGBA16F
-            val workType = if(float32Targets) GLES30.GL_FLOAT else GL_HALF_FLOAT
+            val extensions = GLES30.glGetString(GLES30.GL_EXTENSIONS).orEmpty()
+            val float32Targets = extensions.contains("GL_EXT_color_buffer_float")
+            val halfFloatTargets = float32Targets || extensions.contains("GL_EXT_color_buffer_half_float")
+            // Do not assume RGBA16F is color-renderable merely because GLES3 can
+            // allocate it as a texture. PowerVR devices may expose GLES3 while
+            // lacking the half-float color-buffer extension. RGBA8 is the safe GPU
+            // fallback; it still renders the effect instead of failing every FBO.
+            val workFormat = when {
+                float32Targets -> GL_RGBA32F
+                halfFloatTargets -> GL_RGBA16F
+                else -> GLES30.GL_RGBA8
+            }
+            val workType = when {
+                float32Targets -> GLES30.GL_FLOAT
+                halfFloatTargets -> GL_HALF_FLOAT
+                else -> GLES30.GL_UNSIGNED_BYTE
+            }
             for(i in 1..5)texture(tex[i],workFormat,workType,null)
             for(i in 0..4){GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER,fbo[i]);GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER,GLES30.GL_COLOR_ATTACHMENT0,GLES30.GL_TEXTURE_2D,tex[i+1],0);check(GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)==GLES30.GL_FRAMEBUFFER_COMPLETE)}
             GLES30.glViewport(0,0,w,h);GLES30.glUseProgram(program)
@@ -303,31 +317,35 @@ internal object GlowGpuRenderer {
             GLES30.glActiveTexture(GLES30.GL_TEXTURE2);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,tex[wideV])
             uni1("originalImage",0);uni1("image",1);uni1("wideImage",2);uni1("passType",3)
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP,0,4)
-            val out=Bitmap.createBitmap(w,h,Bitmap.Config.RGBA_F16)
-            val bytes=ByteBuffer.allocateDirect(w*h*8).order(ByteOrder.nativeOrder())
-            GLES30.glReadPixels(0,0,w,h,GLES30.GL_RGBA,GL_HALF_FLOAT,bytes)
-            // OpenGL origin is bottom-left; Android Bitmap origin is top-left.
-            val rowBytes=w*8
-            val flipped=ByteBuffer.allocateDirect(w*h*8).order(ByteOrder.nativeOrder())
+            // Read back using a type supported by the selected color attachment.
+            // RGBA8 attachments cannot be read as HALF_FLOAT on every GLES driver.
+            val floatReadback = workFormat != GLES30.GL_RGBA8
+            val rowBytes = w * if (floatReadback) 8 else 4
+            val bytesPerPixel = if (floatReadback) 8 else 4
+            val bytes = ByteBuffer.allocateDirect(h * rowBytes).order(ByteOrder.nativeOrder())
+            GLES30.glReadPixels(0,0,w,h,GLES30.GL_RGBA,if(floatReadback) GL_HALF_FLOAT else GLES30.GL_UNSIGNED_BYTE,bytes)
+            val flipped = ByteBuffer.allocateDirect(h * rowBytes).order(ByteOrder.nativeOrder())
+            val row = ByteArray(rowBytes)
             for(y in h-1 downTo 0){
-                val row=ByteArray(rowBytes)
                 bytes.position(y*rowBytes);bytes.get(row)
                 flipped.put(row)
             }
-            flipped.position(0);out.copyPixelsFromBuffer(flipped)
-
-            // Android's accelerated Canvas path is substantially more reliable with
-            // ordinary ARGB_8888 bitmaps on devices whose GPU exposes GLES3 but has
-            // incomplete F16 bitmap sampling support. Keep F16 only when the source
-            // itself carries F16/HDR data; normal preview layers get a display-ready
-            // ARGB_8888 result. The working passes above remain floating point.
-            val result = if (floatSource) {
-                out
+            flipped.position(0)
+            val result = if (floatReadback && floatSource) {
+                Bitmap.createBitmap(w,h,Bitmap.Config.RGBA_F16).also { it.copyPixelsFromBuffer(flipped) }
             } else {
-                val pixels = IntArray(w * h)
-                out.getPixels(pixels, 0, w, 0, 0, w, h)
-                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.setPixels(pixels, 0, w, 0, 0, w, h) }
-                    .also { out.recycle() }
+                val rgba = ByteArray(w*h*4)
+                flipped.get(rgba)
+                val pixels = IntArray(w*h)
+                for(i in pixels.indices){
+                    val o=i*4
+                    val r=rgba[o].toInt() and 255
+                    val g=rgba[o+1].toInt() and 255
+                    val b=rgba[o+2].toInt() and 255
+                    val a=rgba[o+3].toInt() and 255
+                    pixels[i]=(a shl 24) or (r shl 16) or (g shl 8) or b
+                }
+                Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888)
             }
 
             // A failed/unsupported readback must never replace a visible source
