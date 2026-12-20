@@ -24,7 +24,7 @@ data class KineticBadge(val id: String, val name: String, val assetUrl: String)
 data class KineticUser(
     val id: String, val email: String, val username: String,
     val displayName: String = "", val statusMessage: String = "", val aboutMe: String = "",
-    val avatarUrl: String? = null, val bannerUrl: String? = null, val badges: List<KineticBadge> = emptyList()
+    val avatarUrl: String? = null, val bannerUrl: String? = null, val badges: List<KineticBadge> = emptyList(), val posts: Int = 0, val followers: Int = 0, val following: Int = 0
 )
 
 data class AuthResult(
@@ -200,7 +200,8 @@ class KineticAuthApi {
                             (0 until array.length()).map { index -> array.getJSONObject(index).let { badge ->
                                 KineticBadge(badge.optString("id"), badge.optString("name"), badge.optString("assetUrl"))
                             } }
-                        }
+                        },
+                        it.optInt("posts"), it.optInt("followers"), it.optInt("following")
                     )
                 }
                 AuthResult(
