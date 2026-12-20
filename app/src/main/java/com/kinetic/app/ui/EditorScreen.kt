@@ -1551,11 +1551,11 @@ private fun PreviewToolsBar(
     val canStepBack = editor.time > tolerance
     val canStepForward = editor.time < editor.duration - tolerance
 
-    Box(Modifier.fillMaxWidth().height(48.dp)) {
+    Box(Modifier.fillMaxWidth().height(42.dp)) {
         Row(
             Modifier.align(Alignment.CenterStart).padding(start = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            horizontalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             PreviewTool(IconKind.UNDO, editor.canUndo) { editor.undo() }
             PreviewTool(IconKind.REDO, editor.canRedo) { editor.redo() }
@@ -1563,7 +1563,7 @@ private fun PreviewToolsBar(
         Row(
             Modifier.align(Alignment.Center),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
+            horizontalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             PreviewTool(IconKind.SKIP_START, canSkipPrevious) {
                 editor.playing = false
@@ -1592,7 +1592,7 @@ private fun PreviewToolsBar(
         Row(
             Modifier.align(Alignment.CenterEnd).padding(end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            horizontalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             PreviewTool(if (isExpanded) IconKind.FIT else IconKind.FULLSCREEN, onClick = onTogglePreview)
         }
@@ -1668,8 +1668,8 @@ private fun PreviewQualityControl(editor: EditorState, modifier: Modifier = Modi
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
 private fun PreviewTool(icon: IconKind, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    Box(Modifier.size(42.dp).alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(10.dp)).combinedClickable(enabled = enabled, onLongClick = onLongClick, onClick = onClick), contentAlignment = Alignment.Center) {
-        KIcon(icon, KColors.Text, Modifier.size(23.dp))
+    Box(Modifier.size(34.dp).alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(10.dp)).combinedClickable(enabled = enabled, onLongClick = onLongClick, onClick = onClick), contentAlignment = Alignment.Center) {
+        KIcon(icon, KColors.Text, Modifier.size(20.dp))
     }
 }
 
