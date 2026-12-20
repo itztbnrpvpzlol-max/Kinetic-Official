@@ -387,17 +387,17 @@ private object KineticGlowEffect {
     private val blend = listOf("None","Normal","Dissolve","Dancing Dissolve","Darken","Multiply","Color Burn","Classic Color Burn","Linear Burn","Darker Color","Add","Lighten","Screen","Color Dodge","Classic Color Dodge","Linear Dodge","Lighter Color","Overlay","Soft Light","Hard Light","Linear Light","Vivid Light","Pin Light","Hard Mix","Difference","Classic Difference","Exclusion","Subtract","Divide","Hue","Saturation","Color","Luminosity","Stencil Alpha","Stencil Luma","Silhouette Alpha","Silhouette Luma","Alpha Add","Luminescent Premul")
     val effects = listOf(EcEffect("kinetic.raster.glow","Glow","Stylize",EffectCategories.STYLIZE,true,true,false,listOf(
         p("based_on","Glow Based On",EcKind.POPUP,0f,0f,1f,0,listOf("Color Channels","Alpha Channel")),
-        p("threshold","Glow Threshold",EcKind.PERCENT,60f,0f,100f,1),
-        p("radius","Glow Radius",EcKind.PIXELS,10f,0f,1000f,1),
-        p("intensity","Glow Intensity",EcKind.NUMBER,1f,0f,10f,2),
+        p("threshold","Glow Threshold",EcKind.PERCENT,12f,0f,100f,1),
+        p("radius","Glow Radius",EcKind.PIXELS,48f,0f,1000f,1),
+        p("intensity","Glow Intensity",EcKind.NUMBER,2.5f,0f,10f,2),
         p("composite_original","Composite Original",EcKind.POPUP,0f,0f,2f,0,listOf("On Top","Behind","None")),
         p("operation","Glow Operation",EcKind.POPUP,10f,0f,38f,0,blend),
         p("dimensions","Glow Dimensions",EcKind.POPUP,0f,0f,2f,0,listOf("Horizontal and Vertical","Horizontal","Vertical")),
-        p("colors","Glow Colors",EcKind.POPUP,0f,0f,2f,0,listOf("Original Colors","A & B Colors","Arbitrary Map")),
+        p("colors","Glow Colors",EcKind.POPUP,1f,0f,2f,0,listOf("Original Colors","A & B Colors","Arbitrary Map")),
         p("looping","Color Looping",EcKind.POPUP,0f,0f,4f,0,listOf("None","Sawtooth B>A","Sawtooth A>B","Triangle A>B>A","Triangle B>A>B")),
         p("loops","Color Loops",EcKind.NUMBER,1f,0f,100f,2),
         p("phase","Color Phase",EcKind.ANGLE,0f,-360f,360f,1),
         p("midpoint","A & B Midpoint",EcKind.PERCENT,50f,1f,99f,1),
-        color("color_a","Color A",1f,1f,1f),color("color_b","Color B",0f,0f,0f)
+        color("color_a","Color A",0.0f,0.62f,1.0f),color("color_b","Color B",1.0f,0.015f,0.55f)
     )))
 }
