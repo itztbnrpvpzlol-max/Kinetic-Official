@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
@@ -46,6 +47,9 @@ private fun importedIcon(kind: IconKind): Int? = when (kind) {
     IconKind.SEARCH -> R.drawable.ic_k_search
     IconKind.EXPORT, IconKind.SHARE -> R.drawable.ic_k_export
     IconKind.CLOCK -> R.drawable.ic_k_clock
+    IconKind.NEXT, IconKind.CHEVRON_DOWN, IconKind.CHEVRON_UP -> R.drawable.ic_k_chevron_right
+    IconKind.PREV, IconKind.BACK -> R.drawable.ic_k_chevron_left
+    IconKind.CLOSE -> R.drawable.ic_k_close
     IconKind.EYE, IconKind.EYE_OFF -> R.drawable.ic_k_eye
     IconKind.SETTINGS -> R.drawable.ic_k_settings
     IconKind.FOLDER -> R.drawable.ic_k_folder
@@ -66,7 +70,8 @@ fun KIcon(kind: IconKind, tint: Color, modifier: Modifier = Modifier.size(22.dp)
     val res = importedIcon(kind)
     if (res != null) {
         Box(modifier) {
-            Image(painterResource(res), null, Modifier.fillMaxSize(), colorFilter = ColorFilter.tint(tint))
+            val turn = when (kind) { IconKind.CHEVRON_DOWN -> 90f; IconKind.CHEVRON_UP -> -90f; else -> 0f }
+            Image(painterResource(res), null, Modifier.fillMaxSize().rotate(turn), colorFilter = ColorFilter.tint(tint))
             if (kind == IconKind.EYE_OFF) Canvas(Modifier.fillMaxSize()) {
                 drawLine(tint, Offset(size.width * .16f, size.height * .84f), Offset(size.width * .84f, size.height * .16f), strokeWidth = size.width * .09f, cap = StrokeCap.Round)
             }
