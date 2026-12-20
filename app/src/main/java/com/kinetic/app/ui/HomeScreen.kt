@@ -154,42 +154,20 @@ fun HomeScreen(
 
 @Composable
 private fun HomeHeader(onMenu: () -> Unit) {
-    Row(
+    Box(
         Modifier.fillMaxWidth().statusBarsPadding().height(84.dp).background(HomeChrome)
-            .padding(start = 9.dp, end = 23.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
         Image(
-            painter = painterResource(R.drawable.kinetic_icon),
-            contentDescription = "Kinetic logo",
-            modifier = Modifier.size(55.dp).clip(RoundedCornerShape(17.dp))
+            painter = painterResource(R.drawable.kinetic_wordmark),
+            contentDescription = "Kinetic",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.align(Alignment.Center).width(232.dp).height(64.dp)
         )
-        Spacer(Modifier.width(11.dp))
-        Box(Modifier.weight(1f).offset(y = 5.dp)) {
-            val kineticFont = androidx.compose.ui.text.font.FontFamily(
-                androidx.compose.ui.text.font.Font(R.font.fredoka_variable, weight = FontWeight.Medium)
-            )
-            Text(
-                "Kinetic",
-                color = HomeWhite,
-                fontSize = 29.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = kineticFont
-            )
-            // Add a subtle same-colour outline over the glyph fill to thicken it
-            // without relying on a heavier font face.
-            Text(
-                "Kinetic",
-                color = HomeWhite,
-                fontSize = 29.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = kineticFont,
-                style = androidx.compose.ui.text.TextStyle(
-                    drawStyle = Stroke(width = 1.15f)
-                )
-            )
-        }
-        Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onMenu), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.align(Alignment.CenterEnd).padding(end = 23.dp)
+                .size(48.dp).clip(CircleShape).clickable(onClick = onMenu),
+            contentAlignment = Alignment.Center
+        ) {
             KIcon(IconKind.MENU, HomeWhite, Modifier.size(31.dp))
         }
     }
