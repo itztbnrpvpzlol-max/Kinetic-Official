@@ -409,6 +409,10 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
  var saveMessage by remember { mutableStateOf<String?>(null) }
  var avatarBitmap by remember { mutableStateOf<Bitmap?>(null) }
  var bannerBitmap by remember { mutableStateOf<Bitmap?>(null) }
+ var profileBadges by remember { mutableStateOf<List<KineticBadge>>(emptyList()) }
+ var postsCount by remember { mutableIntStateOf(0) }
+ var followersCount by remember { mutableIntStateOf(0) }
+ var followingCount by remember { mutableIntStateOf(0) }
  val api = remember { KineticAuthApi() }
  val imagePicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
   if (uri != null && !uploading) {
@@ -434,6 +438,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
    android.os.Handler(android.os.Looper.getMainLooper()).post {
     if (user != null) {
      status = user.statusMessage; displayName = user.displayName; about = user.aboutMe; editedUsername = user.username
+      profileBadges = user.badges; postsCount = user.posts; followersCount = user.followers; followingCount = user.following
      Thread {
       val loadedAvatar = user.avatarUrl?.let { loadProfileBitmap(it) }
       val loadedBanner = user.bannerUrl?.let { loadProfileBitmap(it) }
