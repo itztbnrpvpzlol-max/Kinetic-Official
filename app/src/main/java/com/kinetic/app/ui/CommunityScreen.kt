@@ -50,6 +50,9 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
     var commentText by remember { mutableStateOf("") }
     var mediaSending by remember { mutableStateOf(false) }
     var showProjectPicker by remember { mutableStateOf(false) }
+    var pollMode by remember { mutableStateOf(false) }
+    var pollOptionOne by remember { mutableStateOf("") }
+    var pollOptionTwo by remember { mutableStateOf("") }
     fun refresh() {
         Thread {
             val result = api.feed()
@@ -96,7 +99,13 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
                 textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp),
                 decorationBox = { inner -> Box { if (draft.isBlank()) Text("Share something with the community...", color = CommunityMuted); inner() } }
             )
+            if (pollMode) {
+                OutlinedTextField(pollOptionOne, { pollOptionOne = it.take(160) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Poll option 1") }, singleLine = true)
+                OutlinedTextField(pollOptionTwo, { pollOptionTwo = it.take(160) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), label = { Text("Poll option 2") }, singleLine = true)
+            }
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (pollMode) "Text post" else "Poll", color = CommunityBlue, modifier = Modifier.clickable { pollMode = !pollMode })
+                Spacer(Modifier.width(12.dp))
                 Text("＋ Media", color = CommunityBlue, modifier = Modifier.clickable { mediaPicker.launch("*/*") })
                 Spacer(Modifier.width(16.dp))
                 Box {
@@ -114,10 +123,10 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
                     if (draft.isNotBlank() && !sending) {
                         sending = true
                         Thread {
-                            val result = api.createTextPost(token, draft)
+                            val result = if (pollMode) api.createPollPost(token, draft, listOf(pollOptionOne, pollOptionTwo)) else api.createTextPost(token, draft)
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
                                 sending = false
-                                if (result.success) { draft = ""; message = "Post published."; refresh() } else message = result.error
+                                if (result.success) { draft = ""; pollOptionOne = ""; pollOptionTwo = ""; message = "Post published."; refresh() } else message = result.error
                             }
                         }.apply { name = "KineticCreatePost"; start() }
                     }
@@ -135,6 +144,9 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
                     onComment = { commentTarget = post; commentText = "" },
                     onFollow = { userId, follow ->
                         Thread { api.follow(token, userId, follow) }.apply { name = "KineticFollow"; start() }
+                    },
+                    onVote = { postId, optionId ->
+                        Thread { val vote = api.vote(token, postId, optionId); android.os.Handler(android.os.Looper.getMainLooper()).post { if (!vote.success) message = vote.error else refresh() } }.apply { name = "KineticPollVote"; start() }
                     },
                     onDownload = { post ->
                         val projectId = post.projectId ?: return@CommunityPostCard
@@ -177,7 +189,7 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
 @Composable
 private fun CommunityPostCard(
     post: CommunityPost, token: String, username: String, api: CommunityApi,
-    onComment: () -> Unit, onFollow: (String, Boolean) -> Unit, onDownload: (CommunityPost) -> Unit
+    onComment: () -> Unit, onFollow: (String, Boolean) -> Unit, onVote: (String, String) -> Unit, onDownload: (CommunityPost) -> Unit
 ) {
     var liked by remember(post.id) { mutableStateOf(false) }
     var following by remember(post.userId) { mutableStateOf(false) }
@@ -200,6 +212,9 @@ private fun CommunityPostCard(
         }
         if (post.body.isNotBlank()) Text(post.body, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         if (post.type == "project") Text("Download project", color = CommunityBlue, modifier = Modifier.clickable { onDownload(post) }.padding(horizontal = 16.dp, vertical = 10.dp))
+        if (post.type == "poll") post.pollOptions.forEach { option ->
+            Text(option.label + "  ·  " + option.votes + " votes", color = Color.White, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF292929)).clickable { onVote(post.id, option.id) }.padding(12.dp))
+        }
         if (post.mediaUrl != null) {
             val url = if (post.mediaUrl.startsWith("http")) post.mediaUrl else KineticApiConfig.BASE_URL + post.mediaUrl
             var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
