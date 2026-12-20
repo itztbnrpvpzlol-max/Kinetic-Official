@@ -187,8 +187,9 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
                     val target = commentTarget ?: return@TextButton
                     Thread {
                         val result = api.comment(token, target.id, commentText)
+                        val refreshed = if (result.success) api.comments(target.id) else null
                         android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            if (result.success) { message = "Comment posted."; val refreshed = api.comments(target.id); comments = refreshed.value.orEmpty(); commentText = "" } else message = result.error
+                            if (result.success) { message = "Comment posted."; comments = refreshed?.value.orEmpty(); commentText = "" } else message = result.error
                         }
                     }.apply { name = "KineticPostComment"; start() }
                 }) { Text("Send") }
