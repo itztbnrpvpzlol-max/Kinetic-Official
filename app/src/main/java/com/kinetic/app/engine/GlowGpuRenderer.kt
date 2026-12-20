@@ -246,7 +246,7 @@ internal object GlowGpuRenderer {
             }
             GLES30.glUniform2f(GLES30.glGetUniformLocation(program,"texel"),1f/w,1f/h)
             uni1("basedOnAlpha",if(basedOnAlpha)1 else 0);unif("threshold",threshold/100f)
-            unif("radius",max(0.0f,radius)/max(1f,max(w,h).toFloat()/2048f))
+            unif("radius",max(0.0f,radius))
             unif("intensity",intensity);uni1("colorMode",colorMode);uni1("looping",looping)
             unif("loops",loops);unif("phase",phaseDegrees/360f);unif("midpoint",midpoint/100f)
             univ3("colorA",colorA);univ3("colorB",colorB);uni1("compositeMode",composite);uni1("blendMode",operation)
@@ -265,7 +265,15 @@ internal object GlowGpuRenderer {
             val out=Bitmap.createBitmap(w,h,Bitmap.Config.RGBA_F16)
             val bytes=ByteBuffer.allocateDirect(w*h*8).order(ByteOrder.nativeOrder())
             GLES30.glReadPixels(0,0,w,h,GLES30.GL_RGBA,GL_HALF_FLOAT,bytes)
-            bytes.position(0);out.copyPixelsFromBuffer(bytes)
+            // OpenGL origin is bottom-left; Android Bitmap origin is top-left.
+            val rowBytes=w*8
+            val flipped=ByteBuffer.allocateDirect(w*h*8).order(ByteOrder.nativeOrder())
+            for(y in h-1 downTo 0){
+                val row=ByteArray(rowBytes)
+                bytes.position(y*rowBytes);bytes.get(row)
+                flipped.put(row)
+            }
+            flipped.position(0);out.copyPixelsFromBuffer(flipped)
             GLES30.glDeleteFramebuffers(5,fbo,0);GLES30.glDeleteTextures(6,tex,0)
             EGL14.eglMakeCurrent(display,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT)
             out
