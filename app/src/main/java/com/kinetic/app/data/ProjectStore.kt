@@ -191,6 +191,31 @@ class ProjectStore(context: Context) {
 
     fun delete(id: String) { if (validProjectId(id)) File(root, "$id.kinetic").delete() }
 
+    /** Creates a cloud package containing this project and the shared imported-media cache. */
+    @Synchronized
+    fun exportCloudPackage(id: String, output: OutputStream) {
+        require(validProjectId(id)) { "Invalid project ID." }
+        val source = File(root, "$id.kinetic")
+        require(source.isFile) { "Project file no longer exists." }
+        ZipOutputStream(output.buffered()).use { zip ->
+            zip.putNextEntry(ZipEntry("package-version.txt"))
+            zip.write("kinetic-cloud-v1".toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("projects/$id.kinetic"))
+            source.inputStream().buffered().use { it.copyTo(zip) }
+            zip.closeEntry()
+            listOf("media-cache", "effect-plugins").forEach { folder ->
+                val folderRoot = File(filesRoot, folder)
+                if (folderRoot.isDirectory) folderRoot.walkTopDown().filter { it.isFile }.forEach { file ->
+                    val relative = file.relativeTo(folderRoot).invariantSeparatorsPath
+                    zip.putNextEntry(ZipEntry("$folder/$relative"))
+                    file.inputStream().buffered().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+        }
+    }
+
     /** Writes one native .kinetic project file without bundling the whole workspace backup. */
     fun exportProjectFile(id: String, output: OutputStream) {
         require(validProjectId(id)) { "Invalid project ID." }
