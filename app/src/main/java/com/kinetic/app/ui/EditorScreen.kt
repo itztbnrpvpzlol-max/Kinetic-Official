@@ -443,7 +443,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 TimelinePane(editor, Modifier.fillMaxSize())
             }
             if (activeLayer != null) {
-                AlightCutBar(editor, activeLayer)
                 val vectorId = editVectorId
                 if (!compactHeight && vectorId != null) {
                     VectorEditPanel(
@@ -497,6 +496,8 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 Modifier.widthIn(max = 1440.dp).fillMaxSize().align(Alignment.Center).navigationBarsPadding(),
                 contentAlignment = Alignment.BottomCenter
             ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (activeLayer != null) AlightCutBar(editor, activeLayer)
             FloatingEditingDock(
                 dockTool,
                 activeLayer != null,
@@ -589,6 +590,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                     "Layers" -> { showAddWheel = false; showLayers = true }
                     "3D" -> { showAddWheel = false; show3DMenu = true }
                 }
+            }
             }
             }
         }
@@ -1536,7 +1538,6 @@ private fun CutAction(
 ) {
     Box(
         modifier.height(36.72.dp).clip(RoundedCornerShape(8.dp))
-            .background(KColors.Surface2)
             .pointerInput(onClick, onLongClick) {
                 detectTapGestures(
                     onTap = { onClick() },
