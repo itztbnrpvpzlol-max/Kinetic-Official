@@ -166,7 +166,7 @@ fun HomeScreen(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                             .clickable {
                                 showMenu = false
-                                if (item == "Settings") onOpenSettings() else infoDialog = item
+                                if (item == "Settings") onOpenSettings() else if (item == "Admin panel") adminOpen = true else infoDialog = item
                             }.padding(horizontal = 12.dp, vertical = 18.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
