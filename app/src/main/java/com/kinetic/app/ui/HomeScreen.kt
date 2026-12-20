@@ -446,8 +446,8 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
      Box(Modifier.fillMaxWidth().height(128.dp).background(Color(0xFF172D50))) {
       if (bannerBitmap != null) Image(bannerBitmap!!.asImageBitmap(), contentDescription = "Profile banner", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
      }
-     Box(Modifier.fillMaxWidth().background(Color(0xFF141414)).height(48.dp)) {
-      Box(Modifier.padding(start = 24.dp).offset(y = (-39).dp).size(84.dp).clip(CircleShape).background(Color(0xFF292929)), contentAlignment = Alignment.Center) {
+     Box(Modifier.fillMaxWidth().background(Color(0xFF141414)).height(48.dp), contentAlignment = Alignment.TopStart) {
+      Box(Modifier.padding(start = 24.dp).offset(y = (-39).dp).requiredSize(84.dp).clip(CircleShape).background(Color(0xFF292929)), contentAlignment = Alignment.Center) {
        if (avatarBitmap != null) Image(avatarBitmap!!.asImageBitmap(), contentDescription = "Profile picture", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
        else Text(editedUsername.take(1).uppercase().ifBlank { "K" }, color = HomeWhite, fontSize = 34.sp, fontWeight = FontWeight.Bold)
       }
