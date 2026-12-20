@@ -579,11 +579,24 @@ internal object KineticCustomEffects {
         val threshold = p("threshold", 60f).coerceIn(0f, 100f) / 100f
         val radius = p("radius", 10f).coerceAtLeast(0f)
         val intensity = p("intensity", 1f).coerceAtLeast(0f)
-        val pad = if (expandBounds) (radius * 3f).roundToInt().coerceIn(0, 1024) else 0
+        // Large glow radii must not disable the effect just because a full 3x-radius
+        // border would exceed the preview bitmap budget. Find the largest safe border
+        // that fits the 4M-pixel ceiling, then render at that size.
+        val requestedPad = if (expandBounds) (radius * 3f).roundToInt().coerceIn(0, 1024) else 0
+        val pad = if (requestedPad > 0) {
+            var low = 0
+            var high = requestedPad
+            while (low < high) {
+                val candidate = (low + high + 1) ushr 1
+                val candidateWidth = w.toLong() + candidate * 2L
+                val candidateHeight = h.toLong() + candidate * 2L
+                if (candidateWidth * candidateHeight <= 4_000_000L) low = candidate else high = candidate - 1
+            }
+            low
+        } else 0
         val working = if (pad > 0) {
             val ow = w.toLong() + pad * 2L
             val oh = h.toLong() + pad * 2L
-            if (ow * oh > 4_000_000L) return null
             runCatching {
                 Bitmap.createBitmap(ow.toInt(), oh.toInt(), if (source.config == Bitmap.Config.RGBA_F16) Bitmap.Config.RGBA_F16 else Bitmap.Config.ARGB_8888).also { padded ->
                     Canvas(padded).drawBitmap(source, pad.toFloat(), pad.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG))
