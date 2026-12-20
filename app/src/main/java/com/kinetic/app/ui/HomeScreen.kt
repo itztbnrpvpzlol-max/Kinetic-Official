@@ -2,6 +2,9 @@ package com.kinetic.app.ui
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -53,9 +56,11 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     projects: List<ProjectStore.ProjectInfo>,
     onOpenProject: (ProjectStore.ProjectInfo) -> Unit,
-    onDeleteProject: (ProjectStore.ProjectInfo) -> Unit
+    onDeleteProject: (ProjectStore.ProjectInfo) -> Unit,
+    username: String
 ) {
     var showNewComp by remember { mutableStateOf(false) }
+    var profileOpen by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var infoDialog by remember { mutableStateOf<String?>(null) }
     if (showNewComp) CompSettingsDialog(
@@ -115,9 +120,15 @@ fun HomeScreen(
 
         HomeDock(
             modifier = Modifier.align(Alignment.BottomCenter),
+            profileOpen = profileOpen,
+            onHome = { profileOpen = false },
             onNewComposition = { showNewComp = true },
-            onSection = { infoDialog = it }
+            onSection = { if (it == "Profile") profileOpen = true else infoDialog = it }
         )
+
+        AnimatedVisibility(visible = profileOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
+            ProfileScreen(username)
+        }
 
         if (showMenu) {
             Box(
@@ -242,6 +253,8 @@ private fun ProjectCardThumbnail(project: ProjectStore.ProjectInfo, modifier: Mo
 @Composable
 private fun HomeDock(
     modifier: Modifier = Modifier,
+    profileOpen: Boolean,
+    onHome: () -> Unit,
     onNewComposition: () -> Unit,
     onSection: (String) -> Unit
 ) {
@@ -261,10 +274,10 @@ private fun HomeDock(
         Box(
             Modifier.align(Alignment.TopCenter).offset(y = (-1).dp).size(66.dp)
                 .clip(CircleShape).background(HomeBlue)
-                .clickable(onClick = onNewComposition),
+                .clickable(onClick = if (profileOpen) onHome else onNewComposition),
             contentAlignment = Alignment.Center
         ) {
-            KIcon(IconKind.PLUS, Color.White, Modifier.size(43.dp))
+            if (profileOpen) KIcon(IconKind.HOME, Color.White, Modifier.size(31.dp)) else KIcon(IconKind.PLUS, Color.White, Modifier.size(43.dp))
         }
     }
 }
@@ -362,4 +375,54 @@ private fun DockItem(
             )
         }
     }
+}
+
+
+@Composable
+private fun ProfileScreen(username: String) {
+ val context = LocalContext.current
+ val prefs = remember { context.getSharedPreferences("kinetic_profile", android.content.Context.MODE_PRIVATE) }
+ var status by remember { mutableStateOf(prefs.getString("status", "Creating something extraordinary.") ?: "") }
+ var displayName by remember { mutableStateOf(prefs.getString("display_name", "") ?: "") }
+ var about by remember { mutableStateOf(prefs.getString("about", "") ?: "") }
+ Column(Modifier.fillMaxSize().background(HomeBlack).statusBarsPadding().padding(bottom = 76.dp)) {
+  Row(Modifier.fillMaxWidth().height(62.dp).background(HomeChrome).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+   Text("Your profile", color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+  }
+  LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
+   item {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 18.dp).height(154.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF172D50)), contentAlignment = Alignment.Center) {
+     Text("BANNER", color = HomeWhite.copy(alpha = .45f), fontSize = 11.sp, letterSpacing = 3.sp)
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp).offset(y = (-35).dp), verticalAlignment = Alignment.Bottom) {
+     Box(Modifier.size(92.dp).clip(CircleShape).background(Color(0xFF242A35)), contentAlignment = Alignment.Center) {
+      Text(username.take(1).uppercase().ifBlank { "K" }, color = HomeWhite, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+     }
+     Spacer(Modifier.width(14.dp))
+     Column(Modifier.padding(bottom = 8.dp)) {
+      Text(displayName.ifBlank { username }, color = HomeWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+      Text("@" + username, color = HomeMuted, fontSize = 13.sp)
+     }
+    }
+    Column(Modifier.padding(horizontal = 22.dp).offset(y = (-18).dp)) {
+     ProfileLabel("STATUS MESSAGE")
+     ProfileInput(status, { status = it; prefs.edit().putString("status", it).apply() }, "What's on your mind?")
+     Spacer(Modifier.height(20.dp)); ProfileLabel("DISPLAY NAME")
+     ProfileInput(displayName, { displayName = it; prefs.edit().putString("display_name", it).apply() }, "Your name")
+     Spacer(Modifier.height(20.dp)); ProfileLabel("ABOUT ME")
+     ProfileInput(about, { about = it; prefs.edit().putString("about", it).apply() }, "Tell the Kinetic community about yourself...", true)
+    }
+   }
+  }
+ }
+}
+
+@Composable
+private fun ProfileLabel(value: String) {
+ Text(value, color = HomeBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+}
+
+@Composable
+private fun ProfileInput(value: String, onChange: (String) -> Unit, hint: String, multi: Boolean = false) {
+ androidx.compose.material3.OutlinedTextField(value = value, onValueChange = onChange, modifier = Modifier.fillMaxWidth().padding(top = 7.dp).then(if (multi) Modifier.height(126.dp) else Modifier), placeholder = { Text(hint) }, singleLine = !multi, minLines = if (multi) 3 else 1, maxLines = if (multi) 5 else 1, colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = HomeWhite, unfocusedTextColor = HomeWhite, focusedBorderColor = HomeBlue, unfocusedBorderColor = Color(0xFF303030), cursorColor = HomeBlue))
 }
