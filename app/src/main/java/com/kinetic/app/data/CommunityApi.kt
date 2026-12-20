@@ -74,7 +74,7 @@ class CommunityApi {
                 setRequestProperty("Content-Type","multipart/form-data; boundary=$boundary")
             }
             c.outputStream.buffered().use { out ->
-                out.write(("--$boundary\r\nContent-Disposition: form-data; name=\"media\"; filename=\"\${file.name.replace("\"","")}\" \r\nContent-Type: $mime\r\n\r\n").toByteArray())
+                out.write(("--$boundary\r\nContent-Disposition: form-data; name=\"media\"; filename=\"${file.name.replace("\"","")}\"\r\nContent-Type: $mime\r\n\r\n").toByteArray())
                 file.inputStream().buffered().use { it.copyTo(out) }
                 out.write(("\r\n--$boundary--\r\n").toByteArray())
             }
