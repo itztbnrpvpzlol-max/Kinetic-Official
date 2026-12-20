@@ -729,13 +729,18 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                             android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                         )
                     }
+                    // Copy provider-owned content into Kinetic's persistent workspace so
+                    // cloud project packages always carry the source media with them.
+                    val stableUri = withContext(Dispatchers.IO) {
+                        MediaLoader.cacheMedia(ctx, item.uri)
+                    }
                     val info = withContext(MediaWorkers.cpuDispatcher) {
-                        MediaLoader.probe(ctx, item.uri, item.type)
+                        MediaLoader.probe(ctx, stableUri, item.type)
                     }
                     if (item.type == LayerType.VIDEO || item.type == LayerType.AUDIO) {
-                        audio.prepareSource(item.uri.toString())
+                        audio.prepareSource(stableUri.toString())
                     }
-                    editor.addMediaTrimmed(item.type, item.name, item.uri.toString(),
+                    editor.addMediaTrimmed(item.type, item.name, stableUri.toString(),
                         if (info.width > 0) info.width else item.width,
                         if (info.height > 0) info.height else item.height,
                         if (item.type == LayerType.IMAGE) null else item.duration,
