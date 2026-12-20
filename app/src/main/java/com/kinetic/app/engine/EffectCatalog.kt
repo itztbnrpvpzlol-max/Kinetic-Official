@@ -97,8 +97,8 @@ object EffectCatalog {
         if (!EffectCraftNative.available) return (KineticMotionEffects.effects + KineticLooksEffects.effects).also { loaded = it }
         val parsed = runCatching {
             val json = EffectCraftNative.nativeCatalogJson() ?: error("native catalog returned nothing")
-            // Glow is intentionally retired from the Effects Browser.
-            parse(JSONObject(json).getJSONArray("effects")).filterNot { it.name.equals("Glow", ignoreCase = true) }
+            // Keep the native After Effects-style Glow effect in the catalog; its native renderer handles the blur/composite pipeline.
+            parse(JSONObject(json).getJSONArray("effects"))
         }.onFailure { failure = it.message ?: it.javaClass.simpleName }.getOrDefault(emptyList())
         val combined = parsed + SapphireEffectAliases.build(parsed) + KineticMotionEffects.effects + KineticLooksEffects.effects
         if (combined.isNotEmpty()) loaded = combined
@@ -340,6 +340,7 @@ object EffectCategories {
     private val byName: Map<String, String> = buildMap {
         fun move(category: String, vararg names: String) = names.forEach { put(it, category) }
         // Stylize
+        move(STYLIZE, "Glow")
         move(COLOR_LIGHT, "Posterize", "Threshold", "RGB Threshold", "Channel Threshold", "Palette Map", "Vignette", "Film Burn")
         move(MOTION, "Strobe Light")
         move(DISTORTION, "Motion Tile", "Edge Tile Repeat", "Kaleidoscope", "Hexagonal Tiles", "Scatter")
