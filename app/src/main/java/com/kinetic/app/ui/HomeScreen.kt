@@ -387,9 +387,24 @@ private fun ProfileScreen(username: String, authToken: String) {
  var status by remember { mutableStateOf("") }
  var displayName by remember { mutableStateOf("") }
  var about by remember { mutableStateOf("") }
+ var uploading by remember { mutableStateOf(false) }
+ var pickingBanner by remember { mutableStateOf(false) }
  var saving by remember { mutableStateOf(false) }
  var saveMessage by remember { mutableStateOf<String?>(null) }
  val api = remember { KineticAuthApi() }
+ val imagePicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+  if (uri != null && !uploading) {
+   uploading = true
+   val kind = if (pickingBanner) "banner" else "avatar"
+   Thread {
+    val result = api.uploadProfileImage(authToken, kind, context, uri)
+    android.os.Handler(android.os.Looper.getMainLooper()).post {
+     uploading = false
+     saveMessage = if (result.success) (if (kind == "banner") "Banner uploaded." else "Profile picture uploaded.") else (result.message ?: "Image upload failed.")
+    }
+   }.apply { name = "KineticImageUpload"; start() }
+  }
+ }
  LaunchedEffect(authToken) {
   Thread {
    val result = api.me(authToken)
@@ -407,11 +422,11 @@ private fun ProfileScreen(username: String, authToken: String) {
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
    item {
     Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 18.dp).height(154.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF172D50)), contentAlignment = Alignment.Center) {
-     Text("BANNER", color = HomeWhite.copy(alpha = .45f), fontSize = 11.sp, letterSpacing = 3.sp)
+     Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("BANNER", color = HomeWhite.copy(alpha = .65f), fontSize = 11.sp); androidx.compose.material3.TextButton(onClick = { pickingBanner = true; imagePicker.launch("image/*") }) { Text("Change banner", color = HomeWhite) } }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp).offset(y = (-35).dp), verticalAlignment = Alignment.Bottom) {
      Box(Modifier.size(92.dp).clip(CircleShape).background(Color(0xFF242A35)), contentAlignment = Alignment.Center) {
-      Text(username.take(1).uppercase().ifBlank { "K" }, color = HomeWhite, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+      Text(username.take(1).uppercase().ifBlank { "K" }, color = HomeWhite, fontSize = 34.sp, fontWeight = FontWeight.Bold); androidx.compose.material3.TextButton(onClick = { pickingBanner = false; imagePicker.launch("image/*") }) { Text("Edit", color = HomeWhite, fontSize = 10.sp) }
      }
      Spacer(Modifier.width(14.dp))
      Column(Modifier.padding(bottom = 8.dp)) {
