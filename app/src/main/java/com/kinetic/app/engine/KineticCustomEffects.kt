@@ -612,7 +612,7 @@ internal object KineticCustomEffects {
         val dimensions = p("dimensions", 0f).roundToInt()
         val colorMode = p("colors", 0f).roundToInt()
         val operation = p("operation", 10f).roundToInt()
-        val composite = p("composite_original", 1f).roundToInt()
+        val composite = p("composite_original", 0f).roundToInt()
         val colorA = floatArrayOf(color("color_a","r",1f), color("color_a","g",1f), color("color_a","b",1f))
         val colorB = floatArrayOf(color("color_b","r",0f), color("color_b","g",0f), color("color_b","b",0f))
         val loops = p("loops", 1f).coerceIn(0f, 100f)
