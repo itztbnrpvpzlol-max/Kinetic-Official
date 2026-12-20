@@ -38,7 +38,7 @@ fun AdminPanelScreen(token:String,onClose:()->Unit){
     }
     fun loadDetail(u:AdminUser){
         Thread{val d=runCatching{api.detail(token,u.id)};android.os.Handler(android.os.Looper.getMainLooper()).post{
-            detail=d.getOrNull()?.let{projectIds=it.projectIds;listOf("@" + it.username,it.email,"IP: "+it.ip,"Roles: "+it.roles.joinToString(),"Badges: "+it.badges.joinToString(),"Projects: "+it.projects.joinToString(),"Posts: "+it.posts.joinToString()).joinToString("\n")} ?: d.exceptionOrNull()?.message
+            detail=d.getOrNull()?.let{projectIds=it.projectIds;listOf("Name: "+it.displayName,"Username: @"+it.username,it.email,"IP: "+it.ip,"Posts: "+it.postsCount,"Followers: "+it.followersCount,"Following: "+it.followingCount,"Roles: "+it.roles.joinToString(),"Badges: "+it.badges.joinToString(),"Projects: "+it.projects.joinToString(),"Recent posts: "+it.posts.joinToString("\n")).joinToString("\n")} ?: d.exceptionOrNull()?.message
         }}.apply{name="KineticAdminDetail";start()}
     }
     fun runAction(path:String,body:org.json.JSONObject=org.json.JSONObject()){
