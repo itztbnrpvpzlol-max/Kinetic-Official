@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kinetic.app.R
 import com.kinetic.app.data.ProjectStore
+import com.kinetic.app.data.KineticAuthApi
 import com.kinetic.app.model.CompSettings
 import java.text.DateFormat
 import java.util.Date
@@ -57,7 +58,8 @@ fun HomeScreen(
     projects: List<ProjectStore.ProjectInfo>,
     onOpenProject: (ProjectStore.ProjectInfo) -> Unit,
     onDeleteProject: (ProjectStore.ProjectInfo) -> Unit,
-    username: String
+    username: String,
+    authToken: String
 ) {
     var showNewComp by remember { mutableStateOf(false) }
     var profileOpen by remember { mutableStateOf(false) }
@@ -119,7 +121,7 @@ fun HomeScreen(
         }
 
         AnimatedVisibility(visible = profileOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
-            ProfileScreen(username)
+            ProfileScreen(username, authToken)
         }
 
         HomeDock(
@@ -379,12 +381,25 @@ private fun DockItem(
 
 
 @Composable
-private fun ProfileScreen(username: String) {
+private fun ProfileScreen(username: String, authToken: String) {
  val context = LocalContext.current
  val prefs = remember { context.getSharedPreferences("kinetic_profile", android.content.Context.MODE_PRIVATE) }
- var status by remember { mutableStateOf(prefs.getString("status", "Creating something extraordinary.") ?: "") }
- var displayName by remember { mutableStateOf(prefs.getString("display_name", "") ?: "") }
- var about by remember { mutableStateOf(prefs.getString("about", "") ?: "") }
+ var status by remember { mutableStateOf("") }
+ var displayName by remember { mutableStateOf("") }
+ var about by remember { mutableStateOf("") }
+ var saving by remember { mutableStateOf(false) }
+ var saveMessage by remember { mutableStateOf<String?>(null) }
+ val api = remember { KineticAuthApi() }
+ LaunchedEffect(authToken) {
+  Thread {
+   val result = api.me(authToken)
+   val user = result.user
+   android.os.Handler(android.os.Looper.getMainLooper()).post {
+    if (user != null) { status = user.statusMessage; displayName = user.displayName; about = user.aboutMe }
+    else saveMessage = result.message ?: "Couldn't load your profile."
+   }
+  }.apply { name = "KineticProfileLoad"; start() }
+ }
  Column(Modifier.fillMaxSize().background(HomeBlack).statusBarsPadding().padding(bottom = 76.dp)) {
   Row(Modifier.fillMaxWidth().height(62.dp).background(HomeChrome).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
    Text("Your profile", color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -406,11 +421,29 @@ private fun ProfileScreen(username: String) {
     }
     Column(Modifier.padding(horizontal = 22.dp).offset(y = (-18).dp)) {
      ProfileLabel("STATUS MESSAGE")
-     ProfileInput(status, { status = it; prefs.edit().putString("status", it).apply() }, "What's on your mind?")
+     ProfileInput(status, { status = it }, "What's on your mind?")
      Spacer(Modifier.height(20.dp)); ProfileLabel("DISPLAY NAME")
-     ProfileInput(displayName, { displayName = it; prefs.edit().putString("display_name", it).apply() }, "Your name")
+     ProfileInput(displayName, { displayName = it }, "Your name")
      Spacer(Modifier.height(20.dp)); ProfileLabel("ABOUT ME")
-     ProfileInput(about, { about = it; prefs.edit().putString("about", it).apply() }, "Tell the Kinetic community about yourself...", true)
+     ProfileInput(about, { about = it }, "Tell the Kinetic community about yourself...", true)
+     Spacer(Modifier.height(18.dp))
+     androidx.compose.material3.Button(
+      onClick = {
+       if (!saving) {
+        saving = true; saveMessage = null
+        Thread {
+         val result = api.updateProfile(authToken, displayName, status, about)
+         android.os.Handler(android.os.Looper.getMainLooper()).post {
+          saving = false
+          saveMessage = if (result.success) "Profile saved to your Kinetic account." else (result.message ?: "Couldn't save profile.")
+         }
+        }.apply { name = "KineticProfileSave"; start() }
+       }
+      },
+      modifier = Modifier.fillMaxWidth(),
+      colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = HomeBlue)
+     ) { Text(if (saving) "Saving..." else "Save profile", color = Color.White) }
+     saveMessage?.let { Text(it, color = if (it.startsWith("Profile saved")) HomeBlue else Color(0xFFFF7777), modifier = Modifier.padding(top = 8.dp), fontSize = 12.sp) }
     }
    }
   }
