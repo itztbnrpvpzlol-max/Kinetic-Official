@@ -1,0 +1,204 @@
+package com.kinetic.app.ui
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kinetic.app.data.CommunityApi
+import com.kinetic.app.data.CommunityPost
+import com.kinetic.app.data.KineticApiConfig
+import java.io.File
+import java.net.URL
+
+private val CommunityBg = Color(0xFF000000)
+private val CommunityCard = Color(0xFF1B1B1B)
+private val CommunityBlue = Color(0xFF087FF5)
+private val CommunityMuted = Color(0xFF999999)
+
+@Composable
+fun CommunityScreen(token: String, username: String, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val api = remember { CommunityApi() }
+    var posts by remember { mutableStateOf<List<CommunityPost>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var draft by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var commentTarget by remember { mutableStateOf<CommunityPost?>(null) }
+    var commentText by remember { mutableStateOf("") }
+    var mediaSending by remember { mutableStateOf(false) }
+    fun refresh() {
+        Thread {
+            val result = api.feed()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                loading = false
+                if (result.success) posts = result.value.orEmpty() else message = result.error
+            }
+        }.apply { name = "KineticCommunityFeed"; start() }
+    }
+    LaunchedEffect(Unit) { refresh() }
+    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && !mediaSending) {
+            mediaSending = true
+            Thread {
+                try {
+                    val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                    val kind = mime.substringBefore("/")
+                    if (kind !in setOf("image", "video", "audio")) error("Choose an image, video or audio file.")
+                    val file = File(context.cacheDir, "community-upload-\${System.nanoTime()}")
+                    context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } } ?: error("Cannot read selected file.")
+                    val uploaded = api.uploadMedia(token, file, mime)
+                    file.delete()
+                    if (!uploaded.success || uploaded.value == null) error(uploaded.error ?: "Media upload failed.")
+                    val created = api.createMediaPost(token, uploaded.value.second, draft, uploaded.value.first)
+                    if (!created.success) error(created.error ?: "Post creation failed.")
+                    android.os.Handler(android.os.Looper.getMainLooper()).post { draft = ""; mediaSending = false; message = "Post published."; refresh() }
+                } catch (e: Exception) {
+                    android.os.Handler(android.os.Looper.getMainLooper()).post { mediaSending = false; message = e.message }
+                }
+            }.apply { name = "KineticCommunityMedia"; start() }
+        }
+    }
+    Column(Modifier.fillMaxSize().background(CommunityBg).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Community", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("☷", color = Color.White, fontSize = 27.sp, modifier = Modifier.padding(horizontal = 10.dp))
+            Text("＋", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable { mediaPicker.launch("*/*") }.padding(horizontal = 8.dp))
+            Text("▢", color = Color.White, fontSize = 26.sp, modifier = Modifier.padding(horizontal = 8.dp))
+        }
+        Column(Modifier.fillMaxWidth().background(CommunityCard).padding(14.dp)) {
+            BasicTextField(
+                value = draft, onValueChange = { draft = it.take(5000) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp),
+                decorationBox = { inner -> Box { if (draft.isBlank()) Text("Share something with the community...", color = CommunityMuted); inner() } }
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("＋ Media", color = CommunityBlue, modifier = Modifier.clickable { mediaPicker.launch("*/*") })
+                Spacer(Modifier.weight(1f))
+                Button(onClick = {
+                    if (draft.isNotBlank() && !sending) {
+                        sending = true
+                        Thread {
+                            val result = api.createTextPost(token, draft)
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                sending = false
+                                if (result.success) { draft = ""; message = "Post published."; refresh() } else message = result.error
+                            }
+                        }.apply { name = "KineticCreatePost"; start() }
+                    }
+                }, enabled = draft.isNotBlank() && !sending, colors = ButtonDefaults.buttonColors(containerColor = CommunityBlue), shape = RoundedCornerShape(22.dp)) {
+                    Text(if (sending) "Posting..." else "Post")
+                }
+            }
+        }
+        message?.let { Text(it, color = CommunityBlue, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+        if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = CommunityBlue) }
+        else if (posts.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No posts yet. Be the first to post.", color = CommunityMuted) }
+        else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(posts, key = { it.id }) { post ->
+                CommunityPostCard(post, token, username, api,
+                    onComment = { commentTarget = post; commentText = "" },
+                    onFollow = { userId, follow ->
+                        Thread { api.follow(token, userId, follow) }.apply { name = "KineticFollow"; start() }
+                    })
+            }
+        }
+    }
+    if (commentTarget != null) {
+        AlertDialog(
+            onDismissRequest = { commentTarget = null },
+            title = { Text("Comment") },
+            text = { BasicTextField(commentText, { commentText = it.take(2000) }, modifier = Modifier.fillMaxWidth().heightIn(min = 70.dp), textStyle = androidx.compose.ui.text.TextStyle(color = Color.White)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = commentTarget ?: return@TextButton
+                    Thread {
+                        val result = api.comment(token, target.id, commentText)
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            if (result.success) { commentTarget = null; message = "Comment posted." } else message = result.error
+                        }
+                    }.apply { name = "KineticPostComment"; start() }
+                }) { Text("Send") }
+            },
+            dismissButton = { TextButton(onClick = { commentTarget = null }) { Text("Cancel") } },
+            containerColor = CommunityCard
+        )
+    }
+}
+
+@Composable
+private fun CommunityPostCard(
+    post: CommunityPost, token: String, username: String, api: CommunityApi,
+    onComment: () -> Unit, onFollow: (String, Boolean) -> Unit
+) {
+    var liked by remember(post.id) { mutableStateOf(false) }
+    var following by remember(post.userId) { mutableStateOf(false) }
+    var likes by remember(post.id) { mutableIntStateOf(post.likes) }
+    var reposts by remember(post.id) { mutableIntStateOf(post.reposts) }
+    Column(Modifier.fillMaxWidth().background(CommunityCard)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF303030)), contentAlignment = Alignment.Center) {
+                Text((post.displayName.ifBlank { post.username }).take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+            }
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(post.displayName.ifBlank { post.username }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text("@\${post.username}", color = CommunityMuted, fontSize = 12.sp)
+            }
+            if (post.userId.isNotBlank() && post.username != username) {
+                Text(if (following) "Following" else "Follow", color = CommunityBlue, fontSize = 13.sp,
+                    modifier = Modifier.clickable { following = !following; onFollow(post.userId, following) }.padding(8.dp))
+            }
+            Text("•••", color = CommunityMuted, fontSize = 20.sp)
+        }
+        if (post.body.isNotBlank()) Text(post.body, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        if (post.mediaUrl != null) {
+            val url = if (post.mediaUrl.startsWith("http")) post.mediaUrl else KineticApiConfig.BASE_URL + post.mediaUrl
+            var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
+            LaunchedEffect(url) {
+                bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { URL(url).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
+                }
+            }
+            Box(Modifier.fillMaxWidth().heightIn(min = 190.dp, max = 440.dp).background(Color(0xFF101010)), contentAlignment = Alignment.Center) {
+                if (bitmap != null) Image(bitmap!!.asImageBitmap(), contentDescription = "Post media", modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
+                else Text(post.type.uppercase(), color = CommunityMuted)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (liked) "♥" else "♡", color = if (liked) Color(0xFFFF4D73) else Color.White, fontSize = 25.sp,
+                modifier = Modifier.clickable {
+                    liked = !liked; likes += if (liked) 1 else -1
+                    Thread { api.like(token, post.id, liked) }.apply { name = "KineticPostLike"; start() }
+                })
+            Text("\$likes", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp, end = 18.dp))
+            Text("▢", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable(onClick = onComment))
+            Text("\${post.comments}", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp, end = 18.dp))
+            Text("↻", color = Color.White, fontSize = 25.sp, modifier = Modifier.clickable {
+                reposts++; Thread { api.repost(token, post.id) }.apply { name = "KineticPostRepost"; start() }
+            })
+            Text("\$reposts", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp))
+        }
+    }
+}
