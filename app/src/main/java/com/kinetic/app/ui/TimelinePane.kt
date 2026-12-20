@@ -152,9 +152,10 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     var paneRootY by remember { mutableFloatStateOf(0f) }
     var leftWidth by remember { mutableFloatStateOf(160f) }
     // Never let the layer column cover the transport center; the playhead must remain visible there.
-    val maxLeftWidth = (paneW / dens / 2f - 16f).coerceAtLeast(152f).coerceAtMost(320f)
+    // Also leave room for the 22dp collapse handle (which overhangs the rail edge) plus a gap before the playhead.
+    val maxLeftWidth = (paneW / dens / 2f - 36f).coerceAtLeast(RailMinW.value).coerceAtMost(320f)
     var railCollapsed by remember { mutableStateOf(false) }
-    val expandedLeftW = leftWidth.coerceIn(152f, maxLeftWidth).dp
+    val expandedLeftW = leftWidth.coerceIn(RailMinW.value, maxLeftWidth).dp
     val leftW by animateDpAsState(if (railCollapsed) 36.dp else expandedLeftW, tween(200), label = "rail")
     val leftPx = with(density) { leftW.toPx() }
     val contentSec = max(editor.duration, editor.layers.maxOfOrNull { it.end } ?: 0f)
@@ -307,7 +308,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                     .pointerInput(maxLeftWidth, dens, railCollapsed) {
                         if (!railCollapsed) detectHorizontalDragGestures { change, drag ->
                             change.consume()
-                            leftWidth = (leftWidth + drag / dens).coerceIn(124f, maxLeftWidth)
+                            leftWidth = (leftWidth + drag / dens).coerceIn(RailMinW.value, maxLeftWidth)
                         }
                     },
                 contentAlignment = Alignment.Center
@@ -452,6 +453,8 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp)
         }
     }
 }
+private val RailMinW = 140.dp
+
 @Composable
 private fun LayerRow(
     editor: EditorState, layer: Layer, pps: Float, hScroll: ScrollState, contentW: Dp, leftW: Dp, leadingPad: Dp,
@@ -507,6 +510,7 @@ private fun LayerRow(
                     .background(if (selected) KColors.RowSel else KColors.Row),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (leftW >= RailMinW) {
                 Box(
                     Modifier.size(28.dp).clickable { editor.toggleVisible(layer.id) },
                     contentAlignment = Alignment.Center
@@ -602,6 +606,7 @@ private fun LayerRow(
                 ) {
                     KIcon(IconKind.THREE_D, if (layer.is3D) Color.White else KColors.Dim, Modifier.size(16.dp))
                 }
+                }
             }
             Box(
                 Modifier.width(contentW).fillMaxHeight().clickable(
@@ -673,7 +678,7 @@ private fun KeyframeTrackRow(
                 .background(KColors.Bg).padding(start = 12.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            Text(
+            if (leftW >= RailMinW) Text(
                 trackLabel,
                 color = KColors.Muted,
                 fontSize = 9.sp,
@@ -782,7 +787,7 @@ private fun EffectKeyframeTrackRow(
                 .background(KColors.Bg).padding(start = 12.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            Text(
+            if (leftW >= RailMinW) Text(
                 "${effect.name} · $parameter",
                 color = KColors.Muted,
                 fontSize = 9.sp,
