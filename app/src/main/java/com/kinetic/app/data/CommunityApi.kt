@@ -7,6 +7,7 @@ import java.net.URL
 import java.io.File
 
 data class CommunityPollOption(val id:String,val label:String,val votes:Int)
+data class CommunityComment(val id:String,val username:String,val displayName:String,val body:String)
 
 data class CommunityPost(
     val id: String, val type: String, val body: String, val mediaUrl: String?,
@@ -57,6 +58,10 @@ class CommunityApi {
     fun like(token: String, id: String, liked: Boolean): CommunityResponse<Boolean> = try {
         call(if(liked)"POST" else "DELETE","/v1/posts/$id/like",token); CommunityResponse(true,liked)
     } catch(e:Exception){CommunityResponse(false,error=e.message)}
+    fun comments(id:String):CommunityResponse<List<CommunityComment>> = try {
+        val a=call("GET","/v1/posts/$id/comments",null).optJSONArray("comments")?:JSONArray()
+        CommunityResponse(true,(0 until a.length()).map{a.getJSONObject(it).let{c->CommunityComment(c.optString("id"),c.optString("username"),c.optString("displayName"),c.optString("body"))}})
+    }catch(e:Exception){CommunityResponse(false,error=e.message)}
     fun comment(token: String, id: String, body: String): CommunityResponse<Boolean> = try {
         call("POST","/v1/posts/$id/comments",token,JSONObject().put("body",body)); CommunityResponse(true,true)
     } catch(e:Exception){CommunityResponse(false,error=e.message)}
