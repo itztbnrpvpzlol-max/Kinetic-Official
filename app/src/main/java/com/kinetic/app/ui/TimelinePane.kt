@@ -368,7 +368,7 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp)
     val frameTypeface = remember(appContext) { ResourcesCompat.getFont(appContext, R.font.inter_variable) }
     val fps = (1f / editor.frame).roundToInt().coerceAtLeast(1)
     val textPaint = remember(frameTypeface) {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF9D9D9D.toInt(); typeface = frameTypeface ?: Typeface.create("serif", Typeface.BOLD) }
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFCBD0D8.toInt(); typeface = frameTypeface ?: Typeface.create("serif", Typeface.BOLD) }
     }
     Canvas(
         Modifier.width(contentW).fillMaxHeight()
@@ -1056,7 +1056,7 @@ private fun Waveform(seed: String, uri: String?, playing: Boolean) {
             val x = (index + 0.5f) * step
             val hh = size.height * peaks[index]
             drawLine(
-                Color(0xFF3F95F7),
+                Color(0xFF347FF0),
                 Offset(x, (size.height - hh) / 2f),
                 Offset(x, (size.height + hh) / 2f),
                 strokeWidth = stroke

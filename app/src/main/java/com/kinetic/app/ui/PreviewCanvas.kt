@@ -392,7 +392,7 @@ fun CpuPreviewCanvas(
         }
     }
     val outline = remember {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFF3F95F7.toInt() }
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFF347FF0.toInt() }
     }
 
     // Adjustment layers apply their effects to the whole composition beneath them: flatten those
