@@ -1,0 +1,91 @@
+package com.kinetic.app.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.io.File
+
+data class CommunityPost(
+    val id: String, val type: String, val body: String, val mediaUrl: String?,
+    val createdAt: String, val userId: String, val username: String,
+    val displayName: String, val avatarUrl: String?, val likes: Int,
+    val comments: Int, val reposts: Int
+)
+data class CommunityResponse<T>(val success: Boolean, val value: T? = null, val error: String? = null)
+
+class CommunityApi {
+    private fun call(method: String, path: String, token: String?, body: JSONObject? = null): JSONObject {
+        val c = (URL(KineticApiConfig.BASE_URL.trimEnd('/') + path).openConnection() as HttpURLConnection)
+        try {
+            c.requestMethod = method
+            c.connectTimeout = 20000
+            c.readTimeout = 30000
+            c.setRequestProperty("Accept", "application/json")
+            if (!token.isNullOrBlank()) c.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                val bytes = body.toString().toByteArray(Charsets.UTF_8)
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                c.setFixedLengthStreamingMode(bytes.size)
+                c.outputStream.use { it.write(bytes) }
+            }
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val json = JSONObject(stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+            if (code !in 200..299) throw IllegalStateException(json.optString("error").ifBlank { "Request failed ($code)." })
+            return json
+        } finally { c.disconnect() }
+    }
+    fun feed(): CommunityResponse<List<CommunityPost>> = try {
+        val array = call("GET", "/v1/posts", null).optJSONArray("posts") ?: JSONArray()
+        val posts = (0 until array.length()).map { i ->
+            val p = array.getJSONObject(i)
+            CommunityPost(p.optString("id"),p.optString("type"),p.optString("body"),
+                p.optString("mediaUrl").takeIf { it.isNotBlank() && it != "null" },
+                p.optString("createdAt"),p.optString("userId"),p.optString("username"),
+                p.optString("displayName"),p.optString("avatarUrl").takeIf { it.isNotBlank() && it != "null" },
+                p.optInt("likes"),p.optInt("comments"),p.optInt("reposts"))
+        }
+        CommunityResponse(true, posts)
+    } catch(e: Exception) { CommunityResponse(false,error=e.message) }
+    fun createTextPost(token: String, body: String): CommunityResponse<String> = try {
+        CommunityResponse(true,call("POST","/v1/posts",token,JSONObject().put("type","text").put("body",body)).optString("id"))
+    } catch(e:Exception){CommunityResponse(false,error=e.message)}
+    fun like(token: String, id: String, liked: Boolean): CommunityResponse<Boolean> = try {
+        call(if(liked)"POST" else "DELETE","/v1/posts/$id/like",token); CommunityResponse(true,liked)
+    } catch(e:Exception){CommunityResponse(false,error=e.message)}
+    fun comment(token: String, id: String, body: String): CommunityResponse<Boolean> = try {
+        call("POST","/v1/posts/$id/comments",token,JSONObject().put("body",body)); CommunityResponse(true,true)
+    } catch(e:Exception){CommunityResponse(false,error=e.message)}
+    fun repost(token: String, id: String): CommunityResponse<Boolean> = try {
+        call("POST","/v1/posts/$id/repost",token); CommunityResponse(true,true)
+    } catch(e:Exception){CommunityResponse(false,error=e.message)}
+    fun follow(token: String, userId: String, follow: Boolean): CommunityResponse<Boolean> = try {
+        call(if(follow)"POST" else "DELETE","/v1/users/$userId/follow",token); CommunityResponse(true,follow)
+    } catch(e:Exception){CommunityResponse(false,error=e.message)}
+    fun uploadMedia(token: String, file: File, mime: String): CommunityResponse<Pair<String,String>> {
+        var c: HttpURLConnection?=null
+        return try {
+            val boundary="Kinetic-"+java.util.UUID.randomUUID()
+            c=(URL(KineticApiConfig.BASE_URL.trimEnd('/')+"/v1/posts/media").openConnection() as HttpURLConnection).apply {
+                requestMethod="POST";connectTimeout=30000;readTimeout=180000;doOutput=true
+                setRequestProperty("Authorization","Bearer $token")
+                setRequestProperty("Content-Type","multipart/form-data; boundary=$boundary")
+            }
+            c.outputStream.buffered().use { out ->
+                out.write(("--$boundary\r\nContent-Disposition: form-data; name=\"media\"; filename=\"\${file.name.replace("\"","")}\" \r\nContent-Type: $mime\r\n\r\n").toByteArray())
+                file.inputStream().buffered().use { it.copyTo(out) }
+                out.write(("\r\n--$boundary--\r\n").toByteArray())
+            }
+            val code=c.responseCode
+            val json=JSONObject((if(code in 200..299)c.inputStream else c.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty())
+            if(code !in 200..299) CommunityResponse(false,error=json.optString("error"))
+            else CommunityResponse(true,json.optString("mediaUrl") to json.optString("kind"))
+        }catch(e:Exception){CommunityResponse(false,error=e.message)}
+        finally{c?.disconnect()}
+    }
+    fun createMediaPost(token:String,type:String,body:String,mediaUrl:String):CommunityResponse<String> = try {
+        CommunityResponse(true,call("POST","/v1/posts",token,JSONObject().put("type",type).put("body",body).put("mediaUrl",mediaUrl)).optString("id"))
+    }catch(e:Exception){CommunityResponse(false,error=e.message)}
+}
