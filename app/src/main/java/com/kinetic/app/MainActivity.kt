@@ -238,7 +238,8 @@ class MainActivity : ComponentActivity() {
                                         editor = null
                                         screen = Screen.HOME
                                     },
-                                    onOpenSettings = { settingsFrom = Screen.EDITOR; screen = Screen.SETTINGS }
+                                    onOpenSettings = { settingsFrom = Screen.EDITOR; screen = Screen.SETTINGS },
+                                    authToken = accountToken.orEmpty()
                                 )
                             }
                             Screen.SETTINGS -> {
