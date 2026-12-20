@@ -167,7 +167,7 @@ SELECT r.id,p.key FROM roles r CROSS JOIN permissions p WHERE r.name='Admin'
 ON CONFLICT DO NOTHING;
 
 INSERT INTO badges(id,name,description,asset_url,sort_order) VALUES
- ('verified','Verified','Verified creator','https://cdn.jsdelivr.net/gh/merlinfuchs/discord-badges@main/PNG/early_verified_developer.png',10),
+ ('verified','Verified','Verified creator','https://upload.wikimedia.org/wikipedia/commons/thumb/a/a7/YT_Official_Verified_Checkmark_Circle.svg/64px-YT_Official_Verified_Checkmark_Circle.svg.png',10),
  ('pro','Pro','Kinetic Pro member','https://cdn.jsdelivr.net/gh/merlinfuchs/discord-badges@main/PNG/nitro.png',20),
  ('admin','Admin','Kinetic administrator','https://cdn.jsdelivr.net/gh/merlinfuchs/discord-badges@main/PNG/staff.png',30),
  ('developer','Developer','Kinetic developer','https://cdn.jsdelivr.net/gh/merlinfuchs/discord-badges@main/PNG/active_developer.png',40),
