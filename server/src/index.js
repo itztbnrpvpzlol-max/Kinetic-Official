@@ -273,7 +273,7 @@ app.get("/v1/posts", async (req,res,next) => {
     const limit=Math.min(50,Math.max(1,Number(req.query.limit)||20));
     const cursor=cleanText(req.query.before);
     const r=await pool.query(
-      "SELECT p.id,p.post_type AS type,p.body,p.media_url AS \"mediaUrl\",p.created_at AS \"createdAt\",u.id AS \"userId\",u.username,u.display_name AS \"displayName\",u.avatar_url AS \"avatarUrl\",(SELECT COUNT(*) FROM post_likes l WHERE l.post_id=p.id)::int AS likes,(SELECT COUNT(*) FROM post_comments c WHERE c.post_id=p.id)::int AS comments,(SELECT COUNT(*) FROM post_reposts x WHERE x.post_id=p.id)::int AS reposts FROM posts p JOIN users u ON u.id=p.user_id WHERE p.blocked_at IS NULL AND p.visibility='public' AND ($1='' OR p.created_at < $1::timestamptz) ORDER BY p.created_at DESC LIMIT $2",
+      "SELECT p.id,p.post_type AS type,p.body,p.media_url AS \"mediaUrl\",p.project_id AS \"projectId\",p.created_at AS \"createdAt\",u.id AS \"userId\",u.username,u.display_name AS \"displayName\",u.avatar_url AS \"avatarUrl\",(SELECT COUNT(*) FROM post_likes l WHERE l.post_id=p.id)::int AS likes,(SELECT COUNT(*) FROM post_comments c WHERE c.post_id=p.id)::int AS comments,(SELECT COUNT(*) FROM post_reposts x WHERE x.post_id=p.id)::int AS reposts,COALESCE((SELECT json_agg(json_build_object('id',po.id,'label',po.label,'votes',(SELECT COUNT(*) FROM poll_votes pv WHERE pv.option_id=po.id)) ORDER BY po.id) FROM poll_options po WHERE po.post_id=p.id),'[]'::json) AS \"pollOptions\" FROM posts p JOIN users u ON u.id=p.user_id WHERE p.blocked_at IS NULL AND p.visibility='public' AND ($1='' OR p.created_at < $1::timestamptz) ORDER BY p.created_at DESC LIMIT $2",
       [cursor,limit]);
     res.json({posts:r.rows});
   } catch(e){next(e);}
