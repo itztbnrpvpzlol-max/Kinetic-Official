@@ -370,6 +370,10 @@ app.get("/v1/render/:id",authenticate,async(req,res,next)=>{
 });
 
 // Staff API
+app.get("/v1/admin/me",authenticate,async(req,res,next)=>{
+ try{const r=await pool.query("SELECT DISTINCT rp.permission_key FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id WHERE ur.user_id=$1",[req.user.id]);const roles=await roleNames(req.user.id);res.json({isAdmin:r.rowCount>0,permissions:r.rows.map(x=>x.permission_key),roles});}
+ catch(e){next(e);}
+});
 app.get("/v1/admin/users",authenticate,async(req,res,next)=>{
  try{if(!await requirePermission(req,res,"users.read"))return;const q=cleanText(req.query.q);const r=await pool.query("SELECT u.id,u.email,u.username,u.display_name,u.created_at,u.last_login_ip,u.banned_at,u.suspended_until,(SELECT COUNT(*) FROM posts p WHERE p.user_id=u.id)::int AS posts,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id)::int AS followers,(SELECT COUNT(*) FROM cloud_projects cp WHERE cp.user_id=u.id)::int AS projects FROM users u WHERE ($1='' OR u.username ILIKE '%'||$1||'%' OR u.email ILIKE '%'||$1||'%') ORDER BY u.created_at DESC LIMIT 100",[q]);res.json({users:r.rows});}
  catch(e){next(e);}
