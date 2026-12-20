@@ -109,6 +109,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kinetic.app.data.AppSettings
+import com.kinetic.app.data.KineticAuthApi
 import com.kinetic.app.data.AudioEngine
 import com.kinetic.app.data.MediaLoader
 import com.kinetic.app.data.MediaWorkers
@@ -131,11 +132,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import java.io.File
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> Unit) {
+fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> Unit, authToken: String = "") {
     val ctx = LocalContext.current
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
@@ -296,11 +298,25 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
 
     // Preview frames are prepared once during media import and read from disk.
 
-    LaunchedEffect(editor) {
+    val cloudApi = remember { KineticAuthApi() }
+    LaunchedEffect(editor, authToken) {
         snapshotFlow { listOf(editor.projectLayers, editor.duration, editor.compSettings, editor.projectName, editor.beatMarkers) }
             .collectLatest {
-                delay(600)
-                withContext(Dispatchers.IO) { runCatching { projectStore.save(editor) } }
+                delay(1800)
+                withContext(Dispatchers.IO) {
+                    runCatching { projectStore.save(editor) }
+                    if (authToken.isNotBlank()) {
+                        val packageFile = File(ctx.cacheDir, "cloud-${editor.projectId}.kpkg")
+                        try {
+                            projectStore.exportCloudPackage(editor.projectId, packageFile.outputStream())
+                            cloudApi.uploadCloudProject(authToken, editor.projectId, editor.projectName, packageFile)
+                        } catch (error: Exception) {
+                            android.util.Log.w("KineticCloud", "Automatic project sync failed", error)
+                        } finally {
+                            packageFile.delete()
+                        }
+                    }
+                }
             }
     }
 
