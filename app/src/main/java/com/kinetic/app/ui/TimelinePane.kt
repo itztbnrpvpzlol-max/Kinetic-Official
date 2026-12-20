@@ -78,6 +78,7 @@ import androidx.compose.ui.util.lerp
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -345,6 +346,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
             }
         }
         Canvas(Modifier.fillMaxSize()) {
+            clipRect(left = leftPx) {
             val x = size.width / 2f
             val originX = leftPx + leadingPadPx
             val trackTop = 60.dp.toPx()
@@ -381,6 +383,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                     Size(pillW + 2.dp.toPx(), pillH + 2.dp.toPx()), CornerRadius(pillH / 2f + 1.dp.toPx()))
                 drawRoundRect(c, Offset(x - pillW / 2f, pillTop), Size(pillW, pillH), CornerRadius(pillH / 2f))
                 drawContext.canvas.nativeCanvas.drawText(label, x, pillTop + pillH / 2f + 4.dp.toPx(), badgePaint)
+            }
             }
         }
         // Dedicated playhead grip: dragging this scrubs; dragging anywhere else
