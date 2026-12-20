@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.kinetic.app.data.CommunityApi
 import com.kinetic.app.data.CommunityPost
 import com.kinetic.app.data.KineticApiConfig
+import com.kinetic.app.data.ProjectStore
 import java.io.File
 import java.net.URL
 
@@ -37,7 +38,7 @@ private val CommunityBlue = Color(0xFF087FF5)
 private val CommunityMuted = Color(0xFF999999)
 
 @Composable
-fun CommunityScreen(token: String, username: String, onClose: () -> Unit) {
+fun CommunityScreen(token: String, username: String, projects: List<ProjectStore.ProjectInfo>, onOpenCloudProject: (ProjectStore.ProjectInfo) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val api = remember { CommunityApi() }
     var posts by remember { mutableStateOf<List<CommunityPost>>(emptyList()) }
@@ -48,6 +49,7 @@ fun CommunityScreen(token: String, username: String, onClose: () -> Unit) {
     var commentTarget by remember { mutableStateOf<CommunityPost?>(null) }
     var commentText by remember { mutableStateOf("") }
     var mediaSending by remember { mutableStateOf(false) }
+    var showProjectPicker by remember { mutableStateOf(false) }
     fun refresh() {
         Thread {
             val result = api.feed()
@@ -96,6 +98,17 @@ fun CommunityScreen(token: String, username: String, onClose: () -> Unit) {
             )
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("＋ Media", color = CommunityBlue, modifier = Modifier.clickable { mediaPicker.launch("*/*") })
+                Spacer(Modifier.width(16.dp))
+                Box {
+                    Text("Share project", color = CommunityBlue, modifier = Modifier.clickable { showProjectPicker = true })
+                    DropdownMenu(expanded = showProjectPicker, onDismissRequest = { showProjectPicker = false }) {
+                        if (projects.isEmpty()) DropdownMenuItem(text = { Text("No saved projects") }, onClick = { showProjectPicker = false })
+                        projects.forEach { project -> DropdownMenuItem(text = { Text(project.name) }, onClick = {
+                            showProjectPicker = false
+                            Thread { val result = api.createProjectPost(token, project.id, draft); android.os.Handler(android.os.Looper.getMainLooper()).post { if (result.success) { draft = ""; message = "Project shared."; refresh() } else message = result.error } }.apply { name = "KineticShareProject"; start() }
+                        }) }
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 Button(onClick = {
                     if (draft.isNotBlank() && !sending) {
@@ -122,6 +135,19 @@ fun CommunityScreen(token: String, username: String, onClose: () -> Unit) {
                     onComment = { commentTarget = post; commentText = "" },
                     onFollow = { userId, follow ->
                         Thread { api.follow(token, userId, follow) }.apply { name = "KineticFollow"; start() }
+                    },
+                    onDownload = { post ->
+                        val projectId = post.projectId ?: return@CommunityPostCard
+                        Thread {
+                            val file = File(context.cacheDir, "shared-\${projectId}.kpkg")
+                            val result = api.downloadProjectPackage(token, post.id, file)
+                            if (result.success) {
+                                val store = ProjectStore(context)
+                                val restored = runCatching { store.importCloudPackage(file.inputStream()); store.list().firstOrNull { it.id == projectId } }.getOrNull()
+                                file.delete()
+                                android.os.Handler(android.os.Looper.getMainLooper()).post { if (restored != null) { message = "Project downloaded. Opening..."; onOpenCloudProject(restored) } else message = "Project downloaded but couldn't be restored." }
+                            } else android.os.Handler(android.os.Looper.getMainLooper()).post { message = result.error }
+                        }.apply { name = "KineticDownloadProject"; start() }
                     })
             }
         }
@@ -151,7 +177,7 @@ fun CommunityScreen(token: String, username: String, onClose: () -> Unit) {
 @Composable
 private fun CommunityPostCard(
     post: CommunityPost, token: String, username: String, api: CommunityApi,
-    onComment: () -> Unit, onFollow: (String, Boolean) -> Unit
+    onComment: () -> Unit, onFollow: (String, Boolean) -> Unit, onDownload: (CommunityPost) -> Unit
 ) {
     var liked by remember(post.id) { mutableStateOf(false) }
     var following by remember(post.userId) { mutableStateOf(false) }
@@ -173,6 +199,7 @@ private fun CommunityPostCard(
             Text("•••", color = CommunityMuted, fontSize = 20.sp)
         }
         if (post.body.isNotBlank()) Text(post.body, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        if (post.type == "project") Text("Download project", color = CommunityBlue, modifier = Modifier.clickable { onDownload(post) }.padding(horizontal = 16.dp, vertical = 10.dp))
         if (post.mediaUrl != null) {
             val url = if (post.mediaUrl.startsWith("http")) post.mediaUrl else KineticApiConfig.BASE_URL + post.mediaUrl
             var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
