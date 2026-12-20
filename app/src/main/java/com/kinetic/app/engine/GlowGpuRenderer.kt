@@ -65,20 +65,48 @@ internal object GlowGpuRenderer {
             float u=t<midpoint?0.5*t/midpoint:0.5+0.5*(t-midpoint)/(1.0-midpoint);
             return u;
         }
+        float sat(vec3 c){return max(max(c.r,c.g),c.b)-min(min(c.r,c.g),c.b);}
+        float lumH(vec3 c){return dot(c,vec3(0.3,0.59,0.11));}
+        vec3 clipColor(vec3 c){
+            float l=lumH(c), n=min(min(c.r,c.g),c.b), x=max(max(c.r,c.g),c.b);
+            if(n<0.0)c=l+(c-l)*l/(l-n);
+            if(x>1.0)c=l+(c-l)*(1.0-l)/(x-l);
+            return c;
+        }
+        vec3 setLum(vec3 c,float l){return clipColor(c+(l-lumH(c)));}
+        vec3 setSat(vec3 c,float s){
+            float mn=min(min(c.r,c.g),c.b), mx=max(max(c.r,c.g),c.b);
+            if(mx<=mn)return vec3(0.0);
+            vec3 o=(c-mn)*(s/(mx-mn)); return o;
+        }
         vec3 blend(vec3 b,vec3 g){
+            vec3 r=g;
             if(blendMode==0)return b;
             if(blendMode==1||blendMode==2||blendMode==3)return g;
-            if(blendMode==4)return min(b,g);
+            if(blendMode==4||blendMode==9)return min(b,g);
             if(blendMode==5)return b*g;
+            if(blendMode==6||blendMode==7)return min(vec3(1.0),b/max(vec3(0.00001),1.0-g));
             if(blendMode==8)return max(vec3(0.0),b+g-1.0);
             if(blendMode==10||blendMode==15||blendMode==37||blendMode==38)return b+g;
             if(blendMode==11||blendMode==16)return max(b,g);
             if(blendMode==12)return 1.0-(1.0-b)*(1.0-g);
+            if(blendMode==13||blendMode==14)return min(vec3(1.0),b/max(vec3(0.00001),1.0-g));
             if(blendMode==17)return mix(2.0*b*g,1.0-2.0*(1.0-b)*(1.0-g),step(vec3(0.5),b));
-            if(blendMode==24||blendMode==25)return abs(b-g);
+            if(blendMode==18)return mix(2.0*b*g,1.0-2.0*(1.0-b)*(1.0-g),step(vec3(0.5),g));
+            if(blendMode==19)return clamp(b+2.0*g-1.0,0.0,1.0);
+            if(blendMode==20)return mix(clamp(b+2.0*g-1.0,0.0,1.0),clamp(b+2.0*(g-0.5),0.0,1.0),step(vec3(0.5),g));
+            if(blendMode==21)return mix(min(b,2.0*g),max(b,2.0*g-1.0),step(vec3(0.5),g));
+            if(blendMode==22)return step(vec3(1.0),b+g);
+            if(blendMode==23)return abs(b-g);
+            if(blendMode==24)return abs(b-g);
+            if(blendMode==25)return b+g-2.0*b*g;
             if(blendMode==26)return b+g-2.0*b*g;
             if(blendMode==27)return max(vec3(0.0),b-g);
-            if(blendMode==28)return g<=vec3(0.00001)?vec3(1.0):b/g;
+            if(blendMode==28)return b/max(g,vec3(0.00001));
+            if(blendMode==29)return setLum(setSat(g,sat(b)),lumH(b));
+            if(blendMode==30)return setLum(setSat(b,sat(g)),lumH(b));
+            if(blendMode==31)return setLum(g,lumH(b));
+            if(blendMode==32)return setLum(b,lumH(g));
             return b+g;
         }
         void main(){
@@ -93,13 +121,16 @@ internal object GlowGpuRenderer {
             }
             if(passType==1||passType==2){
                 vec2 axis=horizontal==1?vec2(texel.x,0.0):vec2(0.0,texel.y);
-                float sigma=max(radius,0.35);
-                vec4 sum=texture(image,uv)*0.227027;
-                sum+=texture(image,uv+axis*1.384615*sigma)*0.316216;
-                sum+=texture(image,uv-axis*1.384615*sigma)*0.316216;
-                sum+=texture(image,uv+axis*3.230769*sigma)*0.070270;
-                sum+=texture(image,uv-axis*3.230769*sigma)*0.070270;
-                fragColor=sum;
+                float sigma=max(radius,0.001);
+                vec4 sum=vec4(0.0); float total=0.0;
+                // 33-tap normalized Gaussian; tap spacing scales with sigma so
+                // very wide radii remain practical without a radius-sized loop.
+                for(int i=-16;i<=16;i++){
+                    float x=float(i)*max(sigma/5.333333,0.5);
+                    float weight=exp(-(x*x)/(2.0*sigma*sigma));
+                    sum+=texture(image,uv+axis*x)*weight; total+=weight;
+                }
+                fragColor=sum/max(total,0.00001);
                 return;
             }
             vec4 wide=texture(wideImage,uv);
