@@ -390,7 +390,7 @@ private object KineticGlowEffect {
         p("threshold","Glow Threshold",EcKind.PERCENT,60f,0f,100f,1),
         p("radius","Glow Radius",EcKind.PIXELS,10f,0f,1000f,1),
         p("intensity","Glow Intensity",EcKind.NUMBER,1f,0f,10f,2),
-        p("composite_original","Composite Original",EcKind.POPUP,1f,0f,2f,0,listOf("On Top","Behind","None")),
+        p("composite_original","Composite Original",EcKind.POPUP,0f,0f,2f,0,listOf("On Top","Behind","None")),
         p("operation","Glow Operation",EcKind.POPUP,10f,0f,38f,0,blend),
         p("dimensions","Glow Dimensions",EcKind.POPUP,0f,0f,2f,0,listOf("Horizontal and Vertical","Horizontal","Vertical")),
         p("colors","Glow Colors",EcKind.POPUP,0f,0f,2f,0,listOf("Original Colors","A & B Colors","Arbitrary Map")),
