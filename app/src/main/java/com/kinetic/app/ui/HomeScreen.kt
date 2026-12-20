@@ -131,7 +131,7 @@ fun HomeScreen(
         }
 
         AnimatedVisibility(visible = profileOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
-            ProfileScreen(username, authToken, onMenu = { showMenu = true })
+            ProfileScreen(username, authToken, onMenu = { showMenu = true }, onCreatePost = { profileOpen = false; communityOpen = true })
         }
 
         AnimatedVisibility(visible = communityOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
@@ -399,7 +399,7 @@ private fun DockItem(
 
 
 @Composable
-private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Unit) {
+private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Unit, onCreatePost: () -> Unit) {
  val context = LocalContext.current
  var status by remember { mutableStateOf("") }
  var displayName by remember { mutableStateOf("") }
@@ -485,7 +485,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
       }
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
        androidx.compose.material3.OutlinedButton(onClick = { editing = true; saveMessage = null }, modifier = Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(30.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303030)), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = HomeWhite)) { Text("Edit profile", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-       androidx.compose.material3.Button(onClick = { saveMessage = "Post creation is coming soon." }, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(30.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF087FF5))) { Text("Create post", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+       androidx.compose.material3.Button(onClick = onCreatePost, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(30.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF087FF5))) { Text("Create post", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
       }
      }
      Column(Modifier.fillMaxWidth().background(HomeBlack).padding(horizontal = 24.dp).padding(top = 20.dp)) {
