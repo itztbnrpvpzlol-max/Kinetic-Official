@@ -1,4 +1,5 @@
 package com.kinetic.app.ui
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.window.DialogProperties
 
 import android.net.Uri
@@ -156,6 +157,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     var previewExpanded by remember { mutableStateOf(false) }
     var previewHeight by remember { mutableFloatStateOf(210f) }
     var dockTool by remember { mutableStateOf("Select") }
+    var overlayH by remember { mutableIntStateOf(0) }
     var showToolPanel by remember { mutableStateOf(false) }
     var showCameraDialog by remember { mutableStateOf(false) }
     var pendingTextTool by remember { mutableStateOf<String?>(null) }
@@ -442,6 +444,19 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 TimelinePane(editor, Modifier.fillMaxSize())
             }
+            val panelOpen = !compactHeight && (if (activeLayer != null) (editVectorId != null || showPropertiesPanel || showToolPanel) else showShapePanel)
+            if (panelOpen) Spacer(Modifier.fillMaxWidth().height((overlayH / density).dp))
+
+        }
+        }
+        if (!previewExpanded) {
+            val activeLayer = editor.selected
+            Box(
+                Modifier.widthIn(max = 1440.dp).fillMaxSize().align(Alignment.Center).navigationBarsPadding(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+            Column(Modifier.fillMaxWidth().onSizeChanged { overlayH = it.height }, horizontalAlignment = Alignment.CenterHorizontally) {
+            if (activeLayer != null) AlightCutBar(editor, activeLayer)
             if (activeLayer != null) {
                 val vectorId = editVectorId
                 if (!compactHeight && vectorId != null) {
@@ -487,17 +502,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                     modifier = Modifier.fillMaxWidth().height(adaptivePanelHeight.dp)
                 )
             }
-
-        }
-        }
-        if (!previewExpanded) {
-            val activeLayer = editor.selected
-            Box(
-                Modifier.widthIn(max = 1440.dp).fillMaxSize().align(Alignment.Center).navigationBarsPadding(),
-                contentAlignment = Alignment.BottomCenter
-            ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (activeLayer != null) AlightCutBar(editor, activeLayer)
             FloatingEditingDock(
                 dockTool,
                 activeLayer != null,
@@ -1499,7 +1503,7 @@ private fun AlightCutBar(editor: EditorState, layer: Layer) {
     val inside = !beforeLayer && !afterLayer
     Row(
         Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Duplicate and Delete stay at the outside edges; timing actions stay grouped.
@@ -1538,6 +1542,8 @@ private fun CutAction(
 ) {
     Box(
         modifier.height(36.72.dp).clip(RoundedCornerShape(8.dp))
+            .background(KColors.Row)
+            .border(1.dp, KColors.Line, RoundedCornerShape(8.dp))
             .pointerInput(onClick, onLongClick) {
                 detectTapGestures(
                     onTap = { onClick() },
