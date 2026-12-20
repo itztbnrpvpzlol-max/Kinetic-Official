@@ -235,10 +235,18 @@ private fun CommunityPostCard(
     var following by remember(post.userId) { mutableStateOf(false) }
     var likes by remember(post.id) { mutableIntStateOf(post.likes) }
     var reposts by remember(post.id) { mutableIntStateOf(post.reposts) }
+    var avatarBitmap by remember(post.id) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(post.avatarUrl) {
+        val avatar = post.avatarUrl
+        avatarBitmap = if (avatar.isNullOrBlank()) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { URL(avatar).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
+        }
+    }
     Column(Modifier.fillMaxWidth().background(CommunityCard)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF303030)), contentAlignment = Alignment.Center) {
-                Text((post.displayName.ifBlank { post.username }).take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                if (avatarBitmap != null) Image(avatarBitmap!!.asImageBitmap(), contentDescription = "Profile picture", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                else Text((post.displayName.ifBlank { post.username }).take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
             }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(post.displayName.ifBlank { post.username }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
