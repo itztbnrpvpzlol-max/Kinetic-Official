@@ -94,8 +94,8 @@ class MainActivity : ComponentActivity() {
                             Thread {
                                 val result = authApi.me(token)
                                 runOnUiThread {
-                                    signedIn = result.success && result.user != null
-                                    if (!signedIn) sessionStore.clear()
+                                    signedIn = result.success && result.user != null || !result.unauthorized
+                                    if (result.unauthorized) sessionStore.clear()
                                     authChecked = true
                                 }
                             }.apply { name = "KineticSessionCheck"; start() }
