@@ -241,11 +241,14 @@ internal object GlowGpuRenderer {
         colorA:FloatArray,colorB:FloatArray,looping:Int,loops:Float,phaseDegrees:Float,midpoint:Float,
         composite:Int,operation:Int):Bitmap? {
         if(source.isRecycled||!init())return null
+        var allocatedTextures = IntArray(0)
+        var allocatedFramebuffers = IntArray(0)
         return try {
             check(EGL14.eglMakeCurrent(display,surface,surface,context))
             val w=source.width; val h=source.height
             val floatSource=source.config==Bitmap.Config.RGBA_F16
-            val tex=IntArray(6); val fbo=IntArray(5)
+            val tex=IntArray(6).also { allocatedTextures = it }
+            val fbo=IntArray(5).also { allocatedFramebuffers = it }
             GLES30.glGenTextures(6,tex,0); GLES30.glGenFramebuffers(5,fbo,0)
             fun texture(id:Int,internal:Int,type:Int,data:java.nio.Buffer?){
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,id)
@@ -315,6 +318,16 @@ internal object GlowGpuRenderer {
             GLES30.glDeleteFramebuffers(5,fbo,0);GLES30.glDeleteTextures(6,tex,0)
             EGL14.eglMakeCurrent(display,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT)
             out
-        }catch(_:Throwable){null}
+        }catch(_:Throwable){
+            runCatching {
+                if(display!=EGL14.EGL_NO_DISPLAY && context!=EGL14.EGL_NO_CONTEXT) {
+                    EGL14.eglMakeCurrent(display,surface,surface,context)
+                    if(allocatedFramebuffers.isNotEmpty())GLES30.glDeleteFramebuffers(allocatedFramebuffers.size,allocatedFramebuffers,0)
+                    if(allocatedTextures.isNotEmpty())GLES30.glDeleteTextures(allocatedTextures.size,allocatedTextures,0)
+                    EGL14.eglMakeCurrent(display,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT)
+                }
+            }
+            null
+        }
     }
 }
