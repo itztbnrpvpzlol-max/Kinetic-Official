@@ -43,13 +43,14 @@ internal object KineticCustomEffects {
         source: Bitmap,
         effects: List<EffectInstance>,
         time: Float,
-        frameRate: Float
+        frameRate: Float,
+        expandGlowBounds: Boolean = false
     ): Bitmap? {
         var current: Bitmap? = null
         for (effect in effects) {
             val base = current ?: source
             val next = when (effect.effectId) {
-                "kinetic.raster.glow" -> glow(base, effect, time)
+                "kinetic.raster.glow" -> glow(base, effect, time, expandGlowBounds)
                 "kinetic.raster.edge_colorize" -> edgeColorize(base, effect, time)
                 "kinetic.raster.psykoblobs" -> psykoBlobs(base, effect, time)
                 "kinetic.raster.blur_mocurves" -> blurMoCurves(base, effect, time, frameRate)
@@ -565,14 +566,16 @@ internal object KineticCustomEffects {
     }
 
     /** Kinetic-owned Glow: threshold extraction, separable Gaussian blur, remap and composite. */
-    private fun glow(source: Bitmap, effect: EffectInstance, time: Float): Bitmap? {
+    private fun glow(source: Bitmap, effect: EffectInstance, time: Float, expandBounds: Boolean = false): Bitmap? {
         if (source.isRecycled) return null
         val w = source.width
         val h = source.height
         val pixels = w.toLong() * h.toLong()
         if (pixels <= 0L || pixels > 4_000_000L) return null
-        val input = IntArray(pixels.toInt())
-        source.getPixels(input, 0, w, 0, 0, w, h)
+        val renderPixels = rw.toLong() * rh.toLong()
+        if (renderPixels <= 0L || renderPixels > 4_000_000L) { if (working !== source) working.recycle(); return null }
+        val input = IntArray(renderPixels.toInt())
+        working.getPixels(input, 0, rw, 0, 0, rw, rh)
         fun p(key: String, fallback: Float) = value(effect, key, time, fallback)
         fun color(group: String, component: String, fallback: Float) =
             p("$group.$component", fallback).coerceIn(0f, 1f)
@@ -581,6 +584,19 @@ internal object KineticCustomEffects {
         val threshold = p("threshold", 60f).coerceIn(0f, 100f) / 100f
         val radius = p("radius", 10f).coerceAtLeast(0f)
         val intensity = p("intensity", 1f).coerceAtLeast(0f)
+        val pad = if (expandBounds) (radius * 3f).roundToInt().coerceIn(0, 1024) else 0
+        val working = if (pad > 0) {
+            val ow = w.toLong() + pad * 2L
+            val oh = h.toLong() + pad * 2L
+            if (ow * oh > 4_000_000L) return null
+            runCatching {
+                Bitmap.createBitmap(ow.toInt(), oh.toInt(), Bitmap.Config.ARGB_8888).also { padded ->
+                    Canvas(padded).drawBitmap(source, pad.toFloat(), pad.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG))
+                }
+            }.getOrNull() ?: return null
+        } else source
+        val rw = working.width
+        val rh = working.height
         val dimensions = p("dimensions", 0f).roundToInt()
         val colorMode = p("colors", 0f).roundToInt()
         val operation = p("operation", 10f).roundToInt()
@@ -596,7 +612,7 @@ internal object KineticCustomEffects {
         // It keeps highlight extraction, both blur passes and compositing on the GPU.
         // If half-float render targets or GLES3 are unavailable, retain the CPU fallback.
         GlowGpuRenderer.render(
-            source = source,
+            source = working,
             threshold = threshold * 100f,
             radius = radius,
             intensity = intensity,
@@ -612,7 +628,7 @@ internal object KineticCustomEffects {
             midpoint = midpoint * 100f,
             composite = composite,
             operation = operation
-        )?.let { return it }
+         )?.let { if (working !== source) working.recycle(); return it }
 
         // Compatibility fallback for devices without a working GLES3 half-float target.
         // Extract a soft highlight matte. Unlike a hard cutoff this retains a smooth
@@ -750,8 +766,8 @@ internal object KineticCustomEffects {
         }
 
         val output = IntArray(input.size)
-        for (y in 0 until h) for (x in 0 until w) {
-            val i = y * w + x
+        for (y in 0 until rh) for (x in 0 until rw) {
+            val i = y * rw + x
             val original = input[i]
             val srcA = Color.alpha(original) / 255f
             val src = floatArrayOf(
@@ -813,7 +829,9 @@ internal object KineticCustomEffects {
                 (outRgb[2].coerceIn(0f, 1f) * 255f).roundToInt()
             )
         }
-        return runCatching { Bitmap.createBitmap(output, w, h, Bitmap.Config.ARGB_8888) }.getOrNull()
+        val result = runCatching { Bitmap.createBitmap(output, rw, rh, Bitmap.Config.ARGB_8888) }.getOrNull()
+        if (working !== source) working.recycle()
+        return result
     }
 
 }
