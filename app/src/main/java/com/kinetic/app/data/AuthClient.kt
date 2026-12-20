@@ -152,6 +152,15 @@ class KineticAuthApi {
         } finally { connection?.disconnect() }
     }
 
+    fun projectAccess(token:String,id:String):Boolean? {
+        var c:HttpURLConnection?=null
+        return try {
+            c=(URL(KineticApiConfig.BASE_URL.trimEnd("/")+"/v1/projects/"+id+"/access").openConnection() as HttpURLConnection).apply {
+                requestMethod="GET";connectTimeout=10000;readTimeout=15000;setRequestProperty("Authorization","Bearer "+token)
+            }
+            when(c.responseCode){200->true;403->false;else->null}
+        }catch(_:Exception){null}finally{c?.disconnect()}
+    }
     fun cloudProjects(token:String):List<CloudProject> {
         val c=(URL(KineticApiConfig.BASE_URL.trimEnd("/")+"/v1/projects").openConnection() as HttpURLConnection)
         try {
