@@ -90,6 +90,32 @@ class KineticAuthApi {
     fun publicProfile(username: String) =
         request("GET", "/v1/users/" + java.net.URLEncoder.encode(username, "UTF-8"), null, null)
 
+    fun uploadProfileImage(token: String, kind: String, context: Context, uri: android.net.Uri): AuthResult {
+        var connection: HttpURLConnection? = null
+        return try {
+            val mime = context.contentResolver.getType(uri) ?: "image/jpeg"
+            if (mime !in setOf("image/jpeg", "image/png", "image/webp")) return AuthResult(false, message = "Choose a JPG, PNG or WebP image.")
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return AuthResult(false, message = "Could not read image.")
+            if (bytes.size > 8 * 1024 * 1024) return AuthResult(false, message = "Images must be 8 MB or smaller.")
+            val boundary = "Kinetic-" + java.util.UUID.randomUUID().toString()
+            connection = (URL(KineticApiConfig.BASE_URL.trimEnd('/') + "/v1/users/me/" + kind).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"; connectTimeout = 30000; readTimeout = 60000; doOutput = true
+                setRequestProperty("Authorization", "Bearer " + token)
+                setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary)
+            }
+            connection.outputStream.use { out ->
+                out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"image\"; filename=\"profile-image\"\r\nContent-Type: " + mime + "\r\n\r\n").toByteArray())
+                out.write(bytes)
+                out.write(("\r\n--" + boundary + "--\r\n").toByteArray())
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val json = org.json.JSONObject(stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+            if (code !in 200..299) AuthResult(false, message = json.optString("error").ifBlank { "Upload failed (" + code + ")." })
+            else AuthResult(true, message = json.optString("imageUrl"))
+        } catch (e: Exception) { AuthResult(false, message = e.message ?: "Image upload failed.") }
+        finally { connection?.disconnect() }
+    }
     fun logout(token: String) { runCatching { request("POST", "/v1/auth/logout", JSONObject(), token) } }
 
     private fun post(path: String, body: JSONObject) = request("POST", path, body, null)
