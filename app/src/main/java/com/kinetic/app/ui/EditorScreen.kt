@@ -54,6 +54,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.scaleIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.layout.width
@@ -871,12 +876,40 @@ private fun FloatingEditingDock(
     }
     val shape = RoundedCornerShape(32.dp)
     val density = LocalDensity.current.density
+    var dockOpen by rememberSaveable { mutableStateOf(false) }
+    val spin = remember { Animatable(0f) }
+    val spinScope = rememberCoroutineScope()
+    var spinning by remember { mutableStateOf(false) }
+    LaunchedEffect(dockOpen) { if (!dockOpen) onDockBounds(0f, 0f, 0f, 0f) }
+    fun toggleDock() {
+        if (spinning) return
+        spinning = true
+        spinScope.launch {
+            try {
+                val dir = if (dockOpen) -1f else 1f
+                if (dockOpen) dockOpen = false
+                spin.animateTo(dir * 400f, tween(340, easing = FastOutSlowInEasing))
+                spin.animateTo(dir * 360f, spring(dampingRatio = 0.32f, stiffness = 280f, visibilityThreshold = 0.5f))
+                if (dir > 0f) dockOpen = true
+            } finally {
+                spin.snapTo(0f)
+                spinning = false
+            }
+        }
+    }
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
+        Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+        AnimatedVisibility(
+            visible = dockOpen,
+            modifier = Modifier.weight(1f),
+            enter = slideInHorizontally(spring(dampingRatio = 0.8f, stiffness = 380f)) { it } + fadeIn(tween(160)),
+            exit = slideOutHorizontally(tween(220)) { it } + fadeOut(tween(160))
+        ) {
         Row(
-            Modifier.widthIn(max = 720.dp).fillMaxWidth().height(64.dp)
+            Modifier.fillMaxWidth().height(64.dp)
                 .onGloballyPositioned { coordinates ->
                     onDockBounds(coordinates.positionOnScreen().x, coordinates.positionOnScreen().y, coordinates.size.width.toFloat(), coordinates.size.height.toFloat())
                 }
@@ -1045,16 +1078,22 @@ private fun FloatingEditingDock(
                     }
                 }
             }
-            Box(
-                Modifier.padding(start = 2.dp)
-                    .size(48.dp).clip(CircleShape)
-                    .background(KColors.Fab)
-                    .border(1.dp, KColors.Line, CircleShape)
-                    .clickable { onSelect(if (wheelOpen) "Close wheel" else "Open wheel") },
-                contentAlignment = Alignment.Center
-            ) {
-                KIcon(IconKind.PLUS, KColors.Text, Modifier.size(23.dp))
-            }
+        }
+        }
+        Box(
+            Modifier.padding(start = 8.dp)
+                .graphicsLayer { rotationZ = spin.value }
+                .size(48.dp).clip(CircleShape)
+                .background(KColors.Fab)
+                .border(1.dp, KColors.Line, CircleShape)
+                .combinedClickable(
+                    onClick = { toggleDock() },
+                    onLongClick = { onSelect(if (wheelOpen) "Close wheel" else "Open wheel") }
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            KIcon(IconKind.PLUS, KColors.Text, Modifier.size(23.dp))
+        }
         }
     }
 }
