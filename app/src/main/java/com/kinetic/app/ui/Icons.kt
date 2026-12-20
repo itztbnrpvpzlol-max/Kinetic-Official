@@ -53,7 +53,7 @@ private fun importedIcon(kind: IconKind): Int? = when (kind) {
     IconKind.MUSIC -> R.drawable.ic_k_audio_list
     IconKind.HOME -> R.drawable.ic_k_home
     IconKind.UNLOCK -> R.drawable.ic_k_unlock
-    IconKind.STAR -> R.drawable.ic_k_star
+    IconKind.EFFECTS -> R.drawable.ic_k_star
     IconKind.SLIDERS -> R.drawable.ic_k_switches
     IconKind.CAMERA -> R.drawable.ic_k_camera
     IconKind.COPY, IconKind.DUPLICATE -> R.drawable.ic_k_duplicate
