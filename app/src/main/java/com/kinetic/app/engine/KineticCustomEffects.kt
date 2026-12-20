@@ -777,63 +777,64 @@ internal object KineticCustomEffects {
             val i = y * rw + x
             val original = input[i]
             val srcA = Color.alpha(original) / 255f
-            val src = floatArrayOf(
-                Color.red(original) / 255f,
-                Color.green(original) / 255f,
-                Color.blue(original) / 255f
-            )
-            val glow = FloatArray(3)
-            var glowAlpha = 0f
-            for (ch in 0..3) {
-                val tightValue = sample(tight, x, y, ch)
-                val wideValue = sample(wide, x, y, ch)
-                val combined = (tightValue * 0.72f + wideValue * 0.88f) * intensity
-                if (ch < 3) glow[ch] = combined
-                else glowAlpha = (combined * 1.35f).coerceIn(0f, 1f)
-            }
+            val sr = Color.red(original) / 255f
+            val sg = Color.green(original) / 255f
+            val sb = Color.blue(original) / 255f
+            var gr = (sample(tight, x, y, 0) * 0.72f + sample(wide, x, y, 0) * 0.88f) * intensity
+            var gg = (sample(tight, x, y, 1) * 0.72f + sample(wide, x, y, 1) * 0.88f) * intensity
+            var gb = (sample(tight, x, y, 2) * 0.72f + sample(wide, x, y, 2) * 0.88f) * intensity
+            var glowAlpha = ((sample(tight, x, y, 3) * 0.72f + sample(wide, x, y, 3) * 0.88f) * intensity * 1.35f).coerceIn(0f, 1f)
             if (colorMode == 1) {
-                val ramp = remapColor((0.2126f * glow[0] + 0.7152f * glow[1] + 0.0722f * glow[2]).coerceIn(0f, 1f))
-                for (ch in 0..2) glow[ch] = ramp[ch]
+                val l = (0.2126f * gr + 0.7152f * gg + 0.0722f * gb).coerceIn(0f, 1f)
+                var t = l
+                if (looping != 0) {
+                    val q = t * loops + phase
+                    val f = q - floor(q)
+                    t = when (looping) { 1 -> f; 2 -> 1f - f; 3 -> 1f - abs(2f*f-1f); 4 -> abs(2f*f-1f); else -> t }
+                }
+                val u = if (t < midpoint) 0.5f*t/midpoint else 0.5f+0.5f*(t-midpoint)/(1f-midpoint)
+                gr = colorB[0] + (colorA[0]-colorB[0])*u
+                gg = colorB[1] + (colorA[1]-colorB[1])*u
+                gb = colorB[2] + (colorA[2]-colorB[2])*u
+            } else if (colorMode == 2) {
+                // Arbitrary Map remains an optional LUT mode; retain source glow
+                // colors until an actual LUT input is connected.
+                gr = sample(tight, x, y, 0) * intensity
+                gg = sample(tight, x, y, 1) * intensity
+                gb = sample(tight, x, y, 2) * intensity
             }
-
-            val blendRgb = FloatArray(3)
-            for (ch in 0..2) blendRgb[ch] = blend(src[ch], glow[ch])
-            val glowOnly = colorMode == 1 || colorMode == 2
-            if (glowOnly && colorMode == 2) {
-                // Arbitrary Map is a reserved LUT input mode; without a supplied LUT,
-                // retain original highlight colors rather than silently substituting A/B.
-                for (ch in 0..2) glow[ch] = sample(tight, x, y, ch) * intensity
-            }
-
-            // Alpha-correct stacking: Behind means the glow sits below the original;
-            // On Top means the glow is composited above it. None returns only the glow.
-            val outRgb = FloatArray(3)
+            val br = blend(sr, gr)
+            val bg = blend(sg, gg)
+            val bb = blend(sb, gb)
             val outAlpha: Float
+            val outR: Float
+            val outG: Float
+            val outB: Float
             when (composite) {
                 2 -> {
                     outAlpha = glowAlpha
-                    for (ch in 0..2) outRgb[ch] = if (outAlpha > 0f) glow[ch] else 0f
+                    outR = gr; outG = gg; outB = gb
                 }
                 0 -> {
                     outAlpha = srcA + glowAlpha * (1f - srcA)
-                    for (ch in 0..2) {
-                        val premul = src[ch] * srcA + blendRgb[ch] * glowAlpha * (1f - srcA)
-                        outRgb[ch] = if (outAlpha > 0f) premul / outAlpha else 0f
-                    }
+                    val remain = if (outAlpha > 0f) 1f / outAlpha else 0f
+                    outR = (sr*srcA + br*glowAlpha*(1f-srcA))*remain
+                    outG = (sg*srcA + bg*glowAlpha*(1f-srcA))*remain
+                    outB = (sb*srcA + bb*glowAlpha*(1f-srcA))*remain
                 }
                 else -> {
                     outAlpha = glowAlpha + srcA * (1f - glowAlpha)
-                    for (ch in 0..2) {
-                        val premul = blendRgb[ch] * glowAlpha + src[ch] * srcA * (1f - glowAlpha)
-                        outRgb[ch] = if (outAlpha > 0f) premul / outAlpha else 0f
-                    }
+                    val remain = if (outAlpha > 0f) 1f / outAlpha else 0f
+                    outR = (br*glowAlpha + sr*srcA*(1f-glowAlpha))*remain
+                    outG = (bg*glowAlpha + sg*srcA*(1f-glowAlpha))*remain
+                    outB = (bb*glowAlpha + sb*srcA*(1f-glowAlpha))*remain
                 }
             }
             output[i] = Color.argb(
                 (outAlpha.coerceIn(0f, 1f) * 255f).roundToInt(),
-                (outRgb[0].coerceIn(0f, 1f) * 255f).roundToInt(),
-                (outRgb[1].coerceIn(0f, 1f) * 255f).roundToInt(),
-                (outRgb[2].coerceIn(0f, 1f) * 255f).roundToInt()
+                (outR.coerceIn(0f, 1f) * 255f).roundToInt(),
+                (outG.coerceIn(0f, 1f) * 255f).roundToInt(),
+                (outB.coerceIn(0f, 1f) * 255f).roundToInt()
             )
         }
         val result = runCatching { Bitmap.createBitmap(output, rw, rh, Bitmap.Config.ARGB_8888) }.getOrNull()
