@@ -1,6 +1,7 @@
 package com.kinetic.app.engine
 
 import android.graphics.Bitmap
+import android.graphics.ColorSpace
 import android.opengl.EGL14
 import android.opengl.EGLExt
 import android.opengl.GLES30
@@ -38,6 +39,7 @@ internal object GlowGpuRenderer {
         uniform sampler2D wideImage;
         uniform vec2 texel;
         uniform int passType;
+        uniform int srgbInput;
         uniform int basedOnAlpha;
         uniform int horizontal;
         uniform float threshold;
@@ -53,6 +55,16 @@ internal object GlowGpuRenderer {
         uniform int compositeMode;
         uniform int blendMode;
         float lum(vec3 c){ return dot(c,vec3(0.2126,0.7152,0.0722)); }
+        vec3 toLinear(vec3 c){
+            vec3 lo=c/12.92;
+            vec3 hi=pow(max((c+0.055)/1.055,vec3(0.0)),vec3(2.4));
+            return mix(hi,lo,lessThanEqual(c,vec3(0.04045)));
+        }
+        vec3 toSrgb(vec3 c){
+            vec3 lo=c*12.92;
+            vec3 hi=1.055*pow(max(c,vec3(0.0)),vec3(1.0/2.4))-0.055;
+            return mix(hi,lo,lessThanEqual(c,vec3(0.0031308)));
+        }
         float remap(float t){
             if(looping!=0){
                 float q=t*loops+phase;
@@ -113,10 +125,12 @@ internal object GlowGpuRenderer {
             vec4 src=texture(image,uv);
             if(passType==0){
                 float a=src.a;
-                float v=basedOnAlpha==1?a:max(max(src.r,src.g),src.b);
+                vec3 straight=a>0.00001?src.rgb/a:vec3(0.0);
+                vec3 linearRgb=srgbInput==1?toLinear(straight):straight;
+                float v=basedOnAlpha==1?a:max(max(linearRgb.r,linearRgb.g),linearRgb.b);
                 float knee=0.12;
                 float m=threshold<=0.0?1.0:(threshold>=1.0?step(0.999,v):smoothstep(threshold-knee*0.5,threshold+knee*0.5,v));
-                fragColor=vec4(src.rgb*m*a,m*a);
+                fragColor=vec4(linearRgb*m*a,m*a);
                 return;
             }
             if(passType==1||passType==2){
@@ -142,8 +156,10 @@ internal object GlowGpuRenderer {
                 glow=mix(colorB,colorA,u);
             }
             vec4 original=texture(originalImage,uv);
-            vec3 result=blend(original.rgb,glow);
-            float baseLuma=lum(original.rgb);
+            vec3 originalStraight=original.a>0.00001?original.rgb/original.a:vec3(0.0);
+            if(srgbInput==1)originalStraight=toLinear(originalStraight);
+            vec3 result=blend(originalStraight,glow);
+            float baseLuma=lum(originalStraight);
             if(blendMode==33)glowA*=original.a;
             if(blendMode==34)glowA*=baseLuma;
             if(blendMode==35)glowA*=1.0-original.a;
@@ -158,12 +174,16 @@ internal object GlowGpuRenderer {
             if(compositeMode==2){ fragColor=vec4(glow,glowA); return; }
             if(compositeMode==0){
                 float a=original.a+glowA*(1.0-original.a);
-                vec3 p=original.rgb*original.a+result*glowA*(1.0-original.a);
-                fragColor=vec4(a>0.0?p/a:vec3(0.0),a);
+                vec3 p=originalStraight*original.a+result*glowA*(1.0-original.a);
+                vec3 straight=a>0.0?p/a:vec3(0.0);
+                if(srgbInput==1)straight=toSrgb(straight);
+                fragColor=vec4(straight*a,a);
             }else{
                 float a=glowA+original.a*(1.0-glowA);
-                vec3 p=result*glowA+original.rgb*original.a*(1.0-glowA);
-                fragColor=vec4(a>0.0?p/a:vec3(0.0),a);
+                vec3 p=result*glowA+originalStraight*original.a*(1.0-glowA);
+                vec3 straight=a>0.0?p/a:vec3(0.0);
+                if(srgbInput==1)straight=toSrgb(straight);
+                fragColor=vec4(straight*a,a);
             }
         }
     """
@@ -257,7 +277,9 @@ internal object GlowGpuRenderer {
                 GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP,0,4)
             }
             GLES30.glUniform2f(GLES30.glGetUniformLocation(program,"texel"),1f/w,1f/h)
-            uni1("basedOnAlpha",if(basedOnAlpha)1 else 0);unif("threshold",threshold/100f)
+            uni1("basedOnAlpha",if(basedOnAlpha)1 else 0)
+            uni1("srgbInput",if(source.colorSpace?.isSrgb == true)1 else 0)
+            unif("threshold",threshold/100f)
             unif("radius",max(0.0f,radius))
             unif("intensity",intensity);uni1("colorMode",colorMode);uni1("looping",looping)
             unif("loops",loops);unif("phase",phaseDegrees/360f);unif("midpoint",midpoint/100f)
