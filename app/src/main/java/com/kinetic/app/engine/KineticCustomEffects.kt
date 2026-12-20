@@ -642,33 +642,14 @@ internal object KineticCustomEffects {
             operation = operation
          )?.let { if (working !== source) working.recycle(); return it }
 
-        // Compatibility fallback for devices without a working GLES3 half-float target.
-        // Extract a soft highlight matte. Unlike a hard cutoff this retains a smooth
-        // transition around the threshold, which is essential for a convincing halo.
-        val highlights = FloatArray(input.size * 4)
-        for (i in input.indices) {
-            val c = input[i]
-            val a = Color.alpha(c) / 255f
-            val r = Color.red(c) / 255f
-            val g = Color.green(c) / 255f
-            val b = Color.blue(c) / 255f
-            val level = if (basedOnAlpha) a else max(r, max(g, b))
-            val knee = 0.12f
-            val t = if (threshold <= 0f) 1f else {
-                val x = ((level - threshold) / knee + 0.5f).coerceIn(0f, 1f)
-                x * x * (3f - 2f * x)
-            }
-            val m = t * a
-            val o = i * 4
-            highlights[o] = r * m
-            highlights[o + 1] = g * m
-            highlights[o + 2] = b * m
-            highlights[o + 3] = m
-        }
-
-        // A two-scale bloom gives the tight luminous edge plus the soft outer spill
-        // seen in After Effects, instead of a single flat blur that looks like a shadow.
-        val scale = max(1, (radius / 18f).roundToInt())
+        // Compatibility fallback for devices without floating-point render targets.
+        // Work at a bounded resolution and extract highlights while downsampling.
+        // This avoids allocating a full-resolution four-channel FloatArray (64 MB at
+        // 4 MP) before allocating the blur buffers, which caused OOM on lower-memory phones.
+        val scale = max(
+            max(1, (radius / 18f).roundToInt()),
+            kotlin.math.ceil(kotlin.math.sqrt(renderPixels / 500_000.0)).toInt()
+        )
         val sw = max(1, (rw + scale - 1) / scale)
         val sh = max(1, (rh + scale - 1) / scale)
         fun downsample(): FloatArray {
@@ -681,8 +662,22 @@ internal object KineticCustomEffects {
                 val dst = (y * sw + x) * 4
                 var samples = 0
                 for (sy in y0 until y1) for (sx in x0 until x1) {
-                    val src = (sy * rw + sx) * 4
-                    for (ch in 0..3) result[dst + ch] += highlights[src + ch]
+                    val c = input[sy * rw + sx]
+                    val a = Color.alpha(c) / 255f
+                    val r = Color.red(c) / 255f
+                    val g = Color.green(c) / 255f
+                    val b = Color.blue(c) / 255f
+                    val level = if (basedOnAlpha) a else max(r, max(g, b))
+                    val knee = 0.12f
+                    val t = if (threshold <= 0f) 1f else {
+                        val v = ((level - threshold) / knee + 0.5f).coerceIn(0f, 1f)
+                        v * v * (3f - 2f * v)
+                    }
+                    val m = t * a
+                    result[dst] += r * m
+                    result[dst + 1] += g * m
+                    result[dst + 2] += b * m
+                    result[dst + 3] += m
                     samples++
                 }
                 if (samples > 0) for (ch in 0..3) result[dst + ch] /= samples.toFloat()
