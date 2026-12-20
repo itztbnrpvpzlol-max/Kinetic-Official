@@ -20,6 +20,7 @@ object KineticApiConfig {
 }
 
 data class KineticBadge(val id: String, val name: String, val assetUrl: String)
+data class CloudProject(val id:String,val name:String,val updatedAt:Long)
 
 data class KineticUser(
     val id: String, val email: String, val username: String,
@@ -151,6 +152,26 @@ class KineticAuthApi {
         } finally { connection?.disconnect() }
     }
 
+    fun cloudProjects(token:String):List<CloudProject> {
+        val c=(URL(KineticApiConfig.BASE_URL.trimEnd("/")+"/v1/projects").openConnection() as HttpURLConnection)
+        try {
+            c.requestMethod="GET";c.connectTimeout=20000;c.readTimeout=30000
+            c.setRequestProperty("Authorization","Bearer "+token)
+            val json=JSONObject(c.inputStream.bufferedReader().use{it.readText()})
+            val array=json.optJSONArray("projects")?:org.json.JSONArray()
+            return (0 until array.length()).map{array.getJSONObject(it).let{p->CloudProject(p.optString("id"),p.optString("name"),runCatching{java.time.Instant.parse(p.optString("updatedAt")).toEpochMilli()}.getOrDefault(0L))}}
+        }finally{c.disconnect()}
+    }
+    fun downloadCloudProject(token:String,id:String,target:File):Boolean {
+        var c:HttpURLConnection?=null
+        return try {
+            c=(URL(KineticApiConfig.BASE_URL.trimEnd("/")+"/v1/projects/"+id+"/package").openConnection() as HttpURLConnection).apply { requestMethod="GET";connectTimeout=20000;readTimeout=180000;setRequestProperty("Authorization","Bearer "+token) }
+            if(c.responseCode !in 200..299) error("Cloud download failed ("+c.responseCode+").")
+            c.inputStream.use{input->target.outputStream().buffered().use{input.copyTo(it)}}
+            true
+        }catch(e:Exception){target.delete();false}
+        finally{c?.disconnect()}
+    }
     fun logout(token: String) { runCatching { request("POST", "/v1/auth/logout", JSONObject(), token) } }
 
     private fun post(path: String, body: JSONObject) = request("POST", path, body, null)
