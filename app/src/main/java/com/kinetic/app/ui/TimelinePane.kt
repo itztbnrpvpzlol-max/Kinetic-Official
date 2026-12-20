@@ -240,9 +240,9 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
             Column(Modifier.width(leftW + contentW).fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth().height(30.dp)) {
                     Box(
-                        Modifier.width(leftW).fillMaxHeight().clipToBounds()
+                        Modifier.width(leftW).fillMaxHeight()
                             .graphicsLayer { translationX = hScroll.value.toFloat() }
-                            .zIndex(1f)
+                            .zIndex(1f).clipToBounds()
                             .background(KColors.Bg),
                         contentAlignment = Alignment.CenterStart
                     ) {
@@ -298,40 +298,6 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                     }
                 }
                 }
-            }
-        }
-        // Center the grabber on the actual layer stack instead of stretching it down the pane.
-        val layerStackHeight = editor.layers.sumOf { layer ->
-            40.0 +
-                (if (layer.id == editor.selectedId) (
-                    (if (layer.p(PropId.POS_X).keys.isNotEmpty() || layer.p(PropId.POS_Y).keys.isNotEmpty()) 1 else 0) +
-                    (if (layer.scaleLinked && (layer.p(PropId.SCALE_X).keys.isNotEmpty() || layer.p(PropId.SCALE_Y).keys.isNotEmpty())) 1 else 0) +
-                    layer.props.entries.count { (id, prop) ->
-                        id !in setOf(PropId.POS_X, PropId.POS_Y, PropId.POS_Z) &&
-                            !(layer.scaleLinked && (id == PropId.SCALE_X || id == PropId.SCALE_Y)) &&
-                            prop.keys.isNotEmpty()
-                    } +
-                    layer.effectStack.sumOf { effect ->
-                        effect.parameterKeys.values.count { it.isNotEmpty() }
-                    }
-                ) * 28.0 else 0.0) +
-                (if (layer.parentId != null) 20.0 else 0.0)
-        }.toFloat()
-        val handleTop = (60f + layerStackHeight / 2f - 17f)
-            .coerceIn(30f, (paneH / dens - 34f).coerceAtLeast(30f))
-        if (editor.layers.isNotEmpty() && !railCollapsed) {
-            Box(
-                Modifier.offset(x = leftW - 4.dp, y = handleTop.dp).width(8.dp).height(34.dp)
-                    .pointerInput(maxLeftWidth, dens) {
-                        detectHorizontalDragGestures { change, drag ->
-                            change.consume()
-                            leftWidth = (leftWidth + drag / dens).coerceIn(124f, maxLeftWidth)
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Box(Modifier.fillMaxHeight().width(2.dp).background(KColors.Line))
-                Box(Modifier.width(4.dp).height(34.dp).clip(RoundedCornerShape(4.dp)).background(KColors.Muted))
             }
         }
         val hitTime by remember { derivedStateOf { editor.beatMarkers.firstOrNull { kotlin.math.abs(it - editor.time) <= editor.frame / 2f } } }
@@ -536,8 +502,8 @@ private fun LayerRow(
                 .background(if (selected) KColors.RowSel else KColors.Row)
         ) {
             Row(
-                Modifier.width(leftW).fillMaxHeight().clipToBounds()
-                    .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f)
+                Modifier.width(leftW).fillMaxHeight()
+                    .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f).clipToBounds()
                     .background(if (selected) KColors.RowSel else KColors.Row),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -704,8 +670,8 @@ private fun KeyframeTrackRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.width(leftW).fillMaxHeight().clipToBounds()
-                .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f)
+            Modifier.width(leftW).fillMaxHeight()
+                .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f).clipToBounds()
                 .background(KColors.Bg).padding(start = 12.dp),
             contentAlignment = Alignment.CenterStart
         ) {
@@ -813,8 +779,8 @@ private fun EffectKeyframeTrackRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.width(leftW).fillMaxHeight().clipToBounds()
-                .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f)
+            Modifier.width(leftW).fillMaxHeight()
+                .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f).clipToBounds()
                 .background(KColors.Bg).padding(start = 12.dp),
             contentAlignment = Alignment.CenterStart
         ) {
