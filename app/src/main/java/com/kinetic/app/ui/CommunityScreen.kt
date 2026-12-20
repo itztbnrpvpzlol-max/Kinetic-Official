@@ -68,7 +68,7 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
                     val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
                     val kind = mime.substringBefore("/")
                     if (kind !in setOf("image", "video", "audio")) error("Choose an image, video or audio file.")
-                    val file = File(context.cacheDir, "community-upload-\${System.nanoTime()}")
+                    val file = File(context.cacheDir, "community-upload-${System.nanoTime()}")
                     context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } } ?: error("Cannot read selected file.")
                     val uploaded = api.uploadMedia(token, file, mime)
                     file.delete()
@@ -139,7 +139,7 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
                     onDownload = { post ->
                         val projectId = post.projectId ?: return@CommunityPostCard
                         Thread {
-                            val file = File(context.cacheDir, "shared-\${projectId}.kpkg")
+                            val file = File(context.cacheDir, "shared-${projectId}.kpkg")
                             val result = api.downloadProjectPackage(token, post.id, file)
                             if (result.success) {
                                 val store = ProjectStore(context)
@@ -190,7 +190,7 @@ private fun CommunityPostCard(
             }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(post.displayName.ifBlank { post.username }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text("@\${post.username}", color = CommunityMuted, fontSize = 12.sp)
+                Text("@${post.username}", color = CommunityMuted, fontSize = 12.sp)
             }
             if (post.userId.isNotBlank() && post.username != username) {
                 Text(if (following) "Following" else "Follow", color = CommunityBlue, fontSize = 13.sp,
@@ -219,13 +219,13 @@ private fun CommunityPostCard(
                     liked = !liked; likes += if (liked) 1 else -1
                     Thread { api.like(token, post.id, liked) }.apply { name = "KineticPostLike"; start() }
                 })
-            Text("\$likes", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp, end = 18.dp))
+            Text("$likes", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp, end = 18.dp))
             Text("▢", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable(onClick = onComment))
-            Text("\${post.comments}", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp, end = 18.dp))
+            Text("${post.comments}", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp, end = 18.dp))
             Text("↻", color = Color.White, fontSize = 25.sp, modifier = Modifier.clickable {
                 reposts++; Thread { api.repost(token, post.id) }.apply { name = "KineticPostRepost"; start() }
             })
-            Text("\$reposts", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp))
+            Text("$reposts", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp))
         }
     }
 }
