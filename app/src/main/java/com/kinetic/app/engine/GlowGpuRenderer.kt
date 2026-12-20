@@ -97,7 +97,7 @@ internal object GlowGpuRenderer {
             if(blendMode==20)return mix(clamp(b+2.0*g-1.0,0.0,1.0),clamp(b+2.0*(g-0.5),0.0,1.0),step(vec3(0.5),g));
             if(blendMode==21)return mix(min(b,2.0*g),max(b,2.0*g-1.0),step(vec3(0.5),g));
             if(blendMode==22)return step(vec3(1.0),b+g);
-            if(blendMode==23)return abs(b-g);
+            if(blendMode==23)return step(vec3(1.0),b+g);
             if(blendMode==24)return abs(b-g);
             if(blendMode==25)return b+g-2.0*b*g;
             if(blendMode==26)return b+g-2.0*b*g;
@@ -143,6 +143,18 @@ internal object GlowGpuRenderer {
             }
             vec4 original=texture(originalImage,uv);
             vec3 result=blend(original.rgb,glow);
+            float baseLuma=lum(original.rgb);
+            if(blendMode==33)glowA*=original.a;
+            if(blendMode==34)glowA*=baseLuma;
+            if(blendMode==35)glowA*=1.0-original.a;
+            if(blendMode==36)glowA*=1.0-baseLuma;
+            if(blendMode==2||blendMode==3){
+                float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
+                float coverage=blendMode==2?step(0.5,n):step(0.5,fract(n*17.0));
+                glowA*=coverage;
+            }
+            if(blendMode==37)glowA=min(1.0,original.a+glowA);
+            if(blendMode==38)glow*=original.rgb;
             if(compositeMode==2){ fragColor=vec4(glow,glowA); return; }
             if(compositeMode==0){
                 float a=original.a+glowA*(1.0-original.a);
