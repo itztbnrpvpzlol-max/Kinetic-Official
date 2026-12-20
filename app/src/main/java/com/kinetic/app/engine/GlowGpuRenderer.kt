@@ -191,10 +191,18 @@ internal object GlowGpuRenderer {
             if(blendMode==38)result=glow*original.rgb;
             if(compositeMode==2){ vec3 only=srgbInput==1?toSrgb(glow):glow; fragColor=vec4(only*glowA,glowA); return; }
             if(compositeMode==0){
-                // On Top: the glow is composited over the source glyphs as well
-                // as the surrounding transparent pixels.
-                float a=glowA+original.a*(1.0-glowA);
-                vec3 p=result*glowA+originalStraight*original.a*(1.0-glowA);
+                // Deep Glow / On Top: explicitly illuminate the source pixels.
+                // The previous path only mixed a blurred glow layer over the
+                // source, so opaque text stayed visually flat while the halo
+                // appeared mostly outside/behind it. Build a separate luminous
+                // core from the original layer and the extracted emission.
+                float innerMix=clamp(0.30+intensity*0.12,0.30,0.72);
+                vec3 innerLit=mix(originalStraight,glow,innerMix);
+                innerLit=mix(innerLit,vec3(1.0),clamp(core*0.78,0.0,0.86));
+                // Preserve the original alpha inside the layer; only the
+                // uncovered pixels receive the expanded outer halo.
+                float a=original.a+glowA*(1.0-original.a);
+                vec3 p=innerLit*original.a+glow*glowA*(1.0-original.a);
                 vec3 straight=a>0.0?p/a:vec3(0.0);
                 if(srgbInput==1)straight=toSrgb(straight);
                 fragColor=vec4(straight*a,a);
