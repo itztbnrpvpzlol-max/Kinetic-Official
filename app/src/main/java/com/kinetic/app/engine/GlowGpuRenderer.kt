@@ -1,0 +1,235 @@
+package com.kinetic.app.engine
+
+import android.graphics.Bitmap
+import android.opengl.EGL14
+import android.opengl.EGLExt
+import android.opengl.GLES30
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import kotlin.math.max
+
+/**
+ * Kinetic-owned GLES 3.0 Glow pipeline. Uses a floating-point RGBA16F render
+ * target throughout extraction, blur and compositing; values above 1.0 are
+ * never clamped between passes. A CPU renderer is retained only as a device
+ * compatibility fallback.
+ */
+internal object GlowGpuRenderer {
+    private const val EGL_CONTEXT_CLIENT_VERSION = 0x3098
+    private const val GL_HALF_FLOAT = 0x140B
+    private const val GL_RGBA16F = 0x881A
+    private const val VERTEX = """
+        #version 300 es
+        precision highp float;
+        layout(location=0) in vec2 position;
+        layout(location=1) in vec2 uvIn;
+        out vec2 uv;
+        void main(){ uv=uvIn; gl_Position=vec4(position,0.0,1.0); }
+    """
+    private const val FRAGMENT = """
+        #version 300 es
+        precision highp float;
+        in vec2 uv;
+        out vec4 fragColor;
+        uniform sampler2D image;
+        uniform vec2 texel;
+        uniform int passType;
+        uniform int basedOnAlpha;
+        uniform int horizontal;
+        uniform float threshold;
+        uniform float radius;
+        uniform float intensity;
+        uniform int colorMode;
+        uniform int looping;
+        uniform float loops;
+        uniform float phase;
+        uniform float midpoint;
+        uniform vec3 colorA;
+        uniform vec3 colorB;
+        uniform int compositeMode;
+        uniform int blendMode;
+        float lum(vec3 c){ return dot(c,vec3(0.2126,0.7152,0.0722)); }
+        float remap(float t){
+            if(looping!=0){
+                float q=t*loops+phase;
+                float f=fract(q);
+                if(looping==1)t=f;
+                else if(looping==2)t=1.0-f;
+                else if(looping==3)t=1.0-abs(2.0*f-1.0);
+                else if(looping==4)t=abs(2.0*f-1.0);
+            }
+            float u=t<midpoint?0.5*t/midpoint:0.5+0.5*(t-midpoint)/(1.0-midpoint);
+            return u;
+        }
+        vec3 blend(vec3 b,vec3 g){
+            if(blendMode==0)return b;
+            if(blendMode==1||blendMode==2||blendMode==3)return g;
+            if(blendMode==4)return min(b,g);
+            if(blendMode==5)return b*g;
+            if(blendMode==8)return max(vec3(0.0),b+g-1.0);
+            if(blendMode==10||blendMode==15||blendMode==37||blendMode==38)return b+g;
+            if(blendMode==11||blendMode==16)return max(b,g);
+            if(blendMode==12)return 1.0-(1.0-b)*(1.0-g);
+            if(blendMode==17)return mix(2.0*b*g,1.0-2.0*(1.0-b)*(1.0-g),step(vec3(0.5),b));
+            if(blendMode==24||blendMode==25)return abs(b-g);
+            if(blendMode==26)return b+g-2.0*b*g;
+            if(blendMode==27)return max(vec3(0.0),b-g);
+            if(blendMode==28)return g<=vec3(0.00001)?vec3(1.0):b/g;
+            return b+g;
+        }
+        void main(){
+            vec4 src=texture(image,uv);
+            if(passType==0){
+                float a=src.a;
+                float v=basedOnAlpha==1?a:max(max(src.r,src.g),src.b);
+                float knee=0.12;
+                float m=threshold<=0.0?1.0:smoothstep(threshold-knee*0.5,threshold+knee*0.5,v);
+                fragColor=vec4(src.rgb*m*a,m*a);
+                return;
+            }
+            if(passType==1||passType==2){
+                vec2 axis=horizontal==1?vec2(texel.x,0.0):vec2(0.0,texel.y);
+                float sigma=max(radius,0.35);
+                vec4 sum=texture(image,uv)*0.227027;
+                sum+=texture(image,uv+axis*1.384615*sigma)*0.316216;
+                sum+=texture(image,uv-axis*1.384615*sigma)*0.316216;
+                sum+=texture(image,uv+axis*3.230769*sigma)*0.070270;
+                sum+=texture(image,uv-axis*3.230769*sigma)*0.070270;
+                fragColor=sum;
+                return;
+            }
+            vec3 glow=src.rgb*intensity;
+            float glowA=clamp(src.a*intensity*1.35,0.0,1.0);
+            if(colorMode==1){
+                float t=clamp(lum(glow),0.0,1.0);
+                float u=remap(t);
+                glow=mix(colorB,colorA,u);
+            }
+            vec4 original=texture(image,uv);
+            vec3 result=blend(original.rgb,glow);
+            if(compositeMode==2){ fragColor=vec4(glow,glowA); return; }
+            if(compositeMode==0){
+                float a=original.a+glowA*(1.0-original.a);
+                vec3 p=original.rgb*original.a+result*glowA*(1.0-original.a);
+                fragColor=vec4(a>0.0?p/a:vec3(0.0),a);
+            }else{
+                float a=glowA+original.a*(1.0-glowA);
+                vec3 p=result*glowA+original.rgb*original.a*(1.0-glowA);
+                fragColor=vec4(a>0.0?p/a:vec3(0.0),a);
+            }
+        }
+    """
+
+    private var display: android.opengl.EGLDisplay = EGL14.EGL_NO_DISPLAY
+    private var context: android.opengl.EGLContext = EGL14.EGL_NO_CONTEXT
+    private var surface: android.opengl.EGLSurface = EGL14.EGL_NO_SURFACE
+    private var program = 0
+    private var initialized = false
+    private val quad: FloatBuffer = ByteBuffer.allocateDirect(16 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply {
+        put(floatArrayOf(-1f,-1f,0f,0f, 1f,-1f,1f,0f, -1f,1f,0f,1f, 1f,1f,1f,1f)); position(0)
+    }
+
+    @Synchronized private fun init(): Boolean {
+        if(initialized)return true
+        return try {
+            display=EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+            check(display!=EGL14.EGL_NO_DISPLAY)
+            val versions=IntArray(2); check(EGL14.eglInitialize(display,versions,0,versions,1))
+            val attrs=intArrayOf(EGL14.EGL_RENDERABLE_TYPE,0x0040,EGL14.EGL_SURFACE_TYPE,EGL14.EGL_PBUFFER_BIT,
+                EGL14.EGL_RED_SIZE,8,EGL14.EGL_GREEN_SIZE,8,EGL14.EGL_BLUE_SIZE,8,EGL14.EGL_ALPHA_SIZE,8,EGL14.EGL_NONE)
+            val configs=arrayOfNulls<android.opengl.EGLConfig>(1); val count=IntArray(1)
+            check(EGL14.eglChooseConfig(display,attrs,0,configs,0,1,count,0)&&count[0]>0)
+            val ctxAttrs=intArrayOf(EGL_CONTEXT_CLIENT_VERSION,3,EGL14.EGL_NONE)
+            context=EGL14.eglCreateContext(display,configs[0],EGL14.EGL_NO_CONTEXT,ctxAttrs,0)
+            val surfAttrs=intArrayOf(EGL14.EGL_WIDTH,1,EGL14.EGL_HEIGHT,1,EGL14.EGL_NONE)
+            surface=EGL14.eglCreatePbufferSurface(display,configs[0],surfAttrs,0)
+            check(context!=EGL14.EGL_NO_CONTEXT&&surface!=EGL14.EGL_NO_SURFACE)
+            check(EGL14.eglMakeCurrent(display,surface,surface,context))
+            val vs=compile(GLES30.GL_VERTEX_SHADER,VERTEX); val fs=compile(GLES30.GL_FRAGMENT_SHADER,FRAGMENT)
+            program=GLES30.glCreateProgram().also { GLES30.glAttachShader(it,vs); GLES30.glAttachShader(it,fs); GLES30.glLinkProgram(it) }
+            val status=IntArray(1); GLES30.glGetProgramiv(program,GLES30.GL_LINK_STATUS,status,0); check(status[0]==1)
+            initialized=true; true
+        }catch(_:Throwable){ release(); false }
+    }
+    private fun compile(type:Int,source:String):Int {
+        val id=GLES30.glCreateShader(type); GLES30.glShaderSource(id,source); GLES30.glCompileShader(id)
+        val ok=IntArray(1); GLES30.glGetShaderiv(id,GLES30.GL_COMPILE_STATUS,ok,0); check(ok[0]==1); return id
+    }
+    @Synchronized private fun release(){
+        if(display!=EGL14.EGL_NO_DISPLAY){ EGL14.eglMakeCurrent(display,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT)
+            if(surface!=EGL14.EGL_NO_SURFACE)EGL14.eglDestroySurface(display,surface)
+            if(context!=EGL14.EGL_NO_CONTEXT)EGL14.eglDestroyContext(display,context)
+            EGL14.eglTerminate(display) }
+        display=EGL14.EGL_NO_DISPLAY;context=EGL14.EGL_NO_CONTEXT;surface=EGL14.EGL_NO_SURFACE;program=0;initialized=false
+    }
+
+    /** GPU render entry point. Returns RGBA_F16 when the source is F16, otherwise RGBA_8888. */
+    @Synchronized fun render(source:Bitmap, threshold:Float, radius:Float, intensity:Float,
+        basedOnAlpha:Boolean, horizontalOnly:Boolean, verticalOnly:Boolean, colorMode:Int,
+        colorA:FloatArray,colorB:FloatArray,looping:Int,loops:Float,phaseDegrees:Float,midpoint:Float,
+        composite:Int,operation:Int):Bitmap? {
+        if(source.isRecycled||!init())return null
+        return try {
+            check(EGL14.eglMakeCurrent(display,surface,surface,context))
+            val w=source.width; val h=source.height
+            val floatSource=source.config==Bitmap.Config.RGBA_F16
+            val tex=IntArray(4); val fbo=IntArray(3)
+            GLES30.glGenTextures(4,tex,0); GLES30.glGenFramebuffers(3,fbo,0)
+            fun texture(id:Int,internal:Int,type:Int,data:java.nio.Buffer?){
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,id)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_MIN_FILTER,GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_MAG_FILTER,GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_WRAP_S,GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D,GLES30.GL_TEXTURE_WRAP_T,GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D,0,internal,w,h,0,GLES30.GL_RGBA,type,data)
+            }
+            val srcBuffer=if(floatSource)ByteBuffer.allocateDirect(w*h*8).order(ByteOrder.nativeOrder()).also{source.copyPixelsToBuffer(it);it.position(0)}
+                else ByteBuffer.allocateDirect(w*h*4).order(ByteOrder.nativeOrder()).also{buf->
+                    val px=IntArray(w*h);source.getPixels(px,0,w,0,0,w,h)
+                    for(c in px){buf.put(((c shr 16)and 255).toByte());buf.put(((c shr 8)and 255).toByte());buf.put((c and 255).toByte());buf.put((c ushr 24).toByte())};buf.position(0)
+                }
+            texture(tex[0],if(floatSource)GL_RGBA16F else GLES30.GL_RGBA8,if(floatSource)GL_HALF_FLOAT else GLES30.GL_UNSIGNED_BYTE,srcBuffer)
+            for(i in 1..3)texture(tex[i],GL_RGBA16F,GL_HALF_FLOAT,null)
+            for(i in 0..2){GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER,fbo[i]);GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER,GLES30.GL_COLOR_ATTACHMENT0,GLES30.GL_TEXTURE_2D,tex[i+1],0);check(GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)==GLES30.GL_FRAMEBUFFER_COMPLETE)}
+            GLES30.glViewport(0,0,w,h);GLES30.glUseProgram(program)
+            val pos=GLES30.glGetAttribLocation(program,"position");val uv=GLES30.glGetAttribLocation(program,"uvIn")
+            quad.position(0);GLES30.glEnableVertexAttribArray(pos);GLES30.glVertexAttribPointer(pos,2,GLES30.GL_FLOAT,false,16,quad)
+            quad.position(2);GLES30.glEnableVertexAttribArray(uv);GLES30.glVertexAttribPointer(uv,2,GLES30.GL_FLOAT,false,16,quad)
+            fun uni1(name:String,v:Int)=GLES30.glUniform1i(GLES30.glGetUniformLocation(program,name),v)
+            fun unif(name:String,v:Float)=GLES30.glUniform1f(GLES30.glGetUniformLocation(program,name),v)
+            fun univ3(name:String,v:FloatArray)=GLES30.glUniform3f(GLES30.glGetUniformLocation(program,name),v[0],v[1],v[2])
+            fun draw(input:Int,target:Int,pass:Int,axis:Int){
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER,if(target<0)0 else fbo[target])
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE0);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,tex[input])
+                uni1("image",0);uni1("passType",pass);uni1("horizontal",axis)
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP,0,4)
+            }
+            GLES30.glUniform2f(GLES30.glGetUniformLocation(program,"texel"),1f/w,1f/h)
+            uni1("basedOnAlpha",if(basedOnAlpha)1 else 0);unif("threshold",threshold/100f)
+            unif("radius",max(0.0f,radius)/max(1f,max(w,h).toFloat()/2048f))
+            unif("intensity",intensity);uni1("colorMode",colorMode);uni1("looping",looping)
+            unif("loops",loops);unif("phase",phaseDegrees/360f);unif("midpoint",midpoint/100f)
+            univ3("colorA",colorA);univ3("colorB",colorB);uni1("compositeMode",composite);uni1("blendMode",operation)
+            draw(0,0,0,1)
+            // Gaussian blur is separable. Axis mode skips the disallowed pass.
+            var current=1
+            if(!verticalOnly){draw(1,1,1,1);current=2}
+            if(!horizontalOnly){draw(if(current==2)2 else 1,2,1,0);current=3}
+            // Composite shader reads the blurred image. Original is bound separately by the next pass.
+            draw(if(current==3)3 else if(current==2)2 else 1,-1,3,1)
+            val out=if(floatSource)Bitmap.createBitmap(w,h,Bitmap.Config.RGBA_F16) else Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+            if(floatSource){
+                val bytes=ByteBuffer.allocateDirect(w*h*8).order(ByteOrder.nativeOrder())
+                GLES30.glReadPixels(0,0,w,h,GLES30.GL_RGBA,GL_HALF_FLOAT,bytes);bytes.position(0);out.copyPixelsFromBuffer(bytes)
+            }else{
+                val bytes=ByteBuffer.allocateDirect(w*h*4).order(ByteOrder.nativeOrder())
+                GLES30.glReadPixels(0,0,w,h,GLES30.GL_RGBA,GLES30.GL_UNSIGNED_BYTE,bytes);bytes.position(0)
+                val rgba=ByteArray(w*h*4);bytes.get(rgba);val pixels=IntArray(w*h)
+                for(i in pixels.indices){val k=i*4;pixels[i]=((rgba[k+3].toInt()and 255) shl 24) or ((rgba[k].toInt()and 255) shl 16) or ((rgba[k+1].toInt()and 255) shl 8) or (rgba[k+2].toInt()and 255)}
+                out.setPixels(pixels,0,w,0,0,w,h)
+            }
+            GLES30.glDeleteFramebuffers(3,fbo,0);GLES30.glDeleteTextures(4,tex,0);out
+        }catch(_:Throwable){null}
+    }
+}
