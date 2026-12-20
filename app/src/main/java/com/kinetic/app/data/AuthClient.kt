@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.KeyStore
@@ -116,6 +117,38 @@ class KineticAuthApi {
         } catch (e: Exception) { AuthResult(false, message = e.message ?: "Image upload failed.") }
         finally { connection?.disconnect() }
     }
+    fun uploadCloudProject(token: String, projectId: String, name: String, packageFile: File): AuthResult {
+        var connection: HttpURLConnection? = null
+        return try {
+            val boundary = "Kinetic-" + java.util.UUID.randomUUID().toString()
+            connection = (URL(KineticApiConfig.BASE_URL.trimEnd('/') + "/v1/projects/" + projectId).openConnection() as HttpURLConnection).apply {
+                requestMethod = "PUT"
+                connectTimeout = 30000
+                readTimeout = 180000
+                doOutput = true
+                setRequestProperty("Authorization", "Bearer " + token)
+                setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary)
+            }
+            connection.outputStream.buffered().use { out ->
+                fun field(key: String, value: String) {
+                    out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + key + "\"\r\n\r\n" + value + "\r\n").toByteArray())
+                }
+                field("projectId", projectId)
+                field("name", name.take(100))
+                out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"package\"; filename=\"project.kpkg\"\r\nContent-Type: application/zip\r\n\r\n").toByteArray())
+                packageFile.inputStream().buffered().use { it.copyTo(out) }
+                out.write(("\r\n--" + boundary + "--\r\n").toByteArray())
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val json = JSONObject(stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+            if (code !in 200..299) AuthResult(false, message = json.optString("error").ifBlank { "Cloud save failed ($code)." })
+            else AuthResult(true, message = "Saved to Kinetic Cloud.")
+        } catch (e: Exception) {
+            AuthResult(false, message = e.message ?: "Cloud save failed.")
+        } finally { connection?.disconnect() }
+    }
+
     fun logout(token: String) { runCatching { request("POST", "/v1/auth/logout", JSONObject(), token) } }
 
     private fun post(path: String, body: JSONObject) = request("POST", path, body, null)
