@@ -118,6 +118,10 @@ fun HomeScreen(
             }
         }
 
+        AnimatedVisibility(visible = profileOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
+            ProfileScreen(username)
+        }
+
         HomeDock(
             modifier = Modifier.align(Alignment.BottomCenter),
             profileOpen = profileOpen,
@@ -125,10 +129,6 @@ fun HomeScreen(
             onNewComposition = { showNewComp = true },
             onSection = { if (it == "Profile") profileOpen = true else infoDialog = it }
         )
-
-        AnimatedVisibility(visible = profileOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
-            ProfileScreen(username)
-        }
 
         if (showMenu) {
             Box(
