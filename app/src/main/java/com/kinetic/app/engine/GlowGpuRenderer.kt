@@ -178,14 +178,18 @@ internal object GlowGpuRenderer {
             if(blendMode==38)result=glow*original.rgb;
             if(compositeMode==2){ vec3 only=srgbInput==1?toSrgb(glow):glow; fragColor=vec4(only*glowA,glowA); return; }
             if(compositeMode==0){
-                float a=original.a+glowA*(1.0-original.a);
-                vec3 p=originalStraight*original.a+result*glowA*(1.0-original.a);
+                // On Top: the glow is composited over the source glyphs as well
+                // as the surrounding transparent pixels.
+                float a=glowA+original.a*(1.0-glowA);
+                vec3 p=result*glowA+originalStraight*original.a*(1.0-glowA);
                 vec3 straight=a>0.0?p/a:vec3(0.0);
                 if(srgbInput==1)straight=toSrgb(straight);
                 fragColor=vec4(straight*a,a);
             }else{
-                float a=glowA+original.a*(1.0-glowA);
-                vec3 p=result*glowA+originalStraight*original.a*(1.0-glowA);
+                // Behind: retain the original glyphs and place glow only in
+                // transparent pixels around their silhouette.
+                float a=original.a+glowA*(1.0-original.a);
+                vec3 p=originalStraight*original.a+result*glowA*(1.0-original.a);
                 vec3 straight=a>0.0?p/a:vec3(0.0);
                 if(srgbInput==1)straight=toSrgb(straight);
                 fragColor=vec4(straight*a,a);
