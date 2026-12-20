@@ -1,6 +1,7 @@
 package com.kinetic.app.ui
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -391,6 +392,8 @@ private fun ProfileScreen(username: String, authToken: String) {
  var pickingBanner by remember { mutableStateOf(false) }
  var saving by remember { mutableStateOf(false) }
  var saveMessage by remember { mutableStateOf<String?>(null) }
+ var avatarBitmap by remember { mutableStateOf<Bitmap?>(null) }
+ var bannerBitmap by remember { mutableStateOf<Bitmap?>(null) }
  val api = remember { KineticAuthApi() }
  val imagePicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
   if (uri != null && !uploading) {
@@ -398,9 +401,15 @@ private fun ProfileScreen(username: String, authToken: String) {
    val kind = if (pickingBanner) "banner" else "avatar"
    Thread {
     val result = api.uploadProfileImage(authToken, kind, context, uri)
+    val uploadedBitmap = if (result.success && !result.message.isNullOrBlank()) loadProfileBitmap(result.message!!) else null
     android.os.Handler(android.os.Looper.getMainLooper()).post {
      uploading = false
-     saveMessage = if (result.success) (if (kind == "banner") "Banner uploaded." else "Profile picture uploaded.") else (result.message ?: "Image upload failed.")
+     if (result.success && uploadedBitmap != null) {
+      if (kind == "banner") bannerBitmap = uploadedBitmap else avatarBitmap = uploadedBitmap
+      saveMessage = if (kind == "banner") "Banner uploaded." else "Profile picture uploaded."
+     } else {
+      saveMessage = if (result.success) "Image uploaded, but it couldn't be displayed. Reopen your profile to retry." else (result.message ?: "Image upload failed.")
+     }
     }
    }.apply { name = "KineticImageUpload"; start() }
   }
@@ -410,8 +419,17 @@ private fun ProfileScreen(username: String, authToken: String) {
    val result = api.me(authToken)
    val user = result.user
    android.os.Handler(android.os.Looper.getMainLooper()).post {
-    if (user != null) { status = user.statusMessage; displayName = user.displayName; about = user.aboutMe }
-    else saveMessage = result.message ?: "Couldn't load your profile."
+    if (user != null) {
+     status = user.statusMessage; displayName = user.displayName; about = user.aboutMe
+     Thread {
+      val loadedAvatar = user.avatarUrl?.let { loadProfileBitmap(it) }
+      val loadedBanner = user.bannerUrl?.let { loadProfileBitmap(it) }
+      android.os.Handler(android.os.Looper.getMainLooper()).post {
+       avatarBitmap = loadedAvatar
+       bannerBitmap = loadedBanner
+      }
+     }.apply { name = "KineticProfileImages"; start() }
+    } else saveMessage = result.message ?: "Couldn't load your profile."
    }
   }.apply { name = "KineticProfileLoad"; start() }
  }
@@ -422,11 +440,17 @@ private fun ProfileScreen(username: String, authToken: String) {
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
    item {
     Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 18.dp).height(154.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF172D50)), contentAlignment = Alignment.Center) {
-     Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("BANNER", color = HomeWhite.copy(alpha = .65f), fontSize = 11.sp); androidx.compose.material3.TextButton(onClick = { pickingBanner = true; imagePicker.launch("image/*") }) { Text("Change banner", color = HomeWhite) } }
+     if (bannerBitmap != null) Image(bannerBitmap!!.asImageBitmap(), contentDescription = "Profile banner", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+      if (bannerBitmap == null) Text("BANNER", color = HomeWhite.copy(alpha = .65f), fontSize = 11.sp)
+      androidx.compose.material3.TextButton(onClick = { pickingBanner = true; imagePicker.launch("image/*") }) { Text("Change banner", color = HomeWhite) }
+     }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp).offset(y = (-35).dp), verticalAlignment = Alignment.Bottom) {
      Box(Modifier.size(92.dp).clip(CircleShape).background(Color(0xFF242A35)), contentAlignment = Alignment.Center) {
-      Text(username.take(1).uppercase().ifBlank { "K" }, color = HomeWhite, fontSize = 34.sp, fontWeight = FontWeight.Bold); androidx.compose.material3.TextButton(onClick = { pickingBanner = false; imagePicker.launch("image/*") }) { Text("Edit", color = HomeWhite, fontSize = 10.sp) }
+      if (avatarBitmap != null) Image(avatarBitmap!!.asImageBitmap(), contentDescription = "Profile picture", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+      else Text(username.take(1).uppercase().ifBlank { "K" }, color = HomeWhite, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+      androidx.compose.material3.TextButton(onClick = { pickingBanner = false; imagePicker.launch("image/*") }) { Text("Edit", color = HomeWhite, fontSize = 10.sp) }
      }
      Spacer(Modifier.width(14.dp))
      Column(Modifier.padding(bottom = 8.dp)) {
@@ -473,4 +497,19 @@ private fun ProfileLabel(value: String) {
 @Composable
 private fun ProfileInput(value: String, onChange: (String) -> Unit, hint: String, multi: Boolean = false) {
  androidx.compose.material3.OutlinedTextField(value = value, onValueChange = onChange, modifier = Modifier.fillMaxWidth().padding(top = 7.dp).then(if (multi) Modifier.height(126.dp) else Modifier), placeholder = { Text(hint) }, singleLine = !multi, minLines = if (multi) 3 else 1, maxLines = if (multi) 5 else 1, colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = HomeWhite, unfocusedTextColor = HomeWhite, focusedBorderColor = HomeBlue, unfocusedBorderColor = Color(0xFF303030), cursorColor = HomeBlue))
+}
+
+
+private fun loadProfileBitmap(url: String): Bitmap? {
+ return try {
+  val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+   connectTimeout = 15000
+   readTimeout = 20000
+   instanceFollowRedirects = true
+   useCaches = false
+  }
+  try {
+   if (connection.responseCode in 200..299) connection.inputStream.use { BitmapFactory.decodeStream(it) } else null
+  } finally { connection.disconnect() }
+ } catch (_: Exception) { null }
 }
