@@ -164,7 +164,7 @@ private fun HomeHeader(onMenu: () -> Unit) {
             modifier = Modifier.align(Alignment.Center).width(190.dp).height(52.dp)
         )
         Box(
-            Modifier.align(Alignment.CenterEnd).padding(end = 23.dp)
+            Modifier.align(Alignment.CenterEnd).offset(y = 3.6.dp).padding(end = 23.dp)
                 .size(48.dp).clip(CircleShape).clickable(onClick = onMenu),
             contentAlignment = Alignment.Center
         ) {
