@@ -159,7 +159,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     val maxLeftWidth = (paneW / dens / 2f - 28f).coerceAtLeast(152f).coerceAtMost(320f)
     var railCollapsed by remember { mutableStateOf(false) }
     val expandedLeftW = leftWidth.coerceIn(152f, maxLeftWidth).dp
-    val leftW by animateDpAsState(if (railCollapsed) 40.dp else expandedLeftW, tween(200), label = "rail")
+    val leftW by animateDpAsState(if (railCollapsed) 0.dp else expandedLeftW, tween(200), label = "rail")
     val leftPx = with(density) { leftW.toPx() }
     val contentSec = max(editor.duration, editor.layers.maxOfOrNull { it.end } ?: 0f)
     // The track viewport starts immediately after the resizable layer-controls column.
@@ -239,28 +239,11 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
         Column(Modifier.fillMaxSize().padding(top = 30.dp).horizontalScroll(hScroll)) {
             Column(Modifier.width(leftW + contentW).fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth().height(30.dp)) {
-                    Box(
-                        Modifier.width(leftW).fillMaxHeight().clipToBounds()
+                    Spacer(
+                        Modifier.width(leftW)
                             .graphicsLayer { translationX = hScroll.value.toFloat() }
                             .zIndex(1f)
-                            .background(KColors.Bg),
-                        contentAlignment = Alignment.CenterStart
-                    ) {
-                        Row(Modifier.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                Modifier.size(28.dp, 22.dp).clip(RoundedCornerShape(7.dp))
-                                    .background(KColors.Surface2)
-                                    .clickable { railCollapsed = !railCollapsed },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                KIcon(if (railCollapsed) IconKind.NEXT else IconKind.BACK, KColors.Text, Modifier.size(14.dp))
-                            }
-                            if (leftW >= RailMinW) Text(
-                                "Layers", color = KColors.Muted, fontSize = 10.sp, maxLines = 1,
-                                modifier = Modifier.padding(start = 8.dp)
-                            )
-                        }
-                    }
+                    )
                     Ruler(editor, pps, contentW, leadingPad)
                 }
                 LazyColumn(
@@ -319,21 +302,6 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
         }.toFloat()
         val handleTop = (60f + layerStackHeight / 2f - 17f)
             .coerceIn(30f, (paneH / dens - 34f).coerceAtLeast(30f))
-        if (editor.layers.isNotEmpty() && !railCollapsed) {
-            Box(
-                Modifier.offset(x = leftW - 4.dp, y = handleTop.dp).width(8.dp).height(34.dp)
-                    .pointerInput(maxLeftWidth, dens) {
-                        detectHorizontalDragGestures { change, drag ->
-                            change.consume()
-                            leftWidth = (leftWidth + drag / dens).coerceIn(124f, maxLeftWidth)
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Box(Modifier.fillMaxHeight().width(2.dp).background(KColors.Line))
-                Box(Modifier.width(4.dp).height(34.dp).clip(RoundedCornerShape(4.dp)).background(KColors.Muted))
-            }
-        }
         val hitTime by remember { derivedStateOf { editor.beatMarkers.firstOrNull { kotlin.math.abs(it - editor.time) <= editor.frame / 2f } } }
         val pulse = remember { Animatable(0f) }
         var lastHit by remember { mutableStateOf<Float?>(null) }
@@ -384,6 +352,23 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 drawRoundRect(c, Offset(x - pillW / 2f, pillTop), Size(pillW, pillH), CornerRadius(pillH / 2f))
                 drawContext.canvas.nativeCanvas.drawText(label, x, pillTop + pillH / 2f + 4.dp.toPx(), badgePaint)
             }
+            }
+        }
+        if (editor.layers.isNotEmpty()) {
+            Box(
+                Modifier.offset(x = maxOf(leftW - 16.dp, 0.dp), y = handleTop.dp).width(16.dp).height(44.dp)
+                    .clip(RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp))
+                    .background(KColors.Surface2)
+                    .clickable { railCollapsed = !railCollapsed }
+                    .pointerInput(maxLeftWidth, dens, railCollapsed) {
+                        if (!railCollapsed) detectHorizontalDragGestures { change, drag ->
+                            change.consume()
+                            leftWidth = (leftWidth + drag / dens).coerceIn(152f, maxLeftWidth)
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                KIcon(if (railCollapsed) IconKind.NEXT else IconKind.BACK, KColors.Text, Modifier.size(12.dp))
             }
         }
         // Dedicated playhead grip: dragging this scrubs; dragging anywhere else
