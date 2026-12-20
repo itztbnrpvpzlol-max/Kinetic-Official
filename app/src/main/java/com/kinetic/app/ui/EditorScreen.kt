@@ -441,7 +441,62 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
             val activeLayer = editor.selected
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 TimelinePane(editor, Modifier.fillMaxSize())
-                Box(Modifier.align(Alignment.BottomCenter)) {
+            }
+            if (activeLayer != null) {
+                AlightCutBar(editor, activeLayer)
+                val vectorId = editVectorId
+                if (!compactHeight && vectorId != null) {
+                    VectorEditPanel(
+                        editor, vectorId, vecState, onClose = { closeVector() },
+                        modifier = Modifier.fillMaxWidth().height((windowMaxHeight.value * 0.33f).coerceIn(220f, 290f).dp)
+                    )
+                } else if (!compactHeight && (showPropertiesPanel || showToolPanel)) {
+                    // Every dock tool shares the Properties panel shell and workspace footprint.
+                    val adaptivePanelHeight = if (dockTool == "Masking") (windowMaxHeight.value * 0.43f).coerceIn(280f, 390f) else (windowMaxHeight.value * 0.27f).coerceIn(180f, 228f)
+                    if (showPropertiesPanel) {
+                        EditPanel(editor, activeLayer, panelTab, { panelTab = it }, { showPropertiesPanel = false },
+                            onRename = { renameTarget = activeLayer }, onParent = { parentPicker = true },
+                            modifier = Modifier.fillMaxWidth().height(adaptivePanelHeight.dp))
+                    } else {
+                        ToolEditPanel(dockTool, editor, activeLayer,
+                            onClose = { showToolPanel = false },
+                            onExtractAudio = { editor.extractAudio(activeLayer.id); showToolPanel = false },
+                            maskTool = maskTool, onMaskToolChange = { maskTool = it },
+                            rotoForeground = rotoForeground, onRotoForegroundChange = { rotoForeground = it },
+                            onOpenEffects = { showEffectsScreen = true },
+                            onOpenMasking = { editor.playing = false; dockTool = "Masking"; showToolPanel = true },
+                            modifier = Modifier.fillMaxWidth().height(adaptivePanelHeight.dp))
+                    }
+                }
+            } else if (showShapePanel && !compactHeight) {
+                val adaptivePanelHeight = (windowMaxHeight.value * 0.27f).coerceIn(180f, 228f)
+                ShapeLibraryPanel(
+                    onClose = { showShapePanel = false },
+                    onDraw = {
+                        showShapePanel = false
+                        editor.playing = false
+                        editVectorId = editor.addVectorLayer()
+                    },
+                    onSelect = { preset ->
+                        editor.addShape(preset.name, preset.points)
+                        showShapePanel = false
+                        showPropertiesPanel = true
+                        showToolPanel = false
+                        panelTab = 0
+                        dockTool = "Properties"
+                    },
+                    modifier = Modifier.fillMaxWidth().height(adaptivePanelHeight.dp)
+                )
+            }
+
+        }
+        }
+        if (!previewExpanded) {
+            val activeLayer = editor.selected
+            Box(
+                Modifier.widthIn(max = 1440.dp).fillMaxSize().align(Alignment.Center).navigationBarsPadding(),
+                contentAlignment = Alignment.BottomCenter
+            ) {
             FloatingEditingDock(
                 dockTool,
                 activeLayer != null,
@@ -535,57 +590,9 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                     "3D" -> { showAddWheel = false; show3DMenu = true }
                 }
             }
-                }
             }
-            if (activeLayer != null) {
-                AlightCutBar(editor, activeLayer)
-                val vectorId = editVectorId
-                if (!compactHeight && vectorId != null) {
-                    VectorEditPanel(
-                        editor, vectorId, vecState, onClose = { closeVector() },
-                        modifier = Modifier.fillMaxWidth().height((windowMaxHeight.value * 0.33f).coerceIn(220f, 290f).dp)
-                    )
-                } else if (!compactHeight && (showPropertiesPanel || showToolPanel)) {
-                    // Every dock tool shares the Properties panel shell and workspace footprint.
-                    val adaptivePanelHeight = if (dockTool == "Masking") (windowMaxHeight.value * 0.43f).coerceIn(280f, 390f) else (windowMaxHeight.value * 0.27f).coerceIn(180f, 228f)
-                    if (showPropertiesPanel) {
-                        EditPanel(editor, activeLayer, panelTab, { panelTab = it }, { showPropertiesPanel = false },
-                            onRename = { renameTarget = activeLayer }, onParent = { parentPicker = true },
-                            modifier = Modifier.fillMaxWidth().height(adaptivePanelHeight.dp))
-                    } else {
-                        ToolEditPanel(dockTool, editor, activeLayer,
-                            onClose = { showToolPanel = false },
-                            onExtractAudio = { editor.extractAudio(activeLayer.id); showToolPanel = false },
-                            maskTool = maskTool, onMaskToolChange = { maskTool = it },
-                            rotoForeground = rotoForeground, onRotoForegroundChange = { rotoForeground = it },
-                            onOpenEffects = { showEffectsScreen = true },
-                            onOpenMasking = { editor.playing = false; dockTool = "Masking"; showToolPanel = true },
-                            modifier = Modifier.fillMaxWidth().height(adaptivePanelHeight.dp))
-                    }
-                }
-            } else if (showShapePanel && !compactHeight) {
-                val adaptivePanelHeight = (windowMaxHeight.value * 0.27f).coerceIn(180f, 228f)
-                ShapeLibraryPanel(
-                    onClose = { showShapePanel = false },
-                    onDraw = {
-                        showShapePanel = false
-                        editor.playing = false
-                        editVectorId = editor.addVectorLayer()
-                    },
-                    onSelect = { preset ->
-                        editor.addShape(preset.name, preset.points)
-                        showShapePanel = false
-                        showPropertiesPanel = true
-                        showToolPanel = false
-                        panelTab = 0
-                        dockTool = "Properties"
-                    },
-                    modifier = Modifier.fillMaxWidth().height(adaptivePanelHeight.dp)
-                )
-            }
+        }
 
-        }
-        }
         if (showEffectsScreen) {
             EffectsBrowserScreen(
                 layerType = editor.selected?.type,
