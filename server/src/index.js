@@ -6,6 +6,9 @@ const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const bcrypt = require("bcryptjs");
 const { Pool } = require("pg");
+const multer = require("multer");
+const fs = require("node:fs");
+const path = require("node:path");
 
 const app = express();
 const port = Number(process.env.PORT || 8080);
@@ -27,6 +30,10 @@ app.disable("x-powered-by");
 app.set("trust proxy", "loopback");
 app.use(helmet());
 app.use(express.json({ limit: "16kb" }));
+const uploadRoot = process.env.UPLOAD_DIR || "/opt/kinetic/uploads";
+fs.mkdirSync(uploadRoot, { recursive: true });
+app.use("/uploads", express.static(uploadRoot, { maxAge: "30d", immutable: true }));
+const imageUpload = multer({ storage: multer.diskStorage({ destination: (_req, _file, cb) => cb(null, uploadRoot), filename: (req, file, cb) => cb(null, req.user.id + "-" + req.uploadKind + "-" + crypto.randomUUID() + path.extname(file.originalname).toLowerCase()) }), limits: { fileSize: 8 * 1024 * 1024, files: 1 }, fileFilter: (_req, file, cb) => { const ok = ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype); cb(ok ? null : new Error("Only JPG, PNG and WebP images are supported."), ok); } });
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -161,6 +168,20 @@ app.patch("/v1/users/me", authenticate, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+app.post("/v1/users/me/:kind", authenticate, (req, res, next) => {
+ if (!["avatar", "banner"].includes(req.params.kind)) return res.status(404).json({ error: "Unknown image type." });
+ req.uploadKind = req.params.kind;
+ imageUpload.single("image")(req, res, async error => {
+  if (error) return res.status(400).json({ error: error.message || "Image upload failed." });
+  if (!req.file) return res.status(400).json({ error: "Choose an image to upload." });
+  try {
+   const imageUrl = "https://api.onixnodes.com/uploads/" + req.file.filename;
+   const column = req.uploadKind === "avatar" ? "avatar_url" : "banner_url";
+   await pool.query("UPDATE users SET " + column + "=$1, updated_at=NOW() WHERE id=$2", [imageUrl, req.user.id]);
+   res.json({ imageUrl });
+  } catch (e) { fs.unlink(req.file.path, () => {}); next(e); }
+ });
+});
 app.post("/v1/auth/logout", authenticate, async (req, res, next) => {
   try {
     await pool.query(
