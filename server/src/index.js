@@ -369,6 +369,10 @@ app.get("/v1/posts/:id/project",authenticate,async(req,res,next)=>{
  try{const r=await pool.query("SELECT cp.storage_key,cp.name FROM posts p JOIN cloud_projects cp ON cp.id=p.project_id WHERE p.id=$1 AND p.post_type='project' AND p.blocked_at IS NULL AND cp.blocked_at IS NULL AND (p.visibility='public' OR p.user_id=$2)",[req.params.id,req.user.id]);if(!r.rowCount)return res.status(404).json({error:"Shared project unavailable."});res.download(r.rows[0].storage_key,r.rows[0].name+".kpkg");}
  catch(e){next(e);}
 });
+app.get("/v1/projects/:id/access",authenticate,async(req,res,next)=>{
+ try{const r=await pool.query("SELECT blocked_at,blocked_reason FROM cloud_projects WHERE id=$1 AND user_id=$2",[req.params.id,req.user.id]);if(!r.rowCount)return res.status(404).json({error:"Project is not cloud-managed."});if(r.rows[0].blocked_at)return res.status(403).json({error:r.rows[0].blocked_reason||"This project has been blocked by staff."});res.json({allowed:true});}
+ catch(e){next(e);}
+});
 app.get("/v1/projects",authenticate,async(req,res,next)=>{
  try{const r=await pool.query("SELECT id,name,package_bytes AS bytes,updated_at AS \"updatedAt\" FROM cloud_projects WHERE user_id=$1 AND blocked_at IS NULL ORDER BY updated_at DESC",[req.user.id]);res.json({projects:r.rows});}
  catch(e){next(e);}
