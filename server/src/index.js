@@ -153,9 +153,9 @@ app.post("/v1/auth/login", authLimiter, async (req, res, next) => {
 
 app.get("/v1/auth/me", authenticate, async (req, res, next) => {
   try {
-    const result = await pool.query("SELECT id, email, username, display_name, status_message, about_me, avatar_url, banner_url FROM users WHERE id = $1", [req.user.id]);
+    const result = await pool.query("SELECT u.id,u.email,u.username,u.display_name,u.status_message,u.about_me,u.avatar_url,u.banner_url,(SELECT COUNT(*) FROM posts p WHERE p.user_id=u.id AND p.blocked_at IS NULL)::int AS posts,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id)::int AS followers,(SELECT COUNT(*) FROM follows f WHERE f.follower_id=u.id)::int AS following FROM users u WHERE u.id = $1", [req.user.id]);
     const badges = await pool.query("SELECT b.id,b.name,b.asset_url AS \"assetUrl\" FROM user_badges ub JOIN badges b ON b.id=ub.badge_id WHERE ub.user_id=$1 ORDER BY b.sort_order", [req.user.id]);
-    res.json({ user: { ...publicUser(result.rows[0]), badges: badges.rows } });
+    res.json({ user: { ...publicUser(result.rows[0]), posts: result.rows[0].posts, followers: result.rows[0].followers, following: result.rows[0].following, badges: badges.rows } });
   } catch (error) { next(error); }
 });
 
