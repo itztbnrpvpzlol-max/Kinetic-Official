@@ -139,10 +139,11 @@ internal object GlowGpuRenderer {
                 vec2 axis=horizontal==1?vec2(texel.x,0.0):vec2(0.0,texel.y);
                 float sigma=max(radius,0.001);
                 vec4 sum=vec4(0.0); float total=0.0;
-                // 33-tap normalized Gaussian; tap spacing scales with sigma so
-                // very wide radii remain practical without a radius-sized loop.
-                for(int i=-16;i<=16;i++){
-                    float x=float(i)*max(sigma/5.333333,0.5);
+                // 13-tap normalized Gaussian. The former 33 taps ran four
+                // full-resolution passes per frame and overwhelmed mobile GPUs.
+                // Equal 3-sigma coverage with fewer samples keeps the halo broad.
+                for(int i=-6;i<=6;i++){
+                    float x=float(i)*max(sigma/2.0,0.5);
                     float weight=exp(-(x*x)/(2.0*sigma*sigma));
                     sum+=texture(image,uv+axis*x)*weight; total+=weight;
                 }
