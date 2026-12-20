@@ -86,7 +86,7 @@ internal object GlowGpuRenderer {
                 float a=src.a;
                 float v=basedOnAlpha==1?a:max(max(src.r,src.g),src.b);
                 float knee=0.12;
-                float m=threshold<=0.0?1.0:smoothstep(threshold-knee*0.5,threshold+knee*0.5,v);
+                float m=threshold<=0.0?1.0:(threshold>=1.0?step(0.999,v):smoothstep(threshold-knee*0.5,threshold+knee*0.5,v));
                 fragColor=vec4(src.rgb*m*a,m*a);
                 return;
             }
@@ -231,7 +231,9 @@ internal object GlowGpuRenderer {
             val bytes=ByteBuffer.allocateDirect(w*h*8).order(ByteOrder.nativeOrder())
             GLES30.glReadPixels(0,0,w,h,GLES30.GL_RGBA,GL_HALF_FLOAT,bytes)
             bytes.position(0);out.copyPixelsFromBuffer(bytes)
-            GLES30.glDeleteFramebuffers(5,fbo,0);GLES30.glDeleteTextures(6,tex,0);out
+            GLES30.glDeleteFramebuffers(5,fbo,0);GLES30.glDeleteTextures(6,tex,0)
+            EGL14.eglMakeCurrent(display,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_SURFACE,EGL14.EGL_NO_CONTEXT)
+            out
         }catch(_:Throwable){null}
     }
 }
