@@ -33,6 +33,8 @@ fun AdminPanelScreen(token:String,onClose:()->Unit){
     var roles by remember{mutableStateOf<List<AdminRole>>(emptyList())}
     var roleDialog by remember{mutableStateOf(false)}
     var roleName by remember{mutableStateOf("")}
+    val permissionOptions = listOf("users.read","users.ban","users.suspend","users.signout","users.password","roles.manage","badges.manage","projects.read","projects.block","posts.moderate","renders.manage")
+    var selectedPermissions by remember{mutableStateOf(setOf<String>())}
     var moderating by remember{mutableStateOf(false)}
     var adminPosts by remember{mutableStateOf<List<AdminPost>>(emptyList())}
     fun load(){
@@ -122,10 +124,10 @@ fun AdminPanelScreen(token:String,onClose:()->Unit){
     if(roleDialog)AlertDialog(
         onDismissRequest={roleDialog=false},
         title={Text("Create role")},
-        text={OutlinedTextField(roleName,{roleName=it},label={Text("Role name")},singleLine=true)},
+        text={Column(Modifier.heightIn(max=360.dp)) { OutlinedTextField(roleName,{roleName=it},label={Text("Role name")},singleLine=true); Text("Permissions",color=Color.White,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=12.dp)); permissionOptions.forEach { permission -> Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) { Checkbox(checked=permission in selectedPermissions,onCheckedChange={checked->selectedPermissions=if(checked)selectedPermissions+permission else selectedPermissions-permission}); Text(permission,color=Color.LightGray,fontSize=12.sp) } } }},
         confirmButton={TextButton(onClick={
-            val perms=org.json.JSONArray(listOf("users.read","users.ban","users.suspend","users.signout","users.password","roles.manage","badges.manage","projects.read","projects.block","posts.moderate","renders.manage"))
-            Thread{val result=runCatching{api.action(token,"/v1/admin/roles",org.json.JSONObject().put("name",roleName).put("description","Custom staff role").put("permissions",perms))};val updated=runCatching{api.roles(token)};android.os.Handler(android.os.Looper.getMainLooper()).post{message=result.fold({"Role created."},{it.message});roles=updated.getOrDefault(roles);roleName="";roleDialog=false}}.apply{name="KineticRoleCreate";start()}
+            val perms=org.json.JSONArray(selectedPermissions.toList())
+            Thread{val result=runCatching{api.action(token,"/v1/admin/roles",org.json.JSONObject().put("name",roleName).put("description","Custom staff role").put("permissions",perms))};val updated=runCatching{api.roles(token)};android.os.Handler(android.os.Looper.getMainLooper()).post{message=result.fold({"Role created."},{it.message});roles=updated.getOrDefault(roles);roleName="";selectedPermissions=emptySet();roleDialog=false}}.apply{name="KineticRoleCreate";start()}
         }){Text("Create")},
         dismissButton={TextButton(onClick={roleDialog=false}){Text("Cancel")}}
     )
