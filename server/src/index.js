@@ -299,6 +299,11 @@ app.post("/v1/posts", authenticate, async (req,res,next) => {
   if(!["text","video","image","audio","project","poll"].includes(type)) return res.status(400).json({error:"Unsupported post type."});
   if(body.length>5000) return res.status(400).json({error:"Post text is too long."});
   if(["video","image","audio"].includes(type)&&!mediaUrl) return res.status(400).json({error:"Upload media first."});
+  if(type==="project"&&!req.body?.projectId) return res.status(400).json({error:"Choose a cloud project to share."});
+  if(type==="project"){
+    const owned=await pool.query("SELECT id FROM cloud_projects WHERE id=$1 AND user_id=$2 AND blocked_at IS NULL",[req.body.projectId,req.user.id]);
+    if(!owned.rowCount)return res.status(404).json({error:"Cloud project not found."});
+  }
   const client=await pool.connect();
   try {
     await client.query("BEGIN");
