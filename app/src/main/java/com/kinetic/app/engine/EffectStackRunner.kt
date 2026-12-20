@@ -392,8 +392,13 @@ object EffectStackRunner {
             return null
         }
 
-        val rasterOutput = KineticCustomEffects.raster(current, raster, time, frameRate)
+        val rasterOutput = KineticCustomEffects.raster(current, raster, time, frameRate, expandGlowBounds = true)
         if (rasterOutput != null) {
+            val oldWidth = current.width
+            val oldHeight = current.height
+            val growX = ((rasterOutput.width - oldWidth).coerceAtLeast(0) * 0.5f) * (layerWidth / oldWidth.coerceAtLeast(1))
+            val growY = ((rasterOutput.height - oldHeight).coerceAtLeast(0) * 0.5f) * (layerHeight / oldHeight.coerceAtLeast(1))
+            left += growX; right += growX; top += growY; bottom += growY
             if (ownsCurrent && !current.isRecycled) current.recycle()
             current = rasterOutput
             ownsCurrent = true
