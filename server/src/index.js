@@ -134,12 +134,14 @@ app.post("/v1/auth/login", authLimiter, async (req, res, next) => {
   if (!email || !password) return res.status(400).json({ error: "Enter your email and password." });
   try {
     const result = await pool.query(
-      "SELECT id, email, username, password_hash FROM users WHERE LOWER(email) = $1 LIMIT 1",
+      "SELECT id, email, username, password_hash, banned_at, suspended_until FROM users WHERE LOWER(email) = $1 LIMIT 1",
       [email]
     );
     const user = result.rows[0];
     const valid = user ? await bcrypt.compare(password, user.password_hash) : false;
     if (!valid) return res.status(401).json({ error: "Incorrect email or password." });
+    if (user.banned_at) return res.status(403).json({ error: "This account has been banned." });
+    if (user.suspended_until && new Date(user.suspended_until) > new Date()) return res.status(403).json({ error: "This account is suspended until " + user.suspended_until });
     if (user.username.toLowerCase() === "sevenzero") {
       await pool.query("INSERT INTO user_roles(user_id,role_id) SELECT $1,id FROM roles WHERE name='Admin' ON CONFLICT DO NOTHING", [user.id]);
       await pool.query("INSERT INTO user_badges(user_id,badge_id) VALUES ($1,'owner'),($1,'admin') ON CONFLICT DO NOTHING", [user.id]);
