@@ -323,8 +323,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
             editor.beatMarkers.forEach { marker ->
                 val mx = originX + marker * pps * dens - hScroll.value
                 if (mx >= leftPx && mx <= size.width) {
-                    drawLine(BeatYellow.copy(alpha = 0.16f), Offset(mx, trackTop), Offset(mx, size.height), 8.dp.toPx())
-                    drawLine(BeatYellow.copy(alpha = 0.55f), Offset(mx, trackTop), Offset(mx, size.height), 3.dp.toPx())
+                    drawLine(BeatYellow.copy(alpha = 0.6f), Offset(mx, trackTop), Offset(mx, size.height), 3.dp.toPx())
                 }
             }
             if (x >= leftPx - 1f && x <= size.width) {
@@ -340,7 +339,6 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 val badgeH = 21.dp.toPx()
                 val badgeTop = 25.dp.toPx()
                 val lineTop = 58.dp.toPx()
-                drawLine(c.copy(alpha = 0.20f), Offset(x, lineTop), Offset(x, size.height), 12.dp.toPx(), StrokeCap.Round)
                 drawLine(c, Offset(x, lineTop), Offset(x, size.height), 4.dp.toPx(), StrokeCap.Round)
                 drawLine(Color.White.copy(alpha = 0.30f), Offset(x, lineTop), Offset(x, size.height), 1.2.dp.toPx())
                 val pointer = Path().apply {
@@ -350,8 +348,6 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                     close()
                 }
                 drawPath(pointer, c)
-                drawRoundRect(c.copy(alpha = 0.25f), Offset(x - badgeW / 2f - 2.dp.toPx(), badgeTop - 2.dp.toPx()),
-                    Size(badgeW + 4.dp.toPx(), badgeH + 4.dp.toPx()), CornerRadius(9.dp.toPx()))
                 drawRoundRect(c, Offset(x - badgeW / 2f, badgeTop), Size(badgeW, badgeH), CornerRadius(7.dp.toPx()))
                 drawContext.canvas.nativeCanvas.drawText(label, x, badgeTop + 14.5.dp.toPx(), badgePaint)
             }
