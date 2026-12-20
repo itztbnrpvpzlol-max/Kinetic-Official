@@ -154,7 +154,7 @@ internal object GlowGpuRenderer {
                 glowA*=coverage;
             }
             if(blendMode==37)glowA=min(1.0,original.a+glowA);
-            if(blendMode==38)glow*=original.rgb;
+            if(blendMode==38)result=glow*original.rgb;
             if(compositeMode==2){ fragColor=vec4(glow,glowA); return; }
             if(compositeMode==0){
                 float a=original.a+glowA*(1.0-original.a);
