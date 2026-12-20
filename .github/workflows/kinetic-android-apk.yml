@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - migration/files-only
+      - feature/accounts-auth
   workflow_dispatch:
 
 permissions:
