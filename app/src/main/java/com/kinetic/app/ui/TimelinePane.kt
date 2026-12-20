@@ -6,6 +6,8 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 import android.net.Uri
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
@@ -56,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
@@ -145,7 +148,9 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     var leftWidth by remember { mutableFloatStateOf(160f) }
     // Never let the layer column cover the transport center; the playhead must remain visible there.
     val maxLeftWidth = (paneW / dens / 2f - 16f).coerceAtLeast(152f).coerceAtMost(320f)
-    val leftW = leftWidth.coerceIn(152f, maxLeftWidth).dp
+    var railCollapsed by remember { mutableStateOf(false) }
+    val expandedLeftW = leftWidth.coerceIn(152f, maxLeftWidth).dp
+    val leftW by animateDpAsState(if (railCollapsed) 36.dp else expandedLeftW, tween(200), label = "rail")
     val leftPx = with(density) { leftW.toPx() }
     val contentSec = max(editor.duration, editor.layers.maxOfOrNull { it.end } ?: 0f)
     // The track viewport starts immediately after the resizable layer-controls column.
@@ -255,7 +260,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 item(key = "timeline-empty-scroll-space") {
                     Row(Modifier.fillMaxWidth().height(72.dp)) {
                         Spacer(
-                            Modifier.width(leftW).fillMaxHeight()
+                            Modifier.width(leftW).fillMaxHeight().clipToBounds()
                                 .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f)
                         )
                         Box(
@@ -290,17 +295,19 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
             .coerceIn(30f, (paneH / dens - 34f).coerceAtLeast(30f))
         if (editor.layers.isNotEmpty()) {
             Box(
-                Modifier.offset(x = leftW - 4.dp, y = handleTop.dp).width(8.dp).height(34.dp)
-                    .pointerInput(maxLeftWidth, dens) {
-                        detectHorizontalDragGestures { change, drag ->
+                Modifier.offset(x = leftW - 8.dp, y = handleTop.dp).width(22.dp).height(40.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(KColors.Surface2)
+                    .clickable { railCollapsed = !railCollapsed }
+                    .pointerInput(maxLeftWidth, dens, railCollapsed) {
+                        if (!railCollapsed) detectHorizontalDragGestures { change, drag ->
                             change.consume()
                             leftWidth = (leftWidth + drag / dens).coerceIn(124f, maxLeftWidth)
                         }
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Box(Modifier.fillMaxHeight().width(2.dp).background(KColors.Line))
-                Box(Modifier.width(4.dp).height(34.dp).clip(RoundedCornerShape(4.dp)).background(KColors.Muted))
+                KIcon(if (railCollapsed) IconKind.NEXT else IconKind.BACK, KColors.Text, Modifier.size(14.dp))
             }
         }
         // Frame-count playhead: a compact frame badge, striped downward pointer and fixed guide.
@@ -480,7 +487,7 @@ private fun LayerRow(
                 .background(if (selected) KColors.RowSel else KColors.Row)
         ) {
             Row(
-                Modifier.width(leftW).fillMaxHeight()
+                Modifier.width(leftW).fillMaxHeight().clipToBounds()
                     .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f)
                     .background(if (selected) KColors.RowSel else KColors.Row),
                 verticalAlignment = Alignment.CenterVertically
@@ -646,7 +653,7 @@ private fun KeyframeTrackRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.width(leftW).fillMaxHeight()
+            Modifier.width(leftW).fillMaxHeight().clipToBounds()
                 .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f)
                 .background(KColors.Bg).padding(start = 12.dp),
             contentAlignment = Alignment.CenterStart
@@ -755,7 +762,7 @@ private fun EffectKeyframeTrackRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.width(leftW).fillMaxHeight()
+            Modifier.width(leftW).fillMaxHeight().clipToBounds()
                 .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f)
                 .background(KColors.Bg).padding(start = 12.dp),
             contentAlignment = Alignment.CenterStart
