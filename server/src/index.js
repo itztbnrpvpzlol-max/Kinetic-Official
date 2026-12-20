@@ -46,7 +46,9 @@ function createSessionToken() {
   return crypto.randomBytes(32).toString("base64url");
 }
 function publicUser(row) {
-  return { id: row.id, email: row.email, username: row.username };
+  return { id: row.id, email: row.email, username: row.username,
+    displayName: row.display_name || "", statusMessage: row.status_message || "",
+    aboutMe: row.about_me || "", avatarUrl: row.avatar_url || null, bannerUrl: row.banner_url || null };
 }
 
 async function issueSession(user, res) {
@@ -130,8 +132,33 @@ app.post("/v1/auth/login", authLimiter, async (req, res, next) => {
   }
 });
 
-app.get("/v1/auth/me", authenticate, (req, res) => {
-  res.json({ user: publicUser(req.user) });
+app.get("/v1/auth/me", authenticate, async (req, res, next) => {
+  try {
+    const result = await pool.query("SELECT id, email, username, display_name, status_message, about_me, avatar_url, banner_url FROM users WHERE id = $1", [req.user.id]);
+    res.json({ user: publicUser(result.rows[0]) });
+  } catch (error) { next(error); }
+});
+
+app.get("/v1/users/:username", async (req, res, next) => {
+  try {
+    const result = await pool.query("SELECT id, username, display_name, status_message, about_me, avatar_url, banner_url, created_at FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1", [cleanText(req.params.username)]);
+    if (!result.rowCount) return res.status(404).json({ error: "User not found." });
+    const u = result.rows[0];
+    res.json({ user: { id:u.id, username:u.username, displayName:u.display_name || "", statusMessage:u.status_message || "", aboutMe:u.about_me || "", avatarUrl:u.avatar_url || null, bannerUrl:u.banner_url || null, createdAt:u.created_at } });
+  } catch (error) { next(error); }
+});
+
+app.patch("/v1/users/me", authenticate, async (req, res, next) => {
+  const displayName = cleanText(req.body?.displayName);
+  const statusMessage = cleanText(req.body?.statusMessage);
+  const aboutMe = cleanText(req.body?.aboutMe);
+  if (displayName.length > 40) return res.status(400).json({ error: "Display name must be 40 characters or fewer." });
+  if (statusMessage.length > 100) return res.status(400).json({ error: "Status message must be 100 characters or fewer." });
+  if (aboutMe.length > 500) return res.status(400).json({ error: "About Me must be 500 characters or fewer." });
+  try {
+    const result = await pool.query("UPDATE users SET display_name=$1, status_message=$2, about_me=$3, updated_at=NOW() WHERE id=$4 RETURNING id,email,username,display_name,status_message,about_me,avatar_url,banner_url", [displayName,statusMessage,aboutMe,req.user.id]);
+    res.json({ user: publicUser(result.rows[0]) });
+  } catch (error) { next(error); }
 });
 
 app.post("/v1/auth/logout", authenticate, async (req, res, next) => {
