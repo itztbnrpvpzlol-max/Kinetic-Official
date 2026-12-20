@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.kinetic.app.R
 import com.kinetic.app.data.ProjectStore
 import com.kinetic.app.data.KineticAuthApi
+import com.kinetic.app.data.KineticBadge
 import com.kinetic.app.model.CompSettings
 import java.text.DateFormat
 import java.util.Date
