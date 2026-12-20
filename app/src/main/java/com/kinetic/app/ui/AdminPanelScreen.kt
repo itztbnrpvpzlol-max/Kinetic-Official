@@ -93,6 +93,7 @@ fun AdminPanelScreen(token:String,onClose:()->Unit){
                     Text("Account actions",color=Color.White,fontWeight=FontWeight.Bold)
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.padding(top=8.dp)){
                         Button(onClick={runAction("/v1/admin/users/"+selected!!.id+"/ban")},colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFB3261E))){Text("Ban")}
+                        OutlinedButton(onClick={runAction("/v1/admin/users/"+selected!!.id+"/unban")}){Text("Unban")}
                         OutlinedButton(onClick={runAction("/v1/admin/users/"+selected!!.id+"/suspend",org.json.JSONObject().put("hours",24))}){Text("Suspend 24h")}
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
