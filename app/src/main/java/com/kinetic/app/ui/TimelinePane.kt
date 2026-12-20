@@ -134,10 +134,10 @@ fun typeIcon(t: LayerType): IconKind = when (t) {
     LayerType.PARTICULAR -> IconKind.LAYERS
 }
 
-@OptIn(kotlinx.coroutines.FlowPreview::class, ExperimentalFoundationApi::class)
 private val BeatYellow = Color(0xFFFFC83D)
 private val PlayheadBlue = Color(0xFF2461CF)
 
+@OptIn(kotlinx.coroutines.FlowPreview::class, ExperimentalFoundationApi::class)
 @Composable
 fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
