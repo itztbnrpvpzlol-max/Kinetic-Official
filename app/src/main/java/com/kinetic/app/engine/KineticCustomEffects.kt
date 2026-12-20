@@ -19,6 +19,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Kinetic-owned raster and temporal effects. Temporal state is keyed per layer/effect and is
@@ -566,91 +567,230 @@ internal object KineticCustomEffects {
     /** Kinetic-owned Glow: threshold extraction, separable Gaussian blur, remap and composite. */
     private fun glow(source: Bitmap, effect: EffectInstance, time: Float): Bitmap? {
         if (source.isRecycled) return null
-        val w=source.width; val h=source.height
-        val count=w.toLong()*h.toLong()
-        if(count<=0L || count>4_000_000L) return null
-        val src=IntArray(count.toInt()); source.getPixels(src,0,w,0,0,w,h)
-        fun v(k:String,d:Float)=value(effect,k,time,d)
-        fun cc(group:String,ch:String,d:Float)=v("$group.$ch",d).coerceIn(0f,1f)
-        val alphaMode=v("based_on",0f)>=0.5f
-        val threshold=v("threshold",60f).coerceIn(0f,100f)/100f
-        val radius=v("radius",10f).coerceAtLeast(0f)
-        val intensity=v("intensity",1f).coerceAtLeast(0f)
-        val dimensions=v("dimensions",0f).roundToInt()
-        val colorMode=v("colors",0f).roundToInt()
-        val operation=v("operation",10f).roundToInt()
-        val composite=v("composite_original",1f).roundToInt()
-        val a=floatArrayOf(cc("color_a","r",1f),cc("color_a","g",1f),cc("color_a","b",1f))
-        val b=floatArrayOf(cc("color_b","r",0f),cc("color_b","g",0f),cc("color_b","b",0f))
-        val mask=FloatArray(src.size*4)
-        for(i in src.indices) {
-            val c=src[i]; val alpha=Color.alpha(c)/255f
-            val r=Color.red(c)/255f; val g=Color.green(c)/255f; val bl=Color.blue(c)/255f
-            val lum=if(alphaMode) alpha else 0.2126f*r+0.7152f*g+0.0722f*bl
-            val t=if(threshold<=0f) 1f else ((lum-threshold)/(1f-threshold).coerceAtLeast(0.0001f)).coerceIn(0f,1f)
-            val m=t*alpha; val j=i*4
-            mask[j]=r*m; mask[j+1]=g*m; mask[j+2]=bl*m; mask[j+3]=m
+        val w = source.width
+        val h = source.height
+        val pixels = w.toLong() * h.toLong()
+        if (pixels <= 0L || pixels > 4_000_000L) return null
+        val input = IntArray(pixels.toInt())
+        source.getPixels(input, 0, w, 0, 0, w, h)
+        fun p(key: String, fallback: Float) = value(effect, key, time, fallback)
+        fun color(group: String, component: String, fallback: Float) =
+            p("$group.$component", fallback).coerceIn(0f, 1f)
+
+        val basedOnAlpha = p("based_on", 0f) >= 0.5f
+        val threshold = p("threshold", 60f).coerceIn(0f, 100f) / 100f
+        val radius = p("radius", 10f).coerceAtLeast(0f)
+        val intensity = p("intensity", 1f).coerceAtLeast(0f)
+        val dimensions = p("dimensions", 0f).roundToInt()
+        val colorMode = p("colors", 0f).roundToInt()
+        val operation = p("operation", 10f).roundToInt()
+        val composite = p("composite_original", 1f).roundToInt()
+        val colorA = floatArrayOf(color("color_a","r",1f), color("color_a","g",1f), color("color_a","b",1f))
+        val colorB = floatArrayOf(color("color_b","r",0f), color("color_b","g",0f), color("color_b","b",0f))
+        val loops = p("loops", 1f).coerceIn(0f, 100f)
+        val phase = p("phase", 0f) / 360f
+        val midpoint = (p("midpoint", 50f) / 100f).coerceIn(0.01f, 0.99f)
+        val looping = p("looping", 0f).roundToInt()
+
+        // Extract a soft highlight matte. Unlike a hard cutoff this retains a smooth
+        // transition around the threshold, which is essential for a convincing halo.
+        val highlights = FloatArray(input.size * 4)
+        for (i in input.indices) {
+            val c = input[i]
+            val a = Color.alpha(c) / 255f
+            val r = Color.red(c) / 255f
+            val g = Color.green(c) / 255f
+            val b = Color.blue(c) / 255f
+            val level = if (basedOnAlpha) a else max(r, max(g, b))
+            val knee = 0.12f
+            val t = if (threshold <= 0f) 1f else {
+                val x = ((level - threshold) / knee + 0.5f).coerceIn(0f, 1f)
+                x * x * (3f - 2f * x)
+            }
+            val m = t * a
+            val o = i * 4
+            highlights[o] = r * m
+            highlights[o + 1] = g * m
+            highlights[o + 2] = b * m
+            highlights[o + 3] = m
         }
-        // Downsample high-radius masks to bound work on mobile devices.
-        val scale=max(1,(radius/24f).roundToInt())
-        val sw=max(1,(w+scale-1)/scale); val sh=max(1,(h+scale-1)/scale)
-        var work=FloatArray(sw*sh*4)
-        for(y in 0 until sh) for(x in 0 until sw) {
-            val si=(min(y*scale,h-1)*w+min(x*scale,w-1))*4; val di=(y*sw+x)*4
-            for(ch in 0..3) work[di+ch]=mask[si+ch]
-        }
-        val sigma=(radius/3f/scale).coerceAtLeast(0.01f)
-        val support=if(radius==0f) 0 else (sigma*3f).roundToInt().coerceIn(1,72)
-        val kernel=FloatArray(support*2+1); var total=0f
-        for(d in -support..support){val q=exp(-(d*d)/(2f*sigma*sigma));kernel[d+support]=q;total+=q}
-        for(i in kernel.indices) kernel[i]/=total
-        fun pass(input:FloatArray,horizontal:Boolean):FloatArray {
-            val out=FloatArray(input.size)
-            for(y in 0 until sh) for(x in 0 until sw) for(ch in 0..3) {
-                var sum=0f
-                for(d in -support..support) {
-                    val xx=if(horizontal)(x+d).coerceIn(0,sw-1) else x
-                    val yy=if(horizontal)y else (y+d).coerceIn(0,sh-1)
-                    sum+=input[(yy*sw+xx)*4+ch]*kernel[d+support]
+
+        // A two-scale bloom gives the tight luminous edge plus the soft outer spill
+        // seen in After Effects, instead of a single flat blur that looks like a shadow.
+        val scale = max(1, (radius / 18f).roundToInt())
+        val sw = max(1, (w + scale - 1) / scale)
+        val sh = max(1, (h + scale - 1) / scale)
+        fun downsample(): FloatArray {
+            val result = FloatArray(sw * sh * 4)
+            for (y in 0 until sh) for (x in 0 until sw) {
+                val x0 = x * scale
+                val y0 = y * scale
+                val x1 = min(w, x0 + scale)
+                val y1 = min(h, y0 + scale)
+                val dst = (y * sw + x) * 4
+                var samples = 0
+                for (sy in y0 until y1) for (sx in x0 until x1) {
+                    val src = (sy * w + sx) * 4
+                    for (ch in 0..3) result[dst + ch] += highlights[src + ch]
+                    samples++
                 }
-                out[(y*sw+x)*4+ch]=sum
+                if (samples > 0) for (ch in 0..3) result[dst + ch] /= samples.toFloat()
             }
-            return out
+            return result
         }
-        if(radius>0f && dimensions!=2) work=pass(work,true)
-        if(radius>0f && dimensions!=1) work=pass(work,false)
-        fun sample(x:Int,y:Int,ch:Int)=work[(min(y/scale,sh-1)*sw+min(x/scale,sw-1))*4+ch]
-        fun blend(base:Float,glow:Float):Float=when(operation) {
-            0->base; 1,2,3->glow; 4->min(base,glow); 5->base*glow
-            8->base+glow-base*glow; 10,15,37,38->base+glow; 11,16->max(base,glow)
-            12->1f-(1f-base)*(1f-glow); 13,14->if(glow>=1f)1f else (base/(1f-glow).coerceAtLeast(0.0001f)).coerceAtMost(1f)
-            24,25->abs(base-glow); 26->base+glow-2f*base*glow; 27->(base-glow).coerceAtLeast(0f)
-            28->if(glow<=0.0001f)1f else (base/glow).coerceIn(0f,1f); else->base+glow
-        }
-        val out=IntArray(src.size)
-        val loops=v("loops",1f).coerceIn(0f,100f); val phase=v("phase",0f)/360f
-        val midpoint=(v("midpoint",50f)/100f).coerceIn(0.01f,0.99f)
-        val looping=v("looping",0f).roundToInt()
-        for(y in 0 until h) for(x in 0 until w) {
-            val i=y*w+x; val c=src[i]; val sa=Color.alpha(c)/255f
-            var gr=sample(x,y,0)*intensity; var gg=sample(x,y,1)*intensity
-            var gb=sample(x,y,2)*intensity; val ga=(sample(x,y,3)*intensity).coerceIn(0f,1f)
-            if(colorMode==1) {
-                var t=(0.2126f*gr+0.7152f*gg+0.0722f*gb).coerceIn(0f,1f)
-                if(looping!=0) { val q=t*loops+phase; val f=q-q.toInt()
-                    t=when(looping){1->f;2->1f-f;3->1f-abs(2f*f-1f);4->abs(2f*f-1f);else->t} }
-                val u=if(t<midpoint) 0.5f*t/midpoint else 0.5f+0.5f*(t-midpoint)/(1f-midpoint)
-                gr=b[0]+(a[0]-b[0])*u; gg=b[1]+(a[1]-b[1])*u; gb=b[2]+(a[2]-b[2])*u
+        fun gaussian(inputBuffer: FloatArray, sigmaPixels: Float): FloatArray {
+            if (sigmaPixels < 0.35f) return inputBuffer
+            val sigma = (sigmaPixels / scale).coerceAtLeast(0.35f)
+            val support = (sigma * 3f).roundToInt().coerceIn(1, 48)
+            val kernel = FloatArray(support * 2 + 1)
+            var total = 0f
+            for (d in -support..support) {
+                val weight = exp(-(d * d).toFloat() / (2f * sigma * sigma))
+                kernel[d + support] = weight
+                total += weight
             }
-            val sr=Color.red(c)/255f; val sg=Color.green(c)/255f; val sb=Color.blue(c)/255f
-            val r=when(composite){2->gr;0->sr*sa+gr*(1f-sa);else->blend(sr,gr)*ga+sr*(1f-ga)}
-            val g=when(composite){2->gg;0->sg*sa+gg*(1f-sa);else->blend(sg,gg)*ga+sg*(1f-ga)}
-            val bl=when(composite){2->gb;0->sb*sa+gb*(1f-sa);else->blend(sb,gb)*ga+sb*(1f-ga)}
-            val alpha=when(composite){2->ga;else->max(sa,ga)}
-            out[i]=Color.argb((alpha.coerceIn(0f,1f)*255).roundToInt(),
-                (r.coerceIn(0f,1f)*255).roundToInt(),(g.coerceIn(0f,1f)*255).roundToInt(),(bl.coerceIn(0f,1f)*255).roundToInt())
+            for (i in kernel.indices) kernel[i] /= total
+            fun pass(src: FloatArray, horizontal: Boolean): FloatArray {
+                val dst = FloatArray(src.size)
+                for (y in 0 until sh) for (x in 0 until sw) {
+                    val offset = (y * sw + x) * 4
+                    for (ch in 0..3) {
+                        var sum = 0f
+                        for (d in -support..support) {
+                            val xx = if (horizontal) (x + d).coerceIn(0, sw - 1) else x
+                            val yy = if (horizontal) y else (y + d).coerceIn(0, sh - 1)
+                            sum += src[(yy * sw + xx) * 4 + ch] * kernel[d + support]
+                        }
+                        dst[offset + ch] = sum
+                    }
+                }
+                return dst
+            }
+            var result = inputBuffer
+            if (dimensions != 2) result = pass(result, true)
+            if (dimensions != 1) result = pass(result, false)
+            return result
         }
-        return runCatching { Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888) }.getOrNull()
+        val reduced = downsample()
+        val tight = if (radius <= 0f) reduced else gaussian(reduced, radius * 0.55f)
+        val wide = if (radius <= 0f) reduced else gaussian(reduced, radius * 1.55f)
+        fun sample(buffer: FloatArray, x: Int, y: Int, channel: Int): Float {
+            val xx = (x / scale).coerceIn(0, sw - 1)
+            val yy = (y / scale).coerceIn(0, sh - 1)
+            return buffer[(yy * sw + xx) * 4 + channel]
+        }
+
+        fun blend(base: Float, glow: Float): Float {
+            val g = glow.coerceAtLeast(0f)
+            return when (operation) {
+                0 -> base
+                1, 2, 3 -> g
+                4 -> min(base, g)
+                5 -> base * g
+                6, 7 -> if (g >= 1f) 1f else (base / (1f - g).coerceAtLeast(0.0001f)).coerceIn(0f, 1f)
+                8 -> (base + g - 1f).coerceAtLeast(0f)
+                9 -> min(base, g)
+                10, 15, 37, 38 -> base + g
+                11, 16 -> max(base, g)
+                12 -> 1f - (1f - base) * (1f - g)
+                13, 14 -> if (g >= 1f) 1f else (base / (1f - g).coerceAtLeast(0.0001f)).coerceIn(0f, 1f)
+                17 -> if (base < 0.5f) 2f * base * g else 1f - 2f * (1f - base) * (1f - g)
+                18 -> if (g < 0.5f) 2f * base * g else 1f - 2f * (1f - base) * (1f - g)
+                19 -> (base + 2f * g - 1f).coerceIn(0f, 1f)
+                20 -> if (g < 0.5f) base - (1f - 2f * g) * base * (1f - base) else base + (2f * g - 1f) * (sqrt(base) - base)
+                21 -> if (g < 0.5f) min(base, 2f * g) else max(base, 2f * g - 1f)
+                22 -> if (base + g < 1f) 0f else 1f
+                24, 25 -> abs(base - g)
+                26 -> base + g - 2f * base * g
+                27 -> (base - g).coerceAtLeast(0f)
+                28 -> if (g <= 0.0001f) 1f else (base / g).coerceIn(0f, 1f)
+                else -> base + g
+            }
+        }
+
+        fun remapColor(t0: Float): FloatArray {
+            var t = t0.coerceIn(0f, 1f)
+            if (looping != 0) {
+                val q = t * loops + phase
+                val f = q - floor(q)
+                t = when (looping) {
+                    1 -> f
+                    2 -> 1f - f
+                    3 -> 1f - abs(2f * f - 1f)
+                    4 -> abs(2f * f - 1f)
+                    else -> t
+                }
+            }
+            val u = if (t < midpoint) 0.5f * t / midpoint
+                else 0.5f + 0.5f * (t - midpoint) / (1f - midpoint)
+            return FloatArray(3) { ch -> colorB[ch] + (colorA[ch] - colorB[ch]) * u }
+        }
+
+        val output = IntArray(input.size)
+        for (y in 0 until h) for (x in 0 until w) {
+            val i = y * w + x
+            val original = input[i]
+            val srcA = Color.alpha(original) / 255f
+            val src = floatArrayOf(
+                Color.red(original) / 255f,
+                Color.green(original) / 255f,
+                Color.blue(original) / 255f
+            )
+            val glow = FloatArray(3)
+            var glowAlpha = 0f
+            for (ch in 0..3) {
+                val tightValue = sample(tight, x, y, ch)
+                val wideValue = sample(wide, x, y, ch)
+                val combined = (tightValue * 0.72f + wideValue * 0.88f) * intensity
+                if (ch < 3) glow[ch] = combined
+                else glowAlpha = (combined * 1.35f).coerceIn(0f, 1f)
+            }
+            if (colorMode == 1) {
+                val ramp = remapColor((0.2126f * glow[0] + 0.7152f * glow[1] + 0.0722f * glow[2]).coerceIn(0f, 1f))
+                for (ch in 0..2) glow[ch] = ramp[ch]
+            }
+
+            val blendRgb = FloatArray(3)
+            for (ch in 0..2) blendRgb[ch] = blend(src[ch], glow[ch])
+            val glowOnly = colorMode == 1 || colorMode == 2
+            if (glowOnly && colorMode == 2) {
+                // Arbitrary Map is a reserved LUT input mode; without a supplied LUT,
+                // retain original highlight colors rather than silently substituting A/B.
+                for (ch in 0..2) glow[ch] = sample(tight, x, y, ch) * intensity
+            }
+
+            // Alpha-correct stacking: Behind means the glow sits below the original;
+            // On Top means the glow is composited above it. None returns only the glow.
+            val outRgb = FloatArray(3)
+            val outAlpha: Float
+            when (composite) {
+                2 -> {
+                    outAlpha = glowAlpha
+                    for (ch in 0..2) outRgb[ch] = if (outAlpha > 0f) glow[ch] else 0f
+                }
+                0 -> {
+                    outAlpha = srcA + glowAlpha * (1f - srcA)
+                    for (ch in 0..2) {
+                        val premul = src[ch] * srcA + blendRgb[ch] * glowAlpha * (1f - srcA)
+                        outRgb[ch] = if (outAlpha > 0f) premul / outAlpha else 0f
+                    }
+                }
+                else -> {
+                    outAlpha = glowAlpha + srcA * (1f - glowAlpha)
+                    for (ch in 0..2) {
+                        val premul = blendRgb[ch] * glowAlpha + src[ch] * srcA * (1f - glowAlpha)
+                        outRgb[ch] = if (outAlpha > 0f) premul / outAlpha else 0f
+                    }
+                }
+            }
+            output[i] = Color.argb(
+                (outAlpha.coerceIn(0f, 1f) * 255f).roundToInt(),
+                (outRgb[0].coerceIn(0f, 1f) * 255f).roundToInt(),
+                (outRgb[1].coerceIn(0f, 1f) * 255f).roundToInt(),
+                (outRgb[2].coerceIn(0f, 1f) * 255f).roundToInt()
+            )
+        }
+        return runCatching { Bitmap.createBitmap(output, w, h, Bitmap.Config.ARGB_8888) }.getOrNull()
     }
 
 }
