@@ -33,6 +33,7 @@ internal object GlowGpuRenderer {
         in vec2 uv;
         out vec4 fragColor;
         uniform sampler2D image;
+        uniform sampler2D originalImage;
         uniform vec2 texel;
         uniform int passType;
         uniform int basedOnAlpha;
@@ -106,7 +107,7 @@ internal object GlowGpuRenderer {
                 float u=remap(t);
                 glow=mix(colorB,colorA,u);
             }
-            vec4 original=texture(image,uv);
+            vec4 original=texture(originalImage,uv);
             vec3 result=blend(original.rgb,glow);
             if(compositeMode==2){ fragColor=vec4(glow,glowA); return; }
             if(compositeMode==0){
@@ -217,7 +218,11 @@ internal object GlowGpuRenderer {
             if(!verticalOnly){draw(1,1,1,1);current=2}
             if(!horizontalOnly){draw(if(current==2)2 else 1,2,1,0);current=3}
             // Composite shader reads the blurred image. Original is bound separately by the next pass.
-            draw(if(current==3)3 else if(current==2)2 else 1,-1,3,1)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER,0)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,tex[0])
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE1);GLES30.glBindTexture(GLES30.GL_TEXTURE_2D,tex[if(current==3)3 else if(current==2)2 else 1])
+            uni1("originalImage",0);uni1("image",1);uni1("passType",3)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP,0,4)
             val out=if(floatSource)Bitmap.createBitmap(w,h,Bitmap.Config.RGBA_F16) else Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
             if(floatSource){
                 val bytes=ByteBuffer.allocateDirect(w*h*8).order(ByteOrder.nativeOrder())
