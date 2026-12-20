@@ -174,7 +174,7 @@ app.get("/v1/users/:username", async (req, res, next) => {
       [cleanText(req.params.username)]);
     if (!result.rowCount) return res.status(404).json({ error: "User not found." });
     const u=result.rows[0];
-    const badges=await pool.query("SELECT b.id,b.name,b.asset_url AS \\"assetUrl\\" FROM user_badges ub JOIN badges b ON b.id=ub.badge_id WHERE ub.user_id=$1 ORDER BY b.sort_order",[u.id]);
+    const badges=await pool.query('SELECT b.id,b.name,b.asset_url AS "assetUrl" FROM user_badges ub JOIN badges b ON b.id=ub.badge_id WHERE ub.user_id=$1 ORDER BY b.sort_order',[u.id]);
     res.json({ user: { id:u.id, username:u.username, displayName:u.display_name||"", statusMessage:u.status_message||"", aboutMe:u.about_me||"", avatarUrl:u.avatar_url||null, bannerUrl:u.banner_url||null, createdAt:u.created_at, posts:u.posts, followers:u.followers, following:u.following, badges:badges.rows } });
   } catch (error) { next(error); }
 });
