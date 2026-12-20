@@ -151,15 +151,28 @@ internal object GlowGpuRenderer {
                 return;
             }
             vec4 wide=texture(wideImage,uv);
-            vec3 glow=(src.rgb*0.72+wide.rgb*0.88)*intensity;
-            float glowA=clamp((src.a*0.72+wide.a*0.88)*intensity*1.35,0.0,1.0);
+            // Deep Glow: accumulate a tight luminous core and a much broader
+            // atmospheric bloom in HDR space, then tone-map only after addition.
+            // The tight layer keeps the source visibly illuminated; the wide
+            // layer supplies the deep falloff instead of a hard blurred outline.
+            vec3 glowHdr=(src.rgb*1.85+wide.rgb*3.25)*intensity;
+            float core=clamp(src.a*1.65,0.0,1.0);
+            float glowA=clamp((src.a*1.55+wide.a*2.45)*intensity*1.35,0.0,1.0);
             if(colorMode==1){
-                float t=clamp(lum(glow),0.0,1.0);
+                float t=clamp(lum(glowHdr),0.0,1.0);
                 float u=remap(t);
                 vec3 ca=srgbInput==1?toLinear(colorA):colorA;
                 vec3 cb=srgbInput==1?toLinear(colorB):colorB;
-                glow=mix(cb,ca,u);
+                glowHdr=mix(cb,ca,u)*max(lum(glowHdr),0.12);
             }
+            // Exposure + filmic shoulder retain saturated fringes while allowing
+            // the center to approach white without clipping the whole halo.
+            glowHdr*=2.3;
+            vec3 glow=1.0-exp(-max(glowHdr,vec3(0.0))*1.25);
+            float glowLuma=lum(glow);
+            glow=mix(vec3(glowLuma),glow,1.28);
+            glow=clamp(glow,0.0,1.0);
+            glow=mix(glow,vec3(1.0),core*0.42);
             vec4 original=texture(originalImage,uv);
             vec3 originalStraight=original.a>0.00001?original.rgb/original.a:vec3(0.0);
             if(srgbInput==1)originalStraight=toLinear(originalStraight);
