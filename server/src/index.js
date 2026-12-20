@@ -154,7 +154,8 @@ app.post("/v1/auth/login", authLimiter, async (req, res, next) => {
 app.get("/v1/auth/me", authenticate, async (req, res, next) => {
   try {
     const result = await pool.query("SELECT id, email, username, display_name, status_message, about_me, avatar_url, banner_url FROM users WHERE id = $1", [req.user.id]);
-    res.json({ user: publicUser(result.rows[0]) });
+    const badges = await pool.query("SELECT b.id,b.name,b.asset_url AS \"assetUrl\" FROM user_badges ub JOIN badges b ON b.id=ub.badge_id WHERE ub.user_id=$1 ORDER BY b.sort_order", [req.user.id]);
+    res.json({ user: { ...publicUser(result.rows[0]), badges: badges.rows } });
   } catch (error) { next(error); }
 });
 
