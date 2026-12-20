@@ -64,6 +64,7 @@ fun HomeScreen(
 ) {
     var showNewComp by remember { mutableStateOf(false) }
     var profileOpen by remember { mutableStateOf(false) }
+    var communityOpen by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var infoDialog by remember { mutableStateOf<String?>(null) }
     if (showNewComp) CompSettingsDialog(
@@ -125,12 +126,16 @@ fun HomeScreen(
             ProfileScreen(username, authToken, onMenu = { showMenu = true })
         }
 
+        AnimatedVisibility(visible = communityOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
+            CommunityScreen(authToken, username, onClose = { communityOpen = false })
+        }
+
         HomeDock(
             modifier = Modifier.align(Alignment.BottomCenter),
             profileOpen = profileOpen,
-            onHome = { profileOpen = false },
+            onHome = { profileOpen = false; communityOpen = false },
             onNewComposition = { showNewComp = true },
-            onSection = { if (it == "Profile") profileOpen = true else infoDialog = it }
+            onSection = { when (it) { "Profile" -> { profileOpen = true; communityOpen = false }; "Community" -> { profileOpen = false; communityOpen = true }; else -> infoDialog = it } }
         )
 
         if (showMenu) {
