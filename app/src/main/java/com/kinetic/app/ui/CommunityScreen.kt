@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kinetic.app.data.CommunityApi
 import com.kinetic.app.data.CommunityPost
+import com.kinetic.app.data.CommunityComment
 import com.kinetic.app.data.KineticApiConfig
 import com.kinetic.app.data.ProjectStore
 import java.io.File
@@ -48,6 +49,7 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
     var sending by remember { mutableStateOf(false) }
     var commentTarget by remember { mutableStateOf<CommunityPost?>(null) }
     var commentText by remember { mutableStateOf("") }
+    var comments by remember { mutableStateOf<List<CommunityComment>>(emptyList()) }
     var mediaSending by remember { mutableStateOf(false) }
     var showProjectPicker by remember { mutableStateOf(false) }
     var pollMode by remember { mutableStateOf(false) }
@@ -141,7 +143,7 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
         else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(posts, key = { it.id }) { post ->
                 CommunityPostCard(post, token, username, api,
-                    onComment = { commentTarget = post; commentText = "" },
+                    onComment = { commentTarget = post; commentText = ""; Thread { val result = api.comments(post.id); android.os.Handler(android.os.Looper.getMainLooper()).post { comments = result.value.orEmpty() } }.apply { name = "KineticLoadComments"; start() } },
                     onFollow = { userId, follow ->
                         Thread { api.follow(token, userId, follow) }.apply { name = "KineticFollow"; start() }
                     },
@@ -168,14 +170,25 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
         AlertDialog(
             onDismissRequest = { commentTarget = null },
             title = { Text("Comment") },
-            text = { BasicTextField(commentText, { commentText = it.take(2000) }, modifier = Modifier.fillMaxWidth().heightIn(min = 70.dp), textStyle = androidx.compose.ui.text.TextStyle(color = Color.White)) },
+            text = {
+                Column(Modifier.heightIn(max = 340.dp)) {
+                    if (comments.isEmpty()) Text("No comments yet.", color = CommunityMuted, fontSize = 12.sp)
+                    comments.forEach { comment ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                            Text(comment.displayName.ifBlank { comment.username }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(comment.body, color = Color.LightGray, fontSize = 13.sp)
+                        }
+                    }
+                    OutlinedTextField(commentText, { commentText = it.take(2000) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Write a comment") })
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     val target = commentTarget ?: return@TextButton
                     Thread {
                         val result = api.comment(token, target.id, commentText)
                         android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            if (result.success) { commentTarget = null; message = "Comment posted." } else message = result.error
+                            if (result.success) { message = "Comment posted."; val refreshed = api.comments(target.id); comments = refreshed.value.orEmpty(); commentText = "" } else message = result.error
                         }
                     }.apply { name = "KineticPostComment"; start() }
                 }) { Text("Send") }
