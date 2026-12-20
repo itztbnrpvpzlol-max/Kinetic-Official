@@ -224,16 +224,9 @@ internal object GlowGpuRenderer {
             uni1("originalImage",0);uni1("image",1);uni1("passType",3)
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP,0,4)
             val out=Bitmap.createBitmap(w,h,Bitmap.Config.RGBA_F16)
-            if(true){
-                val bytes=ByteBuffer.allocateDirect(w*h*8).order(ByteOrder.nativeOrder())
-                GLES30.glReadPixels(0,0,w,h,GLES30.GL_RGBA,GL_HALF_FLOAT,bytes);bytes.position(0);out.copyPixelsFromBuffer(bytes)
-            }else{
-                val bytes=ByteBuffer.allocateDirect(w*h*4).order(ByteOrder.nativeOrder())
-                GLES30.glReadPixels(0,0,w,h,GLES30.GL_RGBA,GLES30.GL_UNSIGNED_BYTE,bytes);bytes.position(0)
-                val rgba=ByteArray(w*h*4);bytes.get(rgba);val pixels=IntArray(w*h)
-                for(i in pixels.indices){val k=i*4;pixels[i]=((rgba[k+3].toInt()and 255) shl 24) or ((rgba[k].toInt()and 255) shl 16) or ((rgba[k+1].toInt()and 255) shl 8) or (rgba[k+2].toInt()and 255)}
-                out.setPixels(pixels,0,w,0,0,w,h)
-            }
+            val bytes=ByteBuffer.allocateDirect(w*h*8).order(ByteOrder.nativeOrder())
+            GLES30.glReadPixels(0,0,w,h,GLES30.GL_RGBA,GL_HALF_FLOAT,bytes)
+            bytes.position(0);out.copyPixelsFromBuffer(bytes)
             GLES30.glDeleteFramebuffers(3,fbo,0);GLES30.glDeleteTextures(4,tex,0);out
         }catch(_:Throwable){null}
     }
