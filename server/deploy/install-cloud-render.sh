@@ -27,7 +27,7 @@ npm install --omit=dev
 
 echo "== 3/8 Install Android build/runtime dependencies =="
 apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y openjdk-17-jdk-headless unzip curl wget git rsync libc6 libstdc++6 libgcc-s1 libpulse0 libnss3 libx11-6 libxcb1 libxcomposite1 libxcursor1 libxi6 libxrender1 libxtst6 libxrandr2 libasound2
+DEBIAN_FRONTEND=noninteractive apt-get install -y openjdk-17-jdk-headless unzip curl wget git rsync build-essential pkg-config nasm yasm gnupg libc6 libstdc++6 libgcc-s1 libpulse0 libnss3 libx11-6 libxcb1 libxcomposite1 libxcursor1 libxi6 libxrender1 libxtst6 libxrandr2 libasound2
 mkdir -p "$SDK/cmdline-tools"
 if [[ ! -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]]; then
   wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O "$TMP/cmdline-tools.zip"
@@ -40,7 +40,7 @@ export ANDROID_HOME="$SDK"
 export ANDROID_SDK_ROOT="$SDK"
 export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
 yes | sdkmanager --licenses >/dev/null
-sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "emulator" "system-images;android-35;google_apis;x86_64" "cmake;3.22.1" "ndk;27.2.12479018"
+sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0" "emulator" "system-images;android-35;google_apis;x86_64" "cmake;3.22.1" "ndk;26.1.10909125"
 
 echo "== 4/8 Create headless Android device =="
 if ! avdmanager list avd | grep -q "Name: KineticRender"; then
@@ -49,11 +49,30 @@ fi
 mkdir -p "$HOME/.android"
 touch "$HOME/.android/repositories.cfg"
 
-echo "== 5/8 Build Kinetic debug APK for the emulator =="
+echo "== 5/8 Build native media and effects libraries for x86_64 =="
+export ANDROID_NDK_HOME="$SDK/ndk/26.1.10909125"
+export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+export PATH="$HOME/.cargo/bin:$PATH"
 cd "$TMP/repo"
-chmod +x ./gradlew
+bash app/src/main/cpp/build-ffmpeg-android.sh x86_64
+if ! command -v rustup >/dev/null 2>&1; then
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+fi
+source "$HOME/.cargo/env"
+rustup toolchain install stable --profile minimal
+rustup default stable
+rustup target add x86_64-linux-android
+command -v cargo-ndk >/dev/null 2>&1 || cargo install cargo-ndk --locked
+cd "$TMP/repo/native/effectcraft-android"
+cargo ndk -t x86_64 --platform 26 -o "$TMP/repo/app/src/main/jniLibs" build --release --locked
+cd "$TMP/repo"
+GRADLE_VERSION=8.11.1
+if [[ ! -x /opt/gradle-$GRADLE_VERSION/bin/gradle ]]; then
+  wget -q "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" -O "$TMP/gradle.zip"
+  unzip -q "$TMP/gradle.zip" -d /opt
+fi
 export JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
-./gradlew --no-daemon :app:assembleDebug
+"/opt/gradle-$GRADLE_VERSION/bin/gradle" --no-daemon :app:assembleDebug
 
 echo "== 6/8 Install and start the emulator =="
 chmod +x "$ROOT/server/deploy/start-android-emulator.sh"
