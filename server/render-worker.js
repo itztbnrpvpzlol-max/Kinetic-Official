@@ -73,6 +73,8 @@ async function runJob(job) {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2 || width > 3840 || height > 2160 || !Number.isInteger(fps) || ![24,25,30,50,60].includes(fps)) {
       throw new Error("Unsupported cloud export settings.");
     }
+    await command(["shell", "mkdir", "-p", "/sdcard/Android/data/" + packageId + "/files"]);
+    await command(["shell", "am", "force-stop", packageId]).catch(() => {});
     await command(["push", job.storage_key, remotePackage], { timeout: 10 * 60 * 1000 });
     const encoded = Buffer.from(JSON.stringify(settings)).toString("base64");
     await command(["shell", "am", "start", "-W", "-n", packageId + "/.export.CloudRenderActivity",
