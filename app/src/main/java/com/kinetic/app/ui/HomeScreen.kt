@@ -76,7 +76,6 @@ fun HomeScreen(
     var isAdmin by remember { mutableStateOf(false) }
     LaunchedEffect(authToken) { if (authToken.isNotBlank()) { Thread { val allowed = com.kinetic.app.data.AdminApi().isAdmin(authToken); android.os.Handler(android.os.Looper.getMainLooper()).post { isAdmin = allowed } }.apply { name = "KineticAdminCheck"; start() } } }
     var showMenu by remember { mutableStateOf(false) }
-    var accountMenu by remember { mutableStateOf(false) }
     var accountSettingsOpen by remember { mutableStateOf(false) }
     var accountAvatarUrl by remember { mutableStateOf<String?>(null) }
     var accountEmail by remember { mutableStateOf("") }
@@ -120,22 +119,10 @@ fun HomeScreen(
         Column(Modifier.fillMaxSize()) {
             HomeHeader(
                 avatarUrl = accountAvatarUrl,
-                onAccountClick = { accountMenu = true },
+                onAccountSettings = { accountSettingsOpen = true },
+                onLogout = onLogout,
                 onMenu = { showMenu = true }
             )
-            DropdownMenu(
-                expanded = accountMenu,
-                onDismissRequest = { accountMenu = false }
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Settings") },
-                    onClick = { accountMenu = false; accountSettingsOpen = true }
-                )
-                DropdownMenuItem(
-                    text = { Text("Logout") },
-                    onClick = { accountMenu = false; onLogout() }
-                )
-            }
             Column(
                 Modifier.fillMaxSize().padding(horizontal = 16.dp)
                     .padding(bottom = 84.dp)
@@ -227,16 +214,32 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHeader(avatarUrl: String?, onAccountClick: () -> Unit, onMenu: () -> Unit) {
+private fun HomeHeader(
+    avatarUrl: String?,
+    onAccountSettings: () -> Unit,
+    onLogout: () -> Unit,
+    onMenu: () -> Unit
+) {
+    var accountMenu by remember { mutableStateOf(false) }
     Box(
         Modifier.fillMaxWidth().statusBarsPadding().height(84.dp).background(HomeChrome)
     ) {
         Box(
             Modifier.align(Alignment.CenterStart).padding(start = 18.dp)
-                .size(44.dp).clip(CircleShape).clickable(onClick = onAccountClick),
+                .size(44.dp).clip(CircleShape).clickable { accountMenu = true },
             contentAlignment = Alignment.Center
         ) {
             RemoteAccountAvatar(avatarUrl, Modifier.fillMaxSize())
+            DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text("Settings") },
+                    onClick = { accountMenu = false; onAccountSettings() }
+                )
+                DropdownMenuItem(
+                    text = { Text("Logout") },
+                    onClick = { accountMenu = false; onLogout() }
+                )
+            }
         }
         Image(
             painter = painterResource(R.drawable.kinetic_wordmark),
