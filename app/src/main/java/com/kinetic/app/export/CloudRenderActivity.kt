@@ -41,6 +41,7 @@ class CloudRenderActivity : Activity() {
             val root = File(cacheDir, "cloud-renders").apply { mkdirs() }
             val progressFile = File(root, "$jobId.progress.json")
             val output = File(root, "$jobId.mp4")
+            var lastProgressWrite = 0L
             try {
                 output.delete()
                 progressFile.writeText(JSONObject().put("status", "preparing").put("progress", 0).toString())
@@ -49,6 +50,7 @@ class CloudRenderActivity : Activity() {
                     val packageFile = File(externalRoot, packageName)
                     require(packageFile.isFile) { "Uploaded project package is missing." }
                     ProjectStore(this@CloudRenderActivity).importCloudPackage(packageFile.inputStream())
+                    packageFile.delete()
                     val loaded = ProjectStore(this@CloudRenderActivity).load(projectId)
                         ?: error("The uploaded project could not be opened.")
                     val settingsJson = JSONObject(String(Base64.decode(encodedSettings, Base64.DEFAULT), Charsets.UTF_8))
@@ -70,7 +72,9 @@ class CloudRenderActivity : Activity() {
                     ExportEngine.run(
                         this@CloudRenderActivity, loaded.layers, comp, export, output,
                         onProgress = { p ->
-                            runCatching {
+                            if (p.elapsedMs - lastProgressWrite >= 500L || p.fraction >= 1f) {
+                                lastProgressWrite = p.elapsedMs
+                                runCatching {
                                 progressFile.writeText(JSONObject()
                                     .put("status", "processing")
                                     .put("progress", p.fraction)
@@ -79,6 +83,7 @@ class CloudRenderActivity : Activity() {
                                     .put("totalFrames", p.totalFrames)
                                     .put("renderFps", p.renderFps)
                                     .put("etaMs", p.etaMs ?: JSONObject.NULL).toString())
+                                }
                             }
                         },
                         onPreview = {},
