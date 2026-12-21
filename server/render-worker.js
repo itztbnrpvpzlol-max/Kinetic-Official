@@ -61,7 +61,7 @@ async function finishFailed(id, error) {
 async function runJob(job) {
   const id = job.id;
   const packageName = "kinetic-cloud-" + id + ".kpkg";
-  const remotePackage = "/sdcard/Download/" + packageName;
+  const remotePackage = "/sdcard/Android/data/" + packageId + "/files/" + packageName;
   const outputDir = path.join(renderRoot, job.user_id);
   const outputPath = path.join(outputDir, id + ".mp4");
   const partialPath = outputPath + ".partial";
