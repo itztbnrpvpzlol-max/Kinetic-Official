@@ -21,6 +21,7 @@ object KineticApiConfig {
 
 data class KineticBadge(val id: String, val name: String, val assetUrl: String)
 data class CloudProject(val id:String,val name:String,val updatedAt:Long)
+data class CloudRenderJob(val id: String, val status: String, val progress: Float, val error: String? = null)
 
 data class KineticUser(
     val id: String, val email: String, val username: String,
@@ -150,6 +151,55 @@ class KineticAuthApi {
         } catch (e: Exception) {
             AuthResult(false, message = e.message ?: "Cloud save failed.")
         } finally { connection?.disconnect() }
+    }
+
+    fun submitCloudRender(token: String, projectId: String, settings: JSONObject): CloudRenderJob {
+        val c = URL(KineticApiConfig.BASE_URL.trimEnd('/') + "/v1/projects/" + projectId + "/render").openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "POST"; c.connectTimeout = 20000; c.readTimeout = 30000; c.doOutput = true
+            c.setRequestProperty("Authorization", "Bearer " + token)
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            val payload = settings.toString().toByteArray(Charsets.UTF_8)
+            c.setFixedLengthStreamingMode(payload.size)
+            c.outputStream.use { it.write(payload) }
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val json = JSONObject(stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+            if (code !in 200..299) error(json.optString("error").ifBlank { "Could not queue cloud export ($code)." })
+            val job = json.getJSONObject("job")
+            return CloudRenderJob(job.getString("id"), job.optString("status", "queued"), 0f)
+        } finally { c.disconnect() }
+    }
+
+    fun cloudRenderStatus(token: String, jobId: String): CloudRenderJob {
+        val c = URL(KineticApiConfig.BASE_URL.trimEnd('/') + "/v1/render/" + jobId).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "GET"; c.connectTimeout = 15000; c.readTimeout = 20000
+            c.setRequestProperty("Authorization", "Bearer " + token)
+            val code = c.responseCode
+            val stream = if (code in 200..299) c.inputStream else c.errorStream
+            val json = JSONObject(stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+            if (code !in 200..299) error(json.optString("error").ifBlank { "Could not check cloud export ($code)." })
+            val job = json.getJSONObject("job")
+            return CloudRenderJob(job.getString("id"), job.optString("status"), job.optDouble("progress", 0.0).toFloat(), job.optString("error").takeIf { it.isNotBlank() && it != "null" })
+        } finally { c.disconnect() }
+    }
+
+    fun downloadCloudRender(token: String, jobId: String, target: File): Boolean {
+        var c: HttpURLConnection? = null
+        return try {
+            c = (URL(KineticApiConfig.BASE_URL.trimEnd('/') + "/v1/render/" + jobId + "/download").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"; connectTimeout = 20000; readTimeout = 10 * 60 * 1000
+                setRequestProperty("Authorization", "Bearer " + token)
+            }
+            if (c.responseCode !in 200..299) {
+                val message = c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                error(runCatching { JSONObject(message).optString("error") }.getOrDefault("Cloud export download failed (" + c.responseCode + ")."))
+            }
+            c.inputStream.use { input -> target.outputStream().buffered().use { input.copyTo(it) } }
+            target.isFile && target.length() > 0
+        } catch (e: Exception) { target.delete(); throw e }
+        finally { c?.disconnect() }
     }
 
     fun projectAccess(token:String,id:String):Boolean? {
