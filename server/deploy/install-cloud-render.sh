@@ -23,7 +23,7 @@ rsync -a --exclude='.env' "$TMP/repo/server/" "$ROOT/server/"
 chown -R kinetic:kinetic "$ROOT/server"
 chmod 640 "$ROOT/server/.env"
 cd "$ROOT/server"
-npm install --omit=dev
+runuser -u kinetic -- npm install --omit=dev
 
 echo "== 3/8 Install Android build/runtime dependencies =="
 apt-get update
