@@ -50,7 +50,6 @@ mkdir -p "$HOME/.android"
 touch "$HOME/.android/repositories.cfg"
 
 echo "== 5/8 Build Kinetic debug APK for the emulator =="
-cp -a "$TMP/repo/app" "$TMP/repo/app"
 cd "$TMP/repo"
 chmod +x ./gradlew
 export JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
