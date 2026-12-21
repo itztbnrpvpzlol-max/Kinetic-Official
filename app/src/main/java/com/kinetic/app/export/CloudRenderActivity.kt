@@ -45,7 +45,8 @@ class CloudRenderActivity : Activity() {
                 output.delete()
                 progressFile.writeText(JSONObject().put("status", "preparing").put("progress", 0).toString())
                 withContext(Dispatchers.IO) {
-                    val packageFile = File(getExternalFilesDir(null), packageName)
+                    val externalRoot = getExternalFilesDir(null) ?: error("App storage is unavailable.")
+                    val packageFile = File(externalRoot, packageName)
                     require(packageFile.isFile) { "Uploaded project package is missing." }
                     ProjectStore(this@CloudRenderActivity).importCloudPackage(packageFile.inputStream())
                     val loaded = ProjectStore(this@CloudRenderActivity).load(projectId)
