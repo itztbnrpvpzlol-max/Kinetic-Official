@@ -8,7 +8,11 @@ const { spawn, execFile } = require("node:child_process");
 const { promisify } = require("node:util");
 const execFileAsync = promisify(execFile);
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 3 });
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: true } : undefined,
+  max: 3
+});
 const adb = process.env.ADB || "/opt/android-sdk/platform-tools/adb";
 const packageId = "com.kinetic.app";
 const renderRoot = path.join(process.env.CLOUD_STORAGE_DIR || "/opt/kinetic/cloud", "renders");
