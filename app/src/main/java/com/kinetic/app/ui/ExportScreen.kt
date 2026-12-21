@@ -263,7 +263,7 @@ private fun SettingsStage(
             Spacer(Modifier.height(10.dp))
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(if (cloudExport) KColors.Accent.copy(alpha = 0.16f) else KColors.Panel)
+                    .background(if (cloudExport) KColors.Accent.copy(alpha = 0.16f) else KColors.Surface2)
                     .clickable { onCloudExport(!cloudExport) }.padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
