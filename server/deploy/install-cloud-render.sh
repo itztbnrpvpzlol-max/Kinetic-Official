@@ -19,9 +19,9 @@ git clone --depth 1 --branch "$BRANCH" "$REPO" "$TMP/repo"
 
 echo "== 2/8 Update server without replacing .env =="
 mkdir -p "$ROOT/server"
-rsync -a --delete --exclude='.env' "$TMP/repo/server/" "$ROOT/server/"
-chown -R root:root "$ROOT/server"
-chmod 600 "$ROOT/server/.env"
+rsync -a --exclude='.env' "$TMP/repo/server/" "$ROOT/server/"
+chown -R kinetic:kinetic "$ROOT/server"
+chmod 640 "$ROOT/server/.env"
 cd "$ROOT/server"
 npm install --omit=dev
 
