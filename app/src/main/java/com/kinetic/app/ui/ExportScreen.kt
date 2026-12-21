@@ -161,8 +161,25 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
                     var cloudStatus = cloudJob
                     while (cloudStatus.status == "queued" || cloudStatus.status == "processing") {
                         delay(2000)
-                        cloudMessage = if (cloudStatus.status == "processing") "Rendering on Kinetic Cloud…" else "Waiting for render worker…"
-                        progress = ExportProgress(ExportPhase.VIDEO, cloudStatus.progress, 0, s.frameCount, 0L, null, 0f)
+                        // Fetch the latest server state on every poll. Reusing cloudJob here
+                        // leaves this loop stuck forever on its original "queued" response.
+                        cloudStatus = withContext(Dispatchers.IO) {
+                            api.cloudRenderStatus(token, cloudJob.id)
+                        }
+                        cloudMessage = when (cloudStatus.status) {
+                            "processing" -> "Rendering on Kinetic Cloud…"
+                            "queued" -> "Waiting for render worker…"
+                            else -> cloudMessage
+                        }
+                        progress = ExportProgress(
+                            ExportPhase.VIDEO,
+                            cloudStatus.progress.coerceIn(0f, 1f),
+                            0,
+                            s.frameCount,
+                            0L,
+                            null,
+                            0f
+                        )
                     }
                     if (cloudStatus.status != "complete") error(cloudStatus.error ?: "Cloud rendering failed.")
                     cloudMessage = "Downloading finished video…"
