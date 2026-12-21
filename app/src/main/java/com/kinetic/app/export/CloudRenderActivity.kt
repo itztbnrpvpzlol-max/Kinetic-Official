@@ -46,11 +46,18 @@ class CloudRenderActivity : Activity() {
                 output.delete()
                 progressFile.writeText(JSONObject().put("status", "preparing").put("progress", 0).toString())
                 withContext(Dispatchers.IO) {
-                    val externalRoot = getExternalFilesDir(null) ?: error("App storage is unavailable.")
-                    val packageFile = File(externalRoot, packageName)
-                    require(packageFile.isFile) { "Uploaded project package is missing." }
-                    ProjectStore(this@CloudRenderActivity).importCloudPackage(packageFile.inputStream())
-                    packageFile.delete()
+                    // The worker stages the package inside this app sandbox. Do not rely
+                    // on shared /sdcard storage: headless emulators may not mount it.
+                    val stagedPackage = File(cacheDir, "cloud-input/$packageName")
+                    val externalPackage = getExternalFilesDir(null)?.let { File(it, packageName) }
+                    val packageFile = stagedPackage.takeIf { it.isFile }
+                        ?: externalPackage?.takeIf { it.isFile }
+                        ?: error("Uploaded project package is missing from app storage.")
+                    try {
+                        ProjectStore(this@CloudRenderActivity).importCloudPackage(packageFile.inputStream())
+                    } finally {
+                        packageFile.delete()
+                    }
                     val loaded = ProjectStore(this@CloudRenderActivity).load(projectId)
                         ?: error("The uploaded project could not be opened.")
                     val settingsJson = JSONObject(String(Base64.decode(encodedSettings, Base64.DEFAULT), Charsets.UTF_8))
