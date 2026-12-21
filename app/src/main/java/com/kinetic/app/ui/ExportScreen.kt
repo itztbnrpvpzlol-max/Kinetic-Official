@@ -130,7 +130,9 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
                     val token = AuthSessionStore(ctx).read() ?: error("Sign in to use Kinetic Cloud Export.")
                     val packageFile = File(ctx.cacheDir, "cloud-${editor.projectId}.kpkg")
                     withContext(Dispatchers.IO) {
-                        ProjectStore(ctx).exportCloudPackage(editor.projectId, packageFile.outputStream())
+                        val store = ProjectStore(ctx)
+                        store.save(editor)
+                        store.exportCloudPackage(editor.projectId, packageFile.outputStream())
                     }
                     val api = KineticAuthApi()
                     val uploaded = withContext(Dispatchers.IO) {
