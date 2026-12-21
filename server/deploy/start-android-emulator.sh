@@ -4,7 +4,7 @@ export ANDROID_HOME=/opt/android-sdk
 export ANDROID_SDK_ROOT=/opt/android-sdk
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 
-if [[ ! -d "$ANDROID_HOME/avd/KineticRender.avd" ]]; then
+if [[ ! -d $HOME/.android/avd/KineticRender.avd ]]; then
   echo "KineticRender AVD is missing. Run the cloud-render installer first."
   exit 1
 fi
