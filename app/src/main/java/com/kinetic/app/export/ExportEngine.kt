@@ -52,13 +52,18 @@ object ExportEngine {
      */
     suspend fun run(
         context: Context, layers: List<Layer>, comp: CompSettings, settings: ExportSettings, output: File,
-        onProgress: (ExportProgress) -> Unit, onPreview: (Bitmap) -> Unit, wantPreviews: Boolean = true
+        onProgress: (ExportProgress) -> Unit, onPreview: (Bitmap) -> Unit, wantPreviews: Boolean = true,
+        preferCompatibility: Boolean = false
     ) {
         val executor = Executors.newSingleThreadExecutor { Thread(it, "KineticExport").apply { priority = Thread.NORM_PRIORITY } }
         try {
             withContext(executor.asCoroutineDispatcher()) {
                 val appContext = context.applicationContext
-                if (GlExportPath.eligible(layers, settings.start, settings.end)) {
+                if (preferCompatibility) {
+                    // The cloud emulator runs with software graphics. Use the stable
+                    // bitmap compositor instead of the SurfaceTexture/EGL video path.
+                    render(appContext, layers, comp, settings, output, onProgress, onPreview, false, wantPreviews)
+                } else if (GlExportPath.eligible(layers, settings.start, settings.end)) {
                     try {
                         render(appContext, layers, comp, settings, output, onProgress, onPreview, true, wantPreviews)
                     } catch (e: CancellationException) {
