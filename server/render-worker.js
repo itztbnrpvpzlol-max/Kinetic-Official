@@ -65,7 +65,8 @@ async function finishFailed(id, error) {
 async function runJob(job) {
   const id = job.id;
   const packageName = "kinetic-cloud-" + id + ".kpkg";
-  const remotePackage = "/sdcard/Android/data/" + packageId + "/files/" + packageName;
+  const remotePackage = "/data/local/tmp/" + packageName;
+  const appPackagePath = "cache/cloud-input/" + packageName;
   const outputDir = path.join(renderRoot, job.user_id);
   const outputPath = path.join(outputDir, id + ".mp4");
   const partialPath = outputPath + ".partial";
@@ -77,9 +78,12 @@ async function runJob(job) {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 2 || width > 3840 || height > 2160 || !Number.isInteger(fps) || ![24,25,30,50,60].includes(fps)) {
       throw new Error("Unsupported cloud export settings.");
     }
-    await command(["shell", "mkdir", "-p", "/sdcard/Android/data/" + packageId + "/files"]);
     await command(["shell", "am", "force-stop", packageId]).catch(() => {});
     await command(["push", job.storage_key, remotePackage], { timeout: 10 * 60 * 1000 });
+    // Stage through adb-accessible storage, then copy into the app sandbox.
+    // This avoids depending on /sdcard/Android being mounted on headless emulators.
+    await command(["shell", "run-as", packageId, "mkdir", "-p", "cache/cloud-input"]);
+    await command(["shell", "run-as", packageId, "cp", remotePackage, appPackagePath]);
     const encoded = Buffer.from(JSON.stringify(settings)).toString("base64");
     await command(["shell", "am", "start", "-W", "-n", packageId + "/.export.CloudRenderActivity",
       "--es", "jobId", id, "--es", "projectId", job.project_id, "--es", "packageName", packageName, "--es", "settings", encoded], { timeout: 60000 });
@@ -107,6 +111,7 @@ async function runJob(job) {
     console.error("[render] failed", id, e);
   } finally {
     await command(["shell", "rm", "-f", remotePackage]).catch(() => {});
+    await command(["shell", "run-as", packageId, "rm", "-f", appPackagePath]).catch(() => {});
     await command(["shell", "run-as", packageId, "rm", "-f",
       "cache/cloud-renders/" + id + ".mp4",
       "cache/cloud-renders/" + id + ".progress.json"]).catch(() => {});
