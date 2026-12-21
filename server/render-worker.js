@@ -103,6 +103,9 @@ async function runJob(job) {
     console.error("[render] failed", id, e);
   } finally {
     await command(["shell", "rm", "-f", remotePackage]).catch(() => {});
+    await command(["shell", "run-as", packageId, "rm", "-f",
+      "cache/cloud-renders/" + id + ".mp4",
+      "cache/cloud-renders/" + id + ".progress.json"]).catch(() => {});
   }
 }
 async function main() {
