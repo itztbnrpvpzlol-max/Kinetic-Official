@@ -56,6 +56,7 @@ export JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")
 ./gradlew --no-daemon :app:assembleDebug
 
 echo "== 6/8 Install and start the emulator =="
+chmod +x "$ROOT/server/deploy/start-android-emulator.sh"
 install -m 644 "$ROOT/server/deploy/kinetic-android-emulator.service" /etc/systemd/system/kinetic-android-emulator.service
 systemctl daemon-reload
 systemctl enable --now kinetic-android-emulator.service
