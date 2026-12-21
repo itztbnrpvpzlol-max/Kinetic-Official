@@ -87,7 +87,8 @@ class CloudRenderActivity : Activity() {
                             }
                         },
                         onPreview = {},
-                        wantPreviews = false
+                        wantPreviews = false,
+                        preferCompatibility = true
                     )
                     require(output.isFile && output.length() > 0) { "Renderer produced an empty video." }
                     progressFile.writeText(JSONObject().put("status", "complete").put("progress", 1).put("bytes", output.length()).toString())
