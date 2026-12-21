@@ -42,7 +42,7 @@ async function claimJob() {
   try {
     await client.query("BEGIN");
     const found = await client.query(
-      "SELECT r.id,r.user_id,r.project_id,r.settings,cp.storage_key FROM render_jobs r JOIN cloud_projects cp ON cp.id=r.project_id AND cp.user_id=r.user_id WHERE r.status='queued' AND cp.blocked_at IS NULL ORDER BY r.created_at FOR UPDATE OF r SKIP LOCKED LIMIT 1"
+      "SELECT r.id,r.user_id,r.project_id,r.settings,cp.storage_key FROM render_jobs r JOIN cloud_projects cp ON cp.id=r.project_id AND cp.user_id=r.user_id WHERE r.status='queued' AND cp.blocked_at IS NULL ORDER BY r.created_at LIMIT 1 FOR UPDATE OF r SKIP LOCKED"
     );
     if (!found.rowCount) { await client.query("COMMIT"); return null; }
     const job = found.rows[0];
@@ -108,6 +108,9 @@ async function runJob(job) {
 async function main() {
   console.log("[render] Kinetic Android render worker online");
   await command(["get-state"]);
+  // A restarted singleton worker owns the emulator exclusively. Requeue any interrupted job.
+  await command(["shell", "am", "force-stop", packageId]).catch(() => {});
+  await pool.query("UPDATE render_jobs SET status='queued',progress=0,started_at=NULL,error=NULL WHERE status='processing'");
   for (;;) {
     try {
       const job = await claimJob();
