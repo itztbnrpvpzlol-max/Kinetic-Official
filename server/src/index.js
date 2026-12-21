@@ -388,8 +388,20 @@ app.post("/v1/projects/:id/render",authenticate,async(req,res,next)=>{
  catch(e){next(e);}
 });
 app.get("/v1/render/:id",authenticate,async(req,res,next)=>{
- try{const r=await pool.query("SELECT id,status,progress,error,output_key,created_at AS \"createdAt\" FROM render_jobs WHERE id=$1 AND user_id=$2",[req.params.id,req.user.id]);if(!r.rowCount)return res.status(404).json({error:"Render job not found."});res.json({job:r.rows[0]});}
- catch(e){next(e);}
+ try{
+  const r=await pool.query("SELECT id,status,progress,error,created_at AS \"createdAt\",finished_at AS \"finishedAt\" FROM render_jobs WHERE id=$1 AND user_id=$2",[req.params.id,req.user.id]);
+  if(!r.rowCount)return res.status(404).json({error:"Render job not found."});
+  res.json({job:{...r.rows[0],downloadReady:r.rows[0].status==="complete"}});
+ }catch(e){next(e);}
+});
+app.get("/v1/render/:id/download",authenticate,async(req,res,next)=>{
+ try{
+  const r=await pool.query("SELECT r.output_key,cp.name FROM render_jobs r JOIN cloud_projects cp ON cp.id=r.project_id WHERE r.id=$1 AND r.user_id=$2 AND r.status='complete'",[req.params.id,req.user.id]);
+  if(!r.rowCount||!r.rows[0].output_key)return res.status(404).json({error:"The rendered video is not ready."});
+  const file=path.resolve(r.rows[0].output_key);
+  if(!fs.existsSync(file))return res.status(410).json({error:"The rendered video is no longer available."});
+  res.download(file,(r.rows[0].name||"Kinetic export")+".mp4");
+ }catch(e){next(e);}
 });
 
 // Staff API
