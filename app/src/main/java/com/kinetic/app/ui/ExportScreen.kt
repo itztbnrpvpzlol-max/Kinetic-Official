@@ -133,7 +133,7 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
                 if (cloudExport) {
                     val token = AuthSessionStore(ctx).read() ?: error("Sign in to use Kinetic Cloud Export.")
                     val packageFile = File(ctx.cacheDir, "cloud-${editor.projectId}.kpkg")
-                    cloudMessage = "Saving project…"
+                    cloudMessage = "Packaging project and imported media…"
                     withContext(Dispatchers.IO) {
                         val store = ProjectStore(ctx)
                         store.save(editor)
