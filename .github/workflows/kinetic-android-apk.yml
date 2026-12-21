@@ -86,8 +86,12 @@ jobs:
           path: app/src/main/cpp/ffmpeg/prebuilt
           merge-multiple: true
 
-      - name: Validate server JavaScript syntax
-        run: node --check server/src/index.js
+      - name: Validate server JavaScript and deployment scripts
+        run: |
+          node --check server/src/index.js
+          node --check server/render-worker.js
+          bash -n server/deploy/install-cloud-render.sh
+          bash -n server/deploy/start-android-emulator.sh
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
