@@ -100,6 +100,8 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
     var resultUri by remember { mutableStateOf<Uri?>(null) }
     var resultBytes by remember { mutableStateOf(0L) }
     var error by remember { mutableStateOf<String?>(null) }
+    var cloudMessage by remember { mutableStateOf<String?>(null) }
+    var cloudUploadProgress by remember { mutableFloatStateOf(0f) }
     var job by remember { mutableStateOf<Job?>(null) }
     var confirmCancel by remember { mutableStateOf(false) }
     var cloudExport by remember { mutableStateOf(true) }
@@ -120,6 +122,8 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
         progress = null
         live = null
         error = null
+        cloudMessage = "Preparing cloud export…"
+        cloudUploadProgress = 0f
         val layers = editor.projectPreviewLayers.toList()
         val compSnapshot = editor.compSettings
         val s = settings.copy(fileName = settings.safeFileName)
@@ -129,14 +133,19 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
                 if (cloudExport) {
                     val token = AuthSessionStore(ctx).read() ?: error("Sign in to use Kinetic Cloud Export.")
                     val packageFile = File(ctx.cacheDir, "cloud-${editor.projectId}.kpkg")
+                    cloudMessage = "Saving project…"
                     withContext(Dispatchers.IO) {
                         val store = ProjectStore(ctx)
                         store.save(editor)
                         store.exportCloudPackage(editor.projectId, packageFile.outputStream())
                     }
+                    cloudMessage = "Uploading project package…"
+                    cloudUploadProgress = 0f
                     val api = KineticAuthApi()
                     val uploaded = withContext(Dispatchers.IO) {
-                        api.uploadCloudProject(token, editor.projectId, editor.projectName, packageFile)
+                        api.uploadCloudProject(token, editor.projectId, editor.projectName, packageFile) { sent, total ->
+                            cloudUploadProgress = if (total > 0L) (sent.toFloat() / total).coerceIn(0f, 1f) else 0f
+                        }
                     }
                     packageFile.delete()
                     if (!uploaded.success) error(uploaded.message ?: "Could not upload the project to Kinetic Cloud.")
@@ -146,14 +155,17 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
                         .put("includeAudio", s.includeAudio).put("audioBitrate", s.audioBitrate)
                         .put("start", s.start.toDouble()).put("end", s.end.toDouble())
                         .put("fileName", s.safeFileName)
+                    cloudMessage = "Queueing cloud render…"
                     val cloudJob = withContext(Dispatchers.IO) { api.submitCloudRender(token, editor.projectId, payload) }
+                    cloudMessage = "Waiting for render worker…"
                     var cloudStatus = cloudJob
                     while (cloudStatus.status == "queued" || cloudStatus.status == "processing") {
                         delay(2000)
-                        cloudStatus = withContext(Dispatchers.IO) { api.cloudRenderStatus(token, cloudJob.id) }
+                        cloudMessage = if (cloudStatus.status == "processing") "Rendering on Kinetic Cloud…" else "Waiting for render worker…"
                         progress = ExportProgress(ExportPhase.VIDEO, cloudStatus.progress, 0, s.frameCount, 0L, null, 0f)
                     }
                     if (cloudStatus.status != "complete") error(cloudStatus.error ?: "Cloud rendering failed.")
+                    cloudMessage = "Downloading finished video…"
                     val downloaded = withContext(Dispatchers.IO) { api.downloadCloudRender(token, cloudJob.id, work) }
                     if (!downloaded) error("The cloud renderer returned an empty video.")
                 } else {
@@ -200,7 +212,7 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
                 onClose = onClose, onExport = ::startExport,
                 cloudExport = cloudExport, onCloudExport = { cloudExport = it }
             )
-            ExportStage.RENDERING -> RenderingStage(progress, live, settings, onCancel = { confirmCancel = true })
+            ExportStage.RENDERING -> RenderingStage(progress, live, settings, cloudMessage, cloudUploadProgress, cloudExport, onCancel = { confirmCancel = true })
             ExportStage.DONE -> DoneStage(
                 ctx = ctx, settings = settings, thumbnail = live, uri = resultUri, bytes = resultBytes,
                 onAgain = { stage = ExportStage.SETTINGS }, onClose = onClose
@@ -433,13 +445,13 @@ private fun NameField(value: String, onChange: (String) -> Unit) {
 // Rendering
 
 @Composable
-private fun RenderingStage(progress: ExportProgress?, live: Bitmap?, settings: ExportSettings, onCancel: () -> Unit) {
-    val fraction = progress?.fraction ?: 0f
+private fun RenderingStage(progress: ExportProgress?, live: Bitmap?, settings: ExportSettings, cloudMessage: String?, cloudUploadProgress: Float, cloudExport: Boolean, onCancel: () -> Unit) {
+    val fraction = if (cloudExport && cloudMessage?.contains("Uploading") == true) cloudUploadProgress else progress?.fraction ?: 0f
     val phase = when (progress?.phase) {
         ExportPhase.AUDIO -> "Mixing audio"
         ExportPhase.VIDEO -> "Rendering frame ${progress?.frame} of ${progress?.totalFrames}"
         ExportPhase.FINISHING -> "Finishing the file"
-        else -> "Getting ready"
+        else -> cloudMessage ?: "Getting ready"
     }
     Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Exporting", color = KColors.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
@@ -470,7 +482,7 @@ private fun RenderingStage(progress: ExportProgress?, live: Bitmap?, settings: E
             val fps = progress?.renderFps ?: 0f
             if (fps > 0f) Text("%.1f frames/s".format(fps), color = KColors.Dim, fontSize = 12.sp)
         }
-        Text("Keep Kinetic open until the export finishes.", color = KColors.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+        Text(if (cloudExport) "Keep Kinetic open while the cloud export runs." else "Keep Kinetic open until the export finishes.", color = KColors.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
         Spacer(Modifier.height(16.dp))
         OutlineButton("Cancel", onClick = onCancel)
     }

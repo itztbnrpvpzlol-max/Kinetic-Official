@@ -121,27 +121,43 @@ class KineticAuthApi {
         } catch (e: Exception) { AuthResult(false, message = e.message ?: "Image upload failed.") }
         finally { connection?.disconnect() }
     }
-    fun uploadCloudProject(token: String, projectId: String, name: String, packageFile: File): AuthResult {
+    fun uploadCloudProject(token: String, projectId: String, name: String, packageFile: File, onProgress: (Long, Long) -> Unit = { _, _ -> }): AuthResult {
         var connection: HttpURLConnection? = null
         return try {
+            require(packageFile.isFile) { "Cloud project package was not created." }
             val boundary = "Kinetic-" + java.util.UUID.randomUUID().toString()
+            val prefix = buildString {
+                append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"projectId\"\r\n\r\n").append(projectId).append("\r\n")
+                append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\n").append(name.take(100)).append("\r\n")
+                append("--").append(boundary).append("\r\nContent-Disposition: form-data; name=\"package\"; filename=\"project.kpkg\"\r\nContent-Type: application/zip\r\n\r\n")
+            }.toByteArray(Charsets.UTF_8)
+            val suffix = ("\r\n--" + boundary + "--\r\n").toByteArray(Charsets.UTF_8)
+            val total = prefix.size.toLong() + packageFile.length() + suffix.size
             connection = (URL(KineticApiConfig.BASE_URL.trimEnd('/') + "/v1/projects/" + projectId).openConnection() as HttpURLConnection).apply {
                 requestMethod = "PUT"
                 connectTimeout = 30000
                 readTimeout = 180000
                 doOutput = true
+                setFixedLengthStreamingMode(total)
                 setRequestProperty("Authorization", "Bearer " + token)
                 setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary)
             }
+            var sent = 0L
             connection.outputStream.buffered().use { out ->
-                fun field(key: String, value: String) {
-                    out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + key + "\"\r\n\r\n" + value + "\r\n").toByteArray())
+                out.write(prefix); sent += prefix.size
+                onProgress(sent, total)
+                packageFile.inputStream().buffered().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        out.write(buffer, 0, count)
+                        sent += count
+                        onProgress(sent, total)
+                    }
                 }
-                field("projectId", projectId)
-                field("name", name.take(100))
-                out.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"package\"; filename=\"project.kpkg\"\r\nContent-Type: application/zip\r\n\r\n").toByteArray())
-                packageFile.inputStream().buffered().use { it.copyTo(out) }
-                out.write(("\r\n--" + boundary + "--\r\n").toByteArray())
+                out.write(suffix); sent += suffix.size
+                onProgress(sent, total)
             }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
