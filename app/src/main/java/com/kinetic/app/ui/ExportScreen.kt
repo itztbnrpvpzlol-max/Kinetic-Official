@@ -68,6 +68,11 @@ import com.kinetic.app.export.ExportStorage
 import com.kinetic.app.export.formatBytes
 import com.kinetic.app.export.formatClock
 import com.kinetic.app.model.EditorState
+import com.kinetic.app.data.AuthSessionStore
+import com.kinetic.app.data.KineticAuthApi
+import com.kinetic.app.data.ProjectStore
+import org.json.JSONObject
+import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -97,6 +102,7 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
     var error by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var confirmCancel by remember { mutableStateOf(false) }
+    var cloudExport by remember { mutableStateOf(true) }
     var previewTime by remember { mutableFloatStateOf(editor.time.coerceIn(settings.start, settings.end)) }
 
     DisposableEffect(stage) {
@@ -120,11 +126,41 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
         job = scope.launch {
             val work = ExportStorage.workFile(ctx, s.safeFileName)
             try {
-                val prepared = PreRender.cachedExport(layers, compSnapshot, s)
-                if (prepared != null) {
-                    withContext(Dispatchers.IO) { prepared.copyTo(work, overwrite = true) }
+                if (cloudExport) {
+                    val token = AuthSessionStore(ctx).read() ?: error("Sign in to use Kinetic Cloud Export.")
+                    val packageFile = File(ctx.cacheDir, "cloud-${editor.projectId}.kpkg")
+                    withContext(Dispatchers.IO) {
+                        ProjectStore(ctx).exportCloudPackage(editor.projectId, packageFile.outputStream())
+                    }
+                    val api = KineticAuthApi()
+                    val uploaded = withContext(Dispatchers.IO) {
+                        api.uploadCloudProject(token, editor.projectId, editor.projectName, packageFile)
+                    }
+                    packageFile.delete()
+                    if (!uploaded.success) error(uploaded.message ?: "Could not upload the project to Kinetic Cloud.")
+                    val payload = JSONObject()
+                        .put("width", s.width).put("height", s.height).put("fps", s.fps)
+                        .put("codec", s.codec.name).put("quality", s.quality.name)
+                        .put("includeAudio", s.includeAudio).put("audioBitrate", s.audioBitrate)
+                        .put("start", s.start.toDouble()).put("end", s.end.toDouble())
+                        .put("fileName", s.safeFileName)
+                    val cloudJob = withContext(Dispatchers.IO) { api.submitCloudRender(token, editor.projectId, payload) }
+                    var cloudStatus = cloudJob
+                    while (cloudStatus.status == "queued" || cloudStatus.status == "processing") {
+                        delay(2000)
+                        cloudStatus = withContext(Dispatchers.IO) { api.cloudRenderStatus(token, cloudJob.id) }
+                        progress = ExportProgress(ExportPhase.VIDEO, cloudStatus.progress, 0, s.frameCount, 0L, null, 0f)
+                    }
+                    if (cloudStatus.status != "complete") error(cloudStatus.error ?: "Cloud rendering failed.")
+                    val downloaded = withContext(Dispatchers.IO) { api.downloadCloudRender(token, cloudJob.id, work) }
+                    if (!downloaded) error("The cloud renderer returned an empty video.")
                 } else {
-                    ExportEngine.run(ctx, layers, compSnapshot, s, work, onProgress = { progress = it }, onPreview = { live = it })
+                    val prepared = PreRender.cachedExport(layers, compSnapshot, s)
+                    if (prepared != null) {
+                        withContext(Dispatchers.IO) { prepared.copyTo(work, overwrite = true) }
+                    } else {
+                        ExportEngine.run(ctx, layers, compSnapshot, s, work, onProgress = { progress = it }, onPreview = { live = it })
+                    }
                 }
                 resultBytes = work.length()
                 resultUri = withContext(Dispatchers.IO) { ExportStorage.saveToGallery(ctx, work, s.safeFileName) }
@@ -159,7 +195,8 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
                     previewTime = previewTime.coerceIn(settings.start, settings.end)
                 },
                 onPreviewTime = { previewTime = it },
-                onClose = onClose, onExport = ::startExport
+                onClose = onClose, onExport = ::startExport,
+                cloudExport = cloudExport, onCloudExport = { cloudExport = it }
             )
             ExportStage.RENDERING -> RenderingStage(progress, live, settings, onCancel = { confirmCancel = true })
             ExportStage.DONE -> DoneStage(
@@ -196,7 +233,8 @@ internal fun defaultExportSettings(editor: EditorState): ExportSettings {
 private fun SettingsStage(
     editor: EditorState, settings: ExportSettings, range: ExportRange, previewTime: Float,
     onSettings: (ExportSettings) -> Unit, onRange: (ExportRange) -> Unit, onPreviewTime: (Float) -> Unit,
-    onClose: () -> Unit, onExport: () -> Unit
+    onClose: () -> Unit, onExport: () -> Unit,
+    cloudExport: Boolean, onCloudExport: (Boolean) -> Unit
 ) {
     val comp = editor.compSettings
     val hasAudio = remember(editor.projectPreviewLayers.hashCode(), settings.start, settings.end) {
@@ -222,6 +260,19 @@ private fun SettingsStage(
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             ExportPreview(editor, settings, previewTime, onPreviewTime)
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(if (cloudExport) KColors.Accent.copy(alpha = 0.16f) else KColors.Panel)
+                    .clickable { onCloudExport(!cloudExport) }.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Render on Kinetic Cloud", color = KColors.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (cloudExport) "VPS renders it; MP4 downloads automatically." else "Render locally on this device.", color = KColors.Dim, fontSize = 11.sp)
+                }
+                Text(if (cloudExport) "ON" else "OFF", color = if (cloudExport) KColors.Accent else KColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
             Spacer(Modifier.height(18.dp))
 
             Heading("Resolution")
