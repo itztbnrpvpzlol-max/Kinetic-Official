@@ -66,7 +66,8 @@ fun HomeScreen(
     onDeleteProject: (ProjectStore.ProjectInfo) -> Unit,
     username: String,
     authToken: String,
-    onOpenCloudProject: (ProjectStore.ProjectInfo) -> Unit
+    onOpenCloudProject: (ProjectStore.ProjectInfo) -> Unit,
+    onLogout: () -> Unit
 ) {
     var showNewComp by remember { mutableStateOf(false) }
     var profileOpen by remember { mutableStateOf(false) }
@@ -75,6 +76,11 @@ fun HomeScreen(
     var isAdmin by remember { mutableStateOf(false) }
     LaunchedEffect(authToken) { if (authToken.isNotBlank()) { Thread { val allowed = com.kinetic.app.data.AdminApi().isAdmin(authToken); android.os.Handler(android.os.Looper.getMainLooper()).post { isAdmin = allowed } }.apply { name = "KineticAdminCheck"; start() } } }
     var showMenu by remember { mutableStateOf(false) }
+    var accountMenu by remember { mutableStateOf(false) }
+    var accountSettingsOpen by remember { mutableStateOf(false) }
+    var accountAvatarUrl by remember { mutableStateOf<String?>(null) }
+    var accountEmail by remember { mutableStateOf("") }
+    LaunchedEffect(authToken) { if (authToken.isNotBlank()) { Thread { val user = KineticAuthApi().me(authToken).user; android.os.Handler(android.os.Looper.getMainLooper()).post { accountAvatarUrl = user?.avatarUrl; accountEmail = user?.email.orEmpty() } }.apply { name = "KineticHeaderAccount"; start() } } }
     var infoDialog by remember { mutableStateOf<String?>(null) }
     if (showNewComp) CompSettingsDialog(
         "New Composition", "Create",
@@ -93,7 +99,7 @@ fun HomeScreen(
 
     Box(Modifier.fillMaxSize().background(HomeBlack)) {
         Column(Modifier.fillMaxSize()) {
-            HomeHeader(onMenu = { showMenu = true })
+            HomeHeader(avatarUrl = accountAvatarUrl, onAccountClick = { accountMenu = true }, onMenu = { showMenu = true })
             Column(
                 Modifier.fillMaxSize().padding(horizontal = 16.dp)
                     .padding(bottom = 84.dp)
@@ -185,7 +191,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHeader(onMenu: () -> Unit) {
+private fun HomeHeader(avatarUrl: String?, onAccountClick: () -> Unit, onMenu: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().statusBarsPadding().height(84.dp).background(HomeChrome)
     ) {
@@ -202,6 +208,28 @@ private fun HomeHeader(onMenu: () -> Unit) {
         ) {
             KIcon(IconKind.MENU, HomeWhite, Modifier.size(31.dp))
         }
+    }
+}
+
+@Composable
+private fun RemoteAccountAvatar(url: String?, modifier: Modifier = Modifier) {
+    var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(url) {
+        bitmap = null
+        if (!url.isNullOrBlank()) {
+            bitmap = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val connection = java.net.URL(url).openConnection().apply { connectTimeout = 10000; readTimeout = 15000 }
+                    connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+                }.getOrNull()
+            }
+        }
+    }
+    Box(modifier.clip(CircleShape).background(Color(0xFF347FF0)), contentAlignment = Alignment.Center) {
+        val image = bitmap
+        if (image != null && !image.isRecycled) Image(image.asImageBitmap(), contentDescription = "Account profile picture",
+            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))
+        else Text("K", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     }
 }
 
