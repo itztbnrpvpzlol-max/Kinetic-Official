@@ -217,7 +217,7 @@ private fun RemoteAccountAvatar(url: String?, modifier: Modifier = Modifier) {
     LaunchedEffect(url) {
         bitmap = null
         if (!url.isNullOrBlank()) {
-            bitmap = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching {
                     val connection = java.net.URL(url).openConnection().apply { connectTimeout = 10000; readTimeout = 15000 }
                     connection.getInputStream().use { BitmapFactory.decodeStream(it) }
