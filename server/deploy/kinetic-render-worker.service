@@ -1,0 +1,20 @@
+[Unit]
+Description=Kinetic cloud render queue worker
+Requires=kinetic-android-emulator.service
+After=network-online.target kinetic-api.service kinetic-android-emulator.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/kinetic/server
+EnvironmentFile=/opt/kinetic/server/.env
+Environment=ANDROID_HOME=/opt/android-sdk
+Environment=ADB=/opt/android-sdk/platform-tools/adb
+ExecStart=/usr/bin/node /opt/kinetic/server/render-worker.js
+Restart=always
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
