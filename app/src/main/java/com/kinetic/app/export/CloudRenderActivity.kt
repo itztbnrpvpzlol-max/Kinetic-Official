@@ -2,7 +2,6 @@ package com.kinetic.app.export
 
 import android.app.Activity
 import android.os.Bundle
-import android.os.Environment
 import android.util.Base64
 import android.util.Log
 import com.kinetic.app.data.ProjectStore
@@ -46,10 +45,7 @@ class CloudRenderActivity : Activity() {
                 output.delete()
                 progressFile.writeText(JSONObject().put("status", "preparing").put("progress", 0).toString())
                 withContext(Dispatchers.IO) {
-                    val packageFile = File(
-                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                        packageName
-                    )
+                    val packageFile = File(getExternalFilesDir(null), packageName)
                     require(packageFile.isFile) { "Uploaded project package is missing." }
                     ProjectStore(this@CloudRenderActivity).importCloudPackage(packageFile.inputStream())
                     val loaded = ProjectStore(this@CloudRenderActivity).load(projectId)
