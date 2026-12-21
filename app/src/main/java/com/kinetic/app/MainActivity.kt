@@ -237,6 +237,7 @@ class MainActivity : ComponentActivity() {
                                 onDeleteProject = { info -> store.delete(info.id); projects = store.list() },
                                 username = accountUsername,
                                 authToken = accountToken.orEmpty(),
+                                onLogout = { sessionStore.clear(); accountToken = null; signedIn = false; authChecked = true; accountUsername = "user" },
                                 onOpenCloudProject = { info ->
                                     projects = store.list()
                                     val saved = store.load(info.id)
