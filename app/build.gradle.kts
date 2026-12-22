@@ -23,6 +23,7 @@ android {
         // Local builds retain the last checked-in fallback values.
         versionCode = providers.gradleProperty("KINETIC_VERSION_CODE").orElse("3").get().toInt()
         versionName = providers.gradleProperty("KINETIC_VERSION_NAME").orElse("0.3").get()
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${providers.gradleProperty("KINETIC_GOOGLE_WEB_CLIENT_ID").orElse("").get()}\"")
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
@@ -33,6 +34,7 @@ android {
         }
     }
     buildFeatures {
+        buildConfig = true
         compose = true
         prefab = true
     }
@@ -158,6 +160,9 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 
     // Media3 1.5.1 requires compileSdk 35.
     implementation("androidx.media3:media3-exoplayer:1.5.1")

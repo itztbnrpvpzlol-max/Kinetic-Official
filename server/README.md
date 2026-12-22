@@ -87,6 +87,18 @@ to the real HTTPS origin, for example:
 
 Do not include a trailing slash. Rebuild the APK after changing it.
 
+## Google sign-in configuration
+
+Create an OAuth 2.0 **Web application** client ID in Google Cloud Console. Set it as `GOOGLE_CLIENT_ID` in the API environment and as the Android Gradle property `KINETIC_GOOGLE_WEB_CLIENT_ID`. Also create an Android OAuth client for package `com.kinetic.app` using the SHA-1 signing fingerprints of the keys used to sign installed APKs. Configure the OAuth consent screen and add tester accounts while the app is in testing. Never put a client secret in the Android app.
+
+Apply the account-linking migration and install the server dependency before restarting the API:
+
+    psql "$DATABASE_URL" -f server/sql/004_google_auth.sql
+    npm install --omit=dev
+    sudo systemctl restart kinetic-api
+
+The API verifies Google ID tokens server-side against the configured Web client ID and only accepts verified email addresses. A matching verified email links to the existing Kinetic account, preserving its projects and profile.
+
 ## API routes
 
 - POST /v1/auth/register — JSON: email, username, password

@@ -5,6 +5,7 @@ const express = require("express");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const bcrypt = require("bcryptjs");
+const { OAuth2Client } = require("google-auth-library");
 const { Pool } = require("pg");
 const multer = require("multer");
 const fs = require("node:fs");
@@ -13,6 +14,8 @@ const path = require("node:path");
 const app = express();
 const port = Number(process.env.PORT || 8080);
 const pepper = process.env.SESSION_PEPPER;
+const googleClientId = process.env.GOOGLE_CLIENT_ID || "";
+const googleVerifier = new OAuth2Client(googleClientId);
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: true } : undefined,
@@ -149,6 +152,65 @@ app.post("/v1/auth/login", authLimiter, async (req, res, next) => {
     await pool.query("UPDATE users SET last_login_ip=$1 WHERE id=$2", [req.ip, user.id]);
     await issueSession(user, res);
   } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/v1/auth/google", authLimiter, async (req, res, next) => {
+  const idToken = typeof req.body?.idToken === "string" ? req.body.idToken : "";
+  if (!googleClientId) return res.status(503).json({ error: "Google sign-in is not configured on the Kinetic server yet." });
+  if (!idToken || idToken.length > 12000) return res.status(400).json({ error: "A valid Google sign-in token is required." });
+  try {
+    const ticket = await googleVerifier.verifyIdToken({ idToken, audience: googleClientId });
+    const claims = ticket.getPayload();
+    const email = cleanText(claims?.email).toLowerCase();
+    const googleSub = cleanText(claims?.sub);
+    if (!googleSub || claims?.email_verified !== true || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(401).json({ error: "Google did not provide a verified email address." });
+    }
+    const found = await pool.query(
+      "SELECT id,email,username,google_sub,banned_at,suspended_until FROM users WHERE google_sub=$1 OR LOWER(email)=$2 ORDER BY CASE WHEN google_sub=$1 THEN 0 ELSE 1 END LIMIT 1",
+      [googleSub, email]
+    );
+    let user = found.rows[0];
+    if (user && user.google_sub && user.google_sub !== googleSub) {
+      return res.status(409).json({ error: "That email is already linked to a different Google account." });
+    }
+    if (!user) {
+      const localPart = (email.split("@")[0] || "user").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 14) || "user";
+      let username = "";
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const candidate = localPart + "_" + crypto.randomBytes(3).toString("hex");
+        const exists = await pool.query("SELECT 1 FROM users WHERE LOWER(username)=LOWER($1) LIMIT 1", [candidate]);
+        if (!exists.rowCount) { username = candidate; break; }
+      }
+      if (!username) return res.status(503).json({ error: "Could not create a unique username. Please try again." });
+      const passwordHash = await bcrypt.hash(crypto.randomBytes(48).toString("base64url"), 12);
+      const displayName = cleanText(claims?.name).slice(0, 80);
+      const created = await pool.query(
+        "INSERT INTO users (email,username,password_hash,google_sub,display_name) VALUES ($1,$2,$3,$4,$5) RETURNING id,email,username,google_sub,banned_at,suspended_until",
+        [email, username, passwordHash, googleSub, displayName]
+      );
+      user = created.rows[0];
+    } else if (!user.google_sub) {
+      const linked = await pool.query(
+        "UPDATE users SET google_sub=$1, updated_at=NOW() WHERE id=$2 AND google_sub IS NULL RETURNING id,email,username,google_sub,banned_at,suspended_until",
+        [googleSub, user.id]
+      );
+      if (!linked.rowCount) return res.status(409).json({ error: "This account was linked elsewhere. Please try again." });
+      user = linked.rows[0];
+    }
+    if (user.banned_at) return res.status(403).json({ error: "This account has been banned." });
+    if (user.suspended_until && new Date(user.suspended_until) > new Date()) {
+      return res.status(403).json({ error: "This account is suspended until " + user.suspended_until });
+    }
+    await pool.query("UPDATE users SET last_login_ip=$1 WHERE id=$2", [req.ip, user.id]);
+    await issueSession(user, res);
+  } catch (error) {
+    if (error.message?.includes("Token used too early")) return res.status(401).json({ error: "Google sign-in token is not valid yet. Check your device clock and try again." });
+    if (error.message?.includes("Invalid token") || error.message?.includes("Wrong number of segments")) {
+      return res.status(401).json({ error: "Google sign-in token is invalid or expired. Please try again." });
+    }
     next(error);
   }
 });

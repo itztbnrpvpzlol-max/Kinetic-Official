@@ -167,6 +167,28 @@ class MainActivity : ComponentActivity() {
                         AuthScreen(
                             loading = authLoading,
                             error = authError,
+                            onGoogleToken = { idToken ->
+                                if (!authLoading) {
+                                    authLoading = true
+                                    authError = null
+                                    Thread {
+                                        val result = authApi.googleLogin(idToken)
+                                        runOnUiThread {
+                                            authLoading = false
+                                            if (result.success && result.token != null && result.user != null) {
+                                                sessionStore.save(result.token)
+                                                accountUsername = result.user.username
+                                                accountToken = result.token
+                                                signedIn = true
+                                                authError = null
+                                                screen = Screen.HOME
+                                                projects = store.list()
+                                                syncCloudProjects(result.token, store) { projects = store.list() }
+                                            } else authError = result.message ?: "Unable to sign in with Google. Please try again."
+                                        }
+                                    }.apply { name = "KineticGoogleAccountRequest"; start() }
+                                }
+                            },
                             onSubmit = { register, email, username, password ->
                                 if (!authLoading) {
                                     authLoading = true
