@@ -87,7 +87,7 @@ class KineticAuthApi {
 
     fun me(token: String) = request("GET", "/v1/auth/me", null, token)
 
-    fun googleLogin(idToken: String) = post("/v1/auth/google", JSONObject().put("idToken", idToken))
+    fun googleLogin(idToken: String, nonce: String) = post("/v1/auth/google", JSONObject().put("idToken", idToken).put("nonce", nonce))
 
     fun updateProfile(token: String, displayName: String, statusMessage: String, aboutMe: String) =
         request("PATCH", "/v1/users/me", JSONObject().put("displayName", displayName)

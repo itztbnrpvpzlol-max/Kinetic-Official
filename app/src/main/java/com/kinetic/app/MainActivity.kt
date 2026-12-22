@@ -167,12 +167,12 @@ class MainActivity : ComponentActivity() {
                         AuthScreen(
                             loading = authLoading,
                             error = authError,
-                            onGoogleToken = { idToken ->
+                            onGoogleToken = { idToken, nonce ->
                                 if (!authLoading) {
                                     authLoading = true
                                     authError = null
                                     Thread {
-                                        val result = authApi.googleLogin(idToken)
+                                        val result = authApi.googleLogin(idToken, nonce)
                                         runOnUiThread {
                                             authLoading = false
                                             if (result.success && result.token != null && result.user != null) {

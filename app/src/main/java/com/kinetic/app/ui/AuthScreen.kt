@@ -37,16 +37,18 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.launch
+import java.security.SecureRandom
+import android.util.Base64
 
 @Composable
 fun AuthScreen(
     loading: Boolean,
     error: String?,
     onSubmit: (register: Boolean, email: String, username: String, password: String) -> Unit,
-    onGoogleToken: (String) -> Unit
+    onGoogleToken: (String, String) -> Unit
 ) {
     var register by remember { mutableStateOf(true) }
     var googleBusy by remember { mutableStateOf(false) }
@@ -84,10 +86,10 @@ fun AuthScreen(
                         googleError = null
                         scope.launch {
                             try {
-                                val option = GetGoogleIdOption.Builder()
-                                    .setServerClientId(com.kinetic.app.BuildConfig.GOOGLE_WEB_CLIENT_ID)
-                                    .setFilterByAuthorizedAccounts(false)
-                                    .setAutoSelectEnabled(false)
+                                val nonceBytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+                                val nonce = Base64.encodeToString(nonceBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+                                val option = GetSignInWithGoogleOption.Builder(com.kinetic.app.BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                    .setNonce(nonce)
                                     .build()
                                 val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
                                 val response = CredentialManager.create(context).getCredential(context, request)
@@ -95,7 +97,7 @@ fun AuthScreen(
                                 if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                                     val google = GoogleIdTokenCredential.createFrom(credential.data)
                                     googleBusy = false
-                                    onGoogleToken(google.idToken)
+                                    onGoogleToken(google.idToken, nonce)
                                 } else {
                                     googleError = "Google did not return a valid sign-in credential."
                                     googleBusy = false

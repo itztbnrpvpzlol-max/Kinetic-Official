@@ -158,14 +158,15 @@ app.post("/v1/auth/login", authLimiter, async (req, res, next) => {
 
 app.post("/v1/auth/google", authLimiter, async (req, res, next) => {
   const idToken = typeof req.body?.idToken === "string" ? req.body.idToken : "";
+  const nonce = typeof req.body?.nonce === "string" ? req.body.nonce : "";
   if (!googleClientId) return res.status(503).json({ error: "Google sign-in is not configured on the Kinetic server yet." });
-  if (!idToken || idToken.length > 12000) return res.status(400).json({ error: "A valid Google sign-in token is required." });
+  if (!idToken || idToken.length > 12000 || !nonce || nonce.length > 256) return res.status(400).json({ error: "A valid Google sign-in token and nonce are required." });
   try {
     const ticket = await googleVerifier.verifyIdToken({ idToken, audience: googleClientId });
     const claims = ticket.getPayload();
     const email = cleanText(claims?.email).toLowerCase();
     const googleSub = cleanText(claims?.sub);
-    if (!googleSub || claims?.email_verified !== true || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!googleSub || claims?.nonce !== nonce || claims?.email_verified !== true || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(401).json({ error: "Google did not provide a verified email address." });
     }
     const found = await pool.query(
