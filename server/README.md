@@ -103,6 +103,7 @@ The API verifies Google ID tokens server-side against the configured Web client 
 
 - POST /v1/auth/register — JSON: email, username, password
 - POST /v1/auth/login — JSON: email, password
+- POST /v1/auth/google — JSON: idToken (Google ID token; verified by the API)
 - GET /v1/auth/me — requires Authorization: Bearer accessToken
 - POST /v1/auth/logout — requires the same bearer token
 - GET /health — health check
