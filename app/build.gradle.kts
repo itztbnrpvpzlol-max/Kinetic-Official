@@ -23,7 +23,7 @@ android {
         // Local builds retain the last checked-in fallback values.
         versionCode = providers.gradleProperty("KINETIC_VERSION_CODE").orElse("3").get().toInt()
         versionName = providers.gradleProperty("KINETIC_VERSION_NAME").orElse("0.3").get()
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${providers.gradleProperty("KINETIC_GOOGLE_WEB_CLIENT_ID").orElse("").get()}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${providers.gradleProperty("KINETIC_GOOGLE_WEB_CLIENT_ID").orElse("852877674611-arfisnhki1lst5o734gmcjoqga2ejk8b.apps.googleusercontent.com").get()}\"")
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
