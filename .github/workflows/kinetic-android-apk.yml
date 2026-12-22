@@ -193,12 +193,10 @@ jobs:
 
       - name: Build optimized APK
         shell: bash
-        env:
-          KINETIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.KINETIC_GOOGLE_WEB_CLIENT_ID }}
         run: |
           set -o pipefail
           STATUS=0
-          gradle assembleOptimized --no-daemon -PKINETIC_VERSION_CODE="${KINETIC_VERSION_CODE}" -PKINETIC_VERSION_NAME="${KINETIC_VERSION_NAME}" -PKINETIC_GOOGLE_WEB_CLIENT_ID="${KINETIC_GOOGLE_WEB_CLIENT_ID}" 2>&1 | tee build.log || STATUS=$?
+          gradle assembleOptimized --no-daemon -PKINETIC_VERSION_CODE="${KINETIC_VERSION_CODE}" -PKINETIC_VERSION_NAME="${KINETIC_VERSION_NAME}" 2>&1 | tee build.log || STATUS=$?
           if [ "${STATUS}" -ne 0 ]; then
             # Surface compiler errors as annotations so they are readable without opening the raw log.
             ERRORS=$(grep -E '^e: ' build.log | head -25 | sed -E 's#file:///[^ ]*/com/kinetic/app/##' | paste -sd '~' - || true)
