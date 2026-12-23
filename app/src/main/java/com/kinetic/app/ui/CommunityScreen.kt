@@ -236,17 +236,11 @@ private fun CommunityPostCard(
     var following by remember(post.userId) { mutableStateOf(false) }
     var likes by remember(post.id) { mutableIntStateOf(post.likes) }
     var reposts by remember(post.id) { mutableIntStateOf(post.reposts) }
-    var avatarBitmap by remember(post.id) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(post.avatarUrl) {
-        val avatar = post.avatarUrl
-        avatarBitmap = if (avatar.isNullOrBlank()) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { URL(avatar).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
-        }
-    }
+    val avatarBitmap = rememberimage(post.avatarUrl)
     Column(Modifier.fillMaxWidth().background(CommunityCard)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF303030)), contentAlignment = Alignment.Center) {
-                if (avatarBitmap != null) Image(avatarBitmap!!.asImageBitmap(), contentDescription = "Profile picture", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                if (avatarBitmap != null) Image(avatarBitmap.asImageBitmap(), contentDescription = "Profile picture", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
                 else Text((post.displayName.ifBlank { post.username }).take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
             }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -268,14 +262,9 @@ private fun CommunityPostCard(
             val url = if (post.mediaUrl.startsWith("http")) post.mediaUrl else KineticApiConfig.BASE_URL + post.mediaUrl
             when (post.type) {
                 "image" -> {
-                    var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
-                    LaunchedEffect(url) {
-                        bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                            runCatching { URL(url).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
-                        }
-                    }
+                    val bitmap = rememberimage(url)
                     Box(Modifier.fillMaxWidth().heightIn(min = 190.dp, max = 440.dp).background(Color(0xFF101010)), contentAlignment = Alignment.Center) {
-                        if (bitmap != null) Image(bitmap!!.asImageBitmap(), contentDescription = "Post image", modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
+                        if (bitmap != null) Image(bitmap.asImageBitmap(), contentDescription = "Post image", modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
                         else Text("IMAGE", color = CommunityMuted)
                     }
                 }

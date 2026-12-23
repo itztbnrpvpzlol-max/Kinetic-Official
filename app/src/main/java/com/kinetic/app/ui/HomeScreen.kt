@@ -1,5 +1,6 @@
 package com.kinetic.app.ui
 
+import com.kinetic.app.data.imagecache
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -80,9 +81,9 @@ fun HomeScreen(
     LaunchedEffect(authToken) { if (authToken.isNotBlank()) { Thread { val allowed = com.kinetic.app.data.AdminApi().isAdmin(authToken); android.os.Handler(android.os.Looper.getMainLooper()).post { isAdmin = allowed } }.apply { name = "KineticAdminCheck"; start() } } }
     var showMenu by remember { mutableStateOf(false) }
     var accountSettingsOpen by remember { mutableStateOf(false) }
-    var accountAvatarUrl by remember { mutableStateOf<String?>(null) }
+    var accountAvatarUrl by remember { mutableStateOf(imagecache.saved("avatar")) }
     var accountEmail by remember { mutableStateOf("") }
-    LaunchedEffect(authToken) { if (authToken.isNotBlank()) { Thread { val user = KineticAuthApi().me(authToken).user; android.os.Handler(android.os.Looper.getMainLooper()).post { accountAvatarUrl = user?.avatarUrl; accountEmail = user?.email.orEmpty() } }.apply { name = "KineticHeaderAccount"; start() } } }
+    LaunchedEffect(authToken) { if (authToken.isNotBlank()) { Thread { val user = KineticAuthApi().me(authToken).user; android.os.Handler(android.os.Looper.getMainLooper()).post { if (user != null) { accountAvatarUrl = user.avatarUrl; accountEmail = user.email; imagecache.keep("avatar", user.avatarUrl); imagecache.keep("banner", user.bannerUrl); Thread { imagecache.load(user.avatarUrl); imagecache.load(user.bannerUrl) }.start() } } }.apply { name = "KineticHeaderAccount"; start() } } }
     var infoDialog by remember { mutableStateOf<String?>(null) }
     if (accountSettingsOpen) androidx.compose.material3.AlertDialog(
         onDismissRequest = { accountSettingsOpen = false },
@@ -265,18 +266,7 @@ private fun HomeHeader(
 
 @Composable
 private fun RemoteAccountAvatar(url: String?, modifier: Modifier = Modifier) {
-    var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(url) {
-        bitmap = null
-        if (!url.isNullOrBlank()) {
-            bitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    val connection = java.net.URL(url).openConnection().apply { connectTimeout = 10000; readTimeout = 15000 }
-                    connection.getInputStream().use { BitmapFactory.decodeStream(it) }
-                }.getOrNull()
-            }
-        }
-    }
+    val bitmap = rememberimage(url)
     Box(modifier.clip(CircleShape).background(Color(0xFF347FF0)), contentAlignment = Alignment.Center) {
         val image = bitmap
         if (image != null && !image.isRecycled) Image(image.asImageBitmap(), contentDescription = "Account profile picture",
@@ -491,8 +481,8 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
  var saving by remember { mutableStateOf(false) }
  var editing by remember { mutableStateOf(false) }
  var saveMessage by remember { mutableStateOf<String?>(null) }
- var avatarBitmap by remember { mutableStateOf<Bitmap?>(null) }
- var bannerBitmap by remember { mutableStateOf<Bitmap?>(null) }
+ var avatarBitmap by remember { mutableStateOf(imagecache.peek(imagecache.saved("avatar"))) }
+ var bannerBitmap by remember { mutableStateOf(imagecache.peek(imagecache.saved("banner"))) }
  var profileBadges by remember { mutableStateOf<List<KineticBadge>>(emptyList()) }
  var postsCount by remember { mutableIntStateOf(0) }
  var followersCount by remember { mutableIntStateOf(0) }
@@ -512,6 +502,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
     android.os.Handler(android.os.Looper.getMainLooper()).post {
      uploading = false
      if (result.success && uploadedBitmap != null) {
+      imagecache.keep(kind, result.message)
       if (kind == "banner") bannerBitmap = uploadedBitmap else avatarBitmap = uploadedBitmap
       saveMessage = if (kind == "banner") "Banner uploaded." else "Profile picture uploaded."
      } else saveMessage = if (result.success) "Image uploaded, but it couldn't be displayed." else (result.message ?: "Image upload failed.")
@@ -526,6 +517,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
    val postResult = user?.let { CommunityApi().userPosts(it.username) }
    android.os.Handler(android.os.Looper.getMainLooper()).post {
     if (user != null) {
+     imagecache.keep("avatar", user.avatarUrl); imagecache.keep("banner", user.bannerUrl)
      status = user.statusMessage; displayName = user.displayName; about = user.aboutMe; editedUsername = user.username
       profileBadges = user.badges; postsCount = user.posts; followersCount = user.followers; followingCount = user.following
       profilePosts = postResult?.value.orEmpty()
@@ -641,29 +633,19 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
 
 @Composable
 private fun ProfilePostPreview(post: CommunityPost) {
- var media by remember(post.id) { mutableStateOf<Bitmap?>(null) }
- LaunchedEffect(post.mediaUrl) {
-  val raw = post.mediaUrl
-  media = if (raw.isNullOrBlank()) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-   loadProfileBitmap(if (raw.startsWith("http")) raw else KineticApiConfig.BASE_URL + raw)
-  }
- }
+ val media = rememberimage(post.mediaUrl?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("http")) it else KineticApiConfig.BASE_URL + it })
  Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C1C)).padding(12.dp)) {
   if (post.body.isNotBlank()) Text(post.body, color = HomeWhite, fontSize = 14.sp)
-  if (media != null) Image(media!!.asImageBitmap(), contentDescription = "Post media", modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).padding(top = 8.dp), contentScale = ContentScale.Fit)
+  if (media != null) Image(media.asImageBitmap(), contentDescription = "Post media", modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).padding(top = 8.dp), contentScale = ContentScale.Fit)
   Text(post.type.uppercase() + "  ·  " + post.likes + " likes  ·  " + post.comments + " comments", color = Color(0xFF929292), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
  }
 }
 
 @Composable
 private fun ProfileBadgeChip(badge: KineticBadge) {
- val bitmap by androidx.compose.runtime.produceState<Bitmap?>(null, badge.assetUrl) {
-  value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-   runCatching { java.net.URL(badge.assetUrl).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
-  }
- }
+ val bitmap = rememberimage(badge.assetUrl)
  Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF242424)).padding(horizontal = 7.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-  if (bitmap != null) Image(bitmap!!.asImageBitmap(), contentDescription = badge.name, modifier = Modifier.size(16.dp), contentScale = ContentScale.Fit)
+  if (bitmap != null) Image(bitmap.asImageBitmap(), contentDescription = badge.name, modifier = Modifier.size(16.dp), contentScale = ContentScale.Fit)
   Text(badge.name, color = HomeWhite, fontSize = 10.sp, modifier = Modifier.padding(start = 4.dp))
  }
 }
@@ -694,16 +676,4 @@ private fun ProfileInput(value: String, onChange: (String) -> Unit, hint: String
 }
 
 
-private fun loadProfileBitmap(url: String): Bitmap? {
- return try {
-  val connection = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-   connectTimeout = 15000
-   readTimeout = 20000
-   instanceFollowRedirects = true
-   useCaches = false
-  }
-  try {
-   if (connection.responseCode in 200..299) connection.inputStream.use { BitmapFactory.decodeStream(it) } else null
-  } finally { connection.disconnect() }
- } catch (_: Exception) { null }
-}
+private fun loadProfileBitmap(url: String): Bitmap? = imagecache.load(url)

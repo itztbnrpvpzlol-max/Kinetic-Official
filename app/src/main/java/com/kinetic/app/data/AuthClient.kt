@@ -61,7 +61,7 @@ class AuthSessionStore(context: Context) {
         }
     }
 
-    fun clear() { prefs.edit().remove("session").apply() }
+    fun clear() { prefs.edit().remove("session").apply(); imagecache.forget() }
 
     private fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
