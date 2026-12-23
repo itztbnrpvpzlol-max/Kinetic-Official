@@ -39,6 +39,10 @@ import com.kinetic.app.ui.KColors
 import com.kinetic.app.ui.KineticTheme
 import com.kinetic.app.ui.SettingsScreen
 import com.kinetic.app.ui.TextEngine
+import com.kinetic.app.ui.brandfly
+import com.kinetic.app.ui.brandoverlay
+import com.kinetic.app.ui.localfly
+import kotlinx.coroutines.delay
 
 private enum class Screen { HOME, EDITOR, SETTINGS }
 
@@ -156,6 +160,18 @@ class MainActivity : ComponentActivity() {
                         }.apply { name = "KineticBackupImport"; start() }
                     }
 
+                    val fly = remember { brandfly() }
+                    LaunchedEffect(fly.leaving) {
+                        if (fly.leaving) {
+                            delay(260)
+                            signedIn = true
+                            fly.active = true
+                            fly.leaving = false
+                        }
+                    }
+
+                    Box(Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(localfly provides fly) {
                     if (!authChecked) {
                         Box(
                             modifier = Modifier.fillMaxSize().background(KColors.Bg),
@@ -168,7 +184,7 @@ class MainActivity : ComponentActivity() {
                             loading = authLoading,
                             error = authError,
                             onGoogleToken = { idToken, nonce ->
-                                if (!authLoading) {
+                                if (!authLoading && !fly.leaving) {
                                     authLoading = true
                                     authError = null
                                     Thread {
@@ -179,7 +195,8 @@ class MainActivity : ComponentActivity() {
                                                 sessionStore.save(result.token)
                                                 accountUsername = result.user.username
                                                 accountToken = result.token
-                                                signedIn = true
+                                                fly.target = null
+                                                fly.leaving = true
                                                 authError = null
                                                 screen = Screen.HOME
                                                 projects = store.list()
@@ -190,7 +207,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onSubmit = { register, email, username, password ->
-                                if (!authLoading) {
+                                if (!authLoading && !fly.leaving) {
                                     authLoading = true
                                     authError = null
                                     Thread {
@@ -202,7 +219,8 @@ class MainActivity : ComponentActivity() {
                                                 sessionStore.save(result.token)
                                                 accountUsername = result.user.username
                                                 accountToken = result.token
-                                                signedIn = true
+                                                fly.target = null
+                                                fly.leaving = true
                                                 authError = null
                                                 screen = Screen.HOME
                                                 projects = store.list()
@@ -300,6 +318,9 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
+                    }
+                    }
+                    brandoverlay(fly)
                     }
                 }
             }

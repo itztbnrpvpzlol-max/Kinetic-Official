@@ -1,5 +1,8 @@
 package com.kinetic.app.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
@@ -221,6 +224,7 @@ private fun HomeHeader(
     onMenu: () -> Unit
 ) {
     var accountMenu by remember { mutableStateOf(false) }
+    val fly = localfly.current
     Box(
         Modifier.fillMaxWidth().statusBarsPadding().height(84.dp).background(HomeChrome)
     ) {
@@ -246,6 +250,8 @@ private fun HomeHeader(
             contentDescription = "Kinetic",
             contentScale = ContentScale.Fit,
             modifier = Modifier.align(Alignment.Center).width(190.dp).height(52.dp)
+                .onGloballyPositioned { fly.target = it.boundsInRoot() }
+                .graphicsLayer { alpha = if (fly.active) 0f else 1f }
         )
         Box(
             Modifier.align(Alignment.CenterEnd).offset(y = 3.6.dp).padding(end = 23.dp)

@@ -1,5 +1,8 @@
 package com.kinetic.app.ui
 
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.animation.core.animateFloatAsState
 import android.util.Base64
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -92,6 +95,8 @@ fun AuthScreen(
 
     var reveal by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
+    val fly = localfly.current
+    val fade by animateFloatAsState(if (fly.leaving) 0f else 1f, tween(240), label = "fade")
     val ready = !loading && !googleBusy && email.isNotBlank() && password.isNotBlank() && (!register || username.isNotBlank())
 
     var played by rememberSaveable { mutableStateOf(false) }
@@ -153,14 +158,15 @@ fun AuthScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             SlashMark(
-                Modifier.fillMaxWidth().height(176.dp).graphicsLayer {
+                Modifier.onGloballyPositioned { fly.start = it.boundsInRoot().center }
+                    .fillMaxWidth().height(176.dp).graphicsLayer {
                     alpha = appear.value
                     translationY = (travel.toPx() / 2f - 88.dp.toPx()) * (1f - intro.value)
                 }
             ) { intro.value }
             Column(
                 modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp)
-                    .graphicsLayer { alpha = ((intro.value - 0.45f) / 0.55f).coerceIn(0f, 1f) },
+                    .graphicsLayer { alpha = ((intro.value - 0.45f) / 0.55f).coerceIn(0f, 1f) * fade },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text("kinetic", color = Color.White, fontSize = 40.sp, lineHeight = 46.sp,
