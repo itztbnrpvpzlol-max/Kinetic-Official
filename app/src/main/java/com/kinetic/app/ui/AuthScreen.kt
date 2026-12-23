@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -69,6 +71,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.kinetic.app.R
 import java.security.SecureRandom
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -91,6 +94,16 @@ fun AuthScreen(
     val focus = LocalFocusManager.current
     val ready = !loading && !googleBusy && email.isNotBlank() && password.isNotBlank() && (!register || username.isNotBlank())
 
+    var played by rememberSaveable { mutableStateOf(false) }
+    val appear = remember { Animatable(if (played) 1f else 0f) }
+    val intro = remember { Animatable(if (played) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        appear.animateTo(1f, tween(250))
+        delay(350)
+        intro.animateTo(1f, tween(950, easing = FastOutSlowInEasing))
+        played = true
+    }
+
     fun submit() {
         if (!ready) return
         focus.clearFocus()
@@ -98,7 +111,7 @@ fun AuthScreen(
     }
 
     fun google() {
-        if (googleBusy || loading) return
+        if (googleBusy || loading || intro.value < 1f) return
         if (com.kinetic.app.BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
             googleError = "Google sign-in is not configured for this build yet."
         } else {
@@ -133,95 +146,101 @@ fun AuthScreen(
         }
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().background(KColors.Bg).systemBarsPadding().imePadding()
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        SlashMark(Modifier.fillMaxWidth().height(176.dp))
+    BoxWithConstraints(Modifier.fillMaxSize().background(KColors.Bg).systemBarsPadding().imePadding()) {
+        val travel = maxHeight
         Column(
-            modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("kinetic", color = Color.White, fontSize = 40.sp, lineHeight = 46.sp,
-                fontWeight = FontWeight.Black, letterSpacing = (-1.8).sp)
-            Spacer(Modifier.height(18.dp))
-            Text(if (register) "Create your account" else "Sign in to your account",
-                color = KColors.Text, style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(6.dp))
-            Text("While you're signed in, your projects sync to Kinetic Cloud.",
-                color = KColors.Dim, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(26.dp))
-            AuthField(email, { email = it }, "Email", KeyboardType.Email, ImeAction.Next,
-                { focus.moveFocus(FocusDirection.Down) })
-            if (register) {
-                Spacer(Modifier.height(14.dp))
-                AuthField(username, { username = it }, "Username", KeyboardType.Ascii, ImeAction.Next,
-                    { focus.moveFocus(FocusDirection.Down) })
-            }
-            Spacer(Modifier.height(14.dp))
-            AuthField(password, { password = it }, "Password", KeyboardType.Password, ImeAction.Done, { submit() },
-                hidden = !reveal) {
-                Text(if (reveal) "Hide" else "Show", color = Color.White, style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { reveal = !reveal }
-                        .padding(horizontal = 10.dp, vertical = 8.dp))
-            }
-            if (register) {
-                Text("At least 10 characters", color = KColors.Dim, style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp))
-            }
-            val visibleError = error ?: googleError
-            if (!visibleError.isNullOrBlank()) {
-                Text(visibleError, color = KColors.Danger, style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp)
-                        .clip(RoundedCornerShape(12.dp)).background(KColors.Surface).padding(14.dp))
-            }
-            Spacer(Modifier.height(22.dp))
-            SlashButton(if (register) "Create account" else "Sign in", ready, loading) { submit() }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.weight(1f).height(1.dp).background(KColors.Surface2))
-                Text("or", color = KColors.Dim, style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 14.dp))
-                Box(Modifier.weight(1f).height(1.dp).background(KColors.Surface2))
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(16.dp))
-                    .background(Color.White)
-                    .clickable(enabled = !loading && !googleBusy) { google() },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (googleBusy) {
-                    CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
-                } else {
-                    Image(painterResource(R.drawable.ic_google), null, Modifier.size(22.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text("Continue with Google", color = Color(0xFF1F1F1F), style = MaterialTheme.typography.titleLarge)
+            SlashMark(
+                Modifier.fillMaxWidth().height(176.dp).graphicsLayer {
+                    alpha = appear.value
+                    translationY = (travel.toPx() / 2f - 88.dp.toPx()) * (1f - intro.value)
                 }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                    .clickable(enabled = !loading) { register = !register; googleError = null }
-                    .padding(horizontal = 12.dp, vertical = 14.dp)
+            ) { intro.value }
+            Column(
+                modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp)
+                    .graphicsLayer { alpha = ((intro.value - 0.45f) / 0.55f).coerceIn(0f, 1f) },
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(if (register) "Have an account? " else "No account yet? ",
-                    color = KColors.Dim, style = MaterialTheme.typography.bodyMedium)
-                Text(if (register) "Sign in" else "Create one",
-                    color = Color.White, style = MaterialTheme.typography.labelLarge)
+                Text("kinetic", color = Color.White, fontSize = 40.sp, lineHeight = 46.sp,
+                    fontWeight = FontWeight.Black, letterSpacing = (-1.8).sp)
+                Spacer(Modifier.height(18.dp))
+                Text(if (register) "Create your account" else "Sign in to your account",
+                    color = KColors.Text, style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                Text("While you're signed in, your projects sync to Kinetic Cloud.",
+                    color = KColors.Dim, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(26.dp))
+                AuthField(email, { email = it }, "Email", KeyboardType.Email, ImeAction.Next,
+                    { focus.moveFocus(FocusDirection.Down) })
+                if (register) {
+                    Spacer(Modifier.height(14.dp))
+                    AuthField(username, { username = it }, "Username", KeyboardType.Ascii, ImeAction.Next,
+                        { focus.moveFocus(FocusDirection.Down) })
+                }
+                Spacer(Modifier.height(14.dp))
+                AuthField(password, { password = it }, "Password", KeyboardType.Password, ImeAction.Done, { submit() },
+                    hidden = !reveal) {
+                    Text(if (reveal) "Hide" else "Show", color = Color.White, style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { reveal = !reveal }
+                            .padding(horizontal = 10.dp, vertical = 8.dp))
+                }
+                if (register) {
+                    Text("At least 10 characters", color = KColors.Dim, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp))
+                }
+                val visibleError = error ?: googleError
+                if (!visibleError.isNullOrBlank()) {
+                    Text(visibleError, color = KColors.Danger, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp)
+                            .clip(RoundedCornerShape(12.dp)).background(KColors.Surface).padding(14.dp))
+                }
+                Spacer(Modifier.height(22.dp))
+                SlashButton(if (register) "Create account" else "Sign in", ready, loading) { submit() }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.weight(1f).height(1.dp).background(KColors.Surface2))
+                    Text("or", color = KColors.Dim, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 14.dp))
+                    Box(Modifier.weight(1f).height(1.dp).background(KColors.Surface2))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .clickable(enabled = !loading && !googleBusy) { google() },
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (googleBusy) {
+                        CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                    } else {
+                        Image(painterResource(R.drawable.ic_google), null, Modifier.size(22.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text("Continue with Google", color = Color(0xFF1F1F1F), style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                        .clickable(enabled = !loading) { register = !register; googleError = null }
+                        .padding(horizontal = 12.dp, vertical = 14.dp)
+                ) {
+                    Text(if (register) "Have an account? " else "No account yet? ",
+                        color = KColors.Dim, style = MaterialTheme.typography.bodyMedium)
+                    Text(if (register) "Sign in" else "Create one",
+                        color = Color.White, style = MaterialTheme.typography.labelLarge)
+                }
+                Spacer(Modifier.height(20.dp))
             }
-            Spacer(Modifier.height(20.dp))
         }
     }
 }
 
 @Composable
-private fun SlashMark(modifier: Modifier) {
-    val entry = remember { Animatable(1f) }
-    LaunchedEffect(Unit) { entry.animateTo(0f, tween(700, easing = FastOutSlowInEasing)) }
+private fun SlashMark(modifier: Modifier, progress: () -> Float) {
     Canvas(modifier) {
         val s = 104.dp.toPx() / 552f
         val ox = (size.width - 552f * s) / 2f - 256f * s
@@ -236,21 +255,14 @@ private fun SlashMark(modifier: Modifier) {
             }
             close()
         }
-        val slope = -0.716f
-        val mid = at(452f, 577f)
-        drawLine(
-            Color.White.copy(alpha = 0.14f),
-            Offset(0f, mid.y - mid.x * slope),
-            Offset(size.width, mid.y + (size.width - mid.x) * slope),
-            1.dp.toPx()
-        )
-        val dx = 46.dp.toPx() * entry.value
-        val alpha = 1f - entry.value
-        translate(dx, dx * slope) {
-            drawPath(shape(290f, 307f, 417f, 307f, 417f, 456f, 616f, 307f, 793f, 307f, 291f, 671f), Color.White, alpha)
+        val apart = 1f - progress()
+        val dx = -1.dp.toPx() * apart
+        val dy = -28.dp.toPx() * apart
+        translate(dx, dy) {
+            drawPath(shape(290f, 307f, 417f, 307f, 417f, 456f, 616f, 307f, 793f, 307f, 291f, 671f), Color.White)
         }
-        translate(-dx, -dx * slope) {
-            drawPath(shape(256f, 740f, 614f, 486f, 808f, 671f, 618f, 671f, 542f, 601f, 357f, 740f), Color.White, alpha)
+        translate(-dx, -dy) {
+            drawPath(shape(256f, 740f, 614f, 486f, 808f, 671f, 618f, 671f, 542f, 601f, 357f, 740f), Color.White)
         }
     }
 }
