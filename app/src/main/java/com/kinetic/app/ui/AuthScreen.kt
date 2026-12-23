@@ -5,6 +5,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.core.animateFloatAsState
 import android.util.Base64
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -100,12 +101,15 @@ fun AuthScreen(
     val ready = !loading && !googleBusy && email.isNotBlank() && password.isNotBlank() && (!register || username.isNotBlank())
 
     var played by rememberSaveable { mutableStateOf(false) }
-    val appear = remember { Animatable(if (played) 1f else 0f) }
     val intro = remember { Animatable(if (played) 1f else 0f) }
+    val form = remember { Animatable(if (played) 1f else 0f) }
     LaunchedEffect(Unit) {
-        appear.animateTo(1f, tween(250))
-        delay(350)
-        intro.animateTo(1f, tween(950, easing = FastOutSlowInEasing))
+        delay(150)
+        launch {
+            delay(220)
+            form.animateTo(1f, tween(280))
+        }
+        intro.animateTo(1f, tween(650, easing = CubicBezierEasing(0f, 1f, 0.47f, 1f)))
         played = true
     }
 
@@ -116,7 +120,7 @@ fun AuthScreen(
     }
 
     fun google() {
-        if (googleBusy || loading || intro.value < 1f) return
+        if (googleBusy || loading || form.value < 1f) return
         if (com.kinetic.app.BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
             googleError = "Google sign-in is not configured for this build yet."
         } else {
@@ -160,13 +164,12 @@ fun AuthScreen(
             SlashMark(
                 Modifier.onGloballyPositioned { fly.start = it.boundsInRoot().center }
                     .fillMaxWidth().height(176.dp).graphicsLayer {
-                    alpha = appear.value
-                    translationY = (travel.toPx() / 2f - 88.dp.toPx()) * (1f - intro.value)
+                        translationY = (travel.toPx() / 2f - 88.dp.toPx()) * (1f - intro.value)
                 }
             ) { intro.value }
             Column(
                 modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp)
-                    .graphicsLayer { alpha = ((intro.value - 0.45f) / 0.55f).coerceIn(0f, 1f) * fade },
+                    .graphicsLayer { alpha = form.value * fade },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text("kinetic", color = Color.White, fontSize = 40.sp, lineHeight = 46.sp,
@@ -261,13 +264,11 @@ private fun SlashMark(modifier: Modifier, progress: () -> Float) {
             }
             close()
         }
-        val apart = 1f - progress()
-        val dx = -1.dp.toPx() * apart
-        val dy = -28.dp.toPx() * apart
-        translate(dx, dy) {
+        val away = (size.width / 2f + 60.dp.toPx()) * (1f - progress())
+        translate(left = away) {
             drawPath(shape(290f, 307f, 417f, 307f, 417f, 456f, 616f, 307f, 793f, 307f, 291f, 671f), Color.White)
         }
-        translate(-dx, -dy) {
+        translate(left = -away) {
             drawPath(shape(256f, 740f, 614f, 486f, 808f, 671f, 618f, 671f, 542f, 601f, 357f, 740f), Color.White)
         }
     }
