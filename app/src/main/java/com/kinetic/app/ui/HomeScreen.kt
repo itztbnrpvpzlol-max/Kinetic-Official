@@ -119,6 +119,11 @@ fun HomeScreen(
     BackHandler(enabled = profileOpen || communityOpen) { profileOpen = false; communityOpen = false }
     if (showMenu) BackHandler { showMenu = false }
     social.name = username
+    social.pages.forEachIndexed { index, name ->
+        key(index, name) {
+            userpage(name, authToken, username, { social.pages = emptyList(); onOpenCloudProject(it) }) { social.back() }
+        }
+    }
     if (infoDialog != null) androidx.compose.material3.AlertDialog(
         onDismissRequest = { infoDialog = null },
         title = { Text(infoDialog!!, color = HomeWhite) },
@@ -638,7 +643,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
  if (connectionTitle != null) androidx.compose.material3.AlertDialog(
   onDismissRequest = { connectionTitle = null },
   title = { Text(connectionTitle!!, color = HomeWhite) },
-  text = { Column { if (connections.isEmpty()) Text("No accounts to show.", color = Color.LightGray) else connections.forEach { account -> Text("@"+account.username, color = HomeWhite, modifier = Modifier.padding(vertical = 5.dp)) } } },
+  text = { accountlist(connections) },
   confirmButton = { androidx.compose.material3.TextButton(onClick = { connectionTitle = null }) { Text("Close") } },
   containerColor = Color(0xFF1E1E1E)
  )

@@ -8,6 +8,7 @@ import java.io.File
 
 data class CommunityPollOption(val id:String,val label:String,val votes:Int)
 data class CommunityComment(val id:String,val username:String,val displayName:String,val body:String)
+data class CommunityUser(val id:String,val username:String,val displayName:String,val statusMessage:String,val aboutMe:String,val avatarUrl:String?,val bannerUrl:String?,val posts:Int,val followers:Int,val following:Int,val badges:List<KineticBadge>)
 data class CommunityAccount(val id:String,val username:String,val displayName:String,val avatarUrl:String?)
 
 data class CommunityPost(
@@ -57,6 +58,12 @@ class CommunityApi {
         val safe=if(kind=="followers")"followers" else "following"
         val a=call("GET","/v1/users/"+userId+"/"+safe,null).optJSONArray("users")?:JSONArray()
         CommunityResponse(true,(0 until a.length()).map{a.getJSONObject(it).let{u->CommunityAccount(u.optString("id"),u.optString("username"),u.optString("display_name"),u.optString("avatar_url").takeIf{v->v.isNotBlank()&&v!="null"})}})
+    }catch(e:Exception){CommunityResponse(false,error=e.message)}
+    fun user(username:String):CommunityResponse<CommunityUser> = try {
+        val u=call("GET","/v1/users/"+java.net.URLEncoder.encode(username,"UTF-8"),null).getJSONObject("user")
+        fun link(key:String)=u.optString(key).takeIf{it.isNotBlank()&&it!="null"}
+        val list=u.optJSONArray("badges")?:JSONArray()
+        CommunityResponse(true,CommunityUser(u.optString("id"),u.optString("username"),u.optString("displayName"),u.optString("statusMessage"),u.optString("aboutMe"),link("avatarUrl"),link("bannerUrl"),u.optInt("posts"),u.optInt("followers"),u.optInt("following"),(0 until list.length()).map{list.getJSONObject(it).let{b->KineticBadge(b.optString("id"),b.optString("name"),b.optString("assetUrl"))}}))
     }catch(e:Exception){CommunityResponse(false,error=e.message)}
     fun userPosts(username:String):CommunityResponse<List<CommunityPost>> = try {
         val array=call("GET","/v1/users/"+java.net.URLEncoder.encode(username,"UTF-8")+"/posts",null).optJSONArray("posts")?:JSONArray()

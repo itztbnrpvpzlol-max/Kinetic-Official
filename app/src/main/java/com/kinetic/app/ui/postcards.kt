@@ -95,8 +95,8 @@ fun postcard(post: CommunityPost, token: String, username: String, onopen: (Proj
     val liked = social.has("like", post.id)
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(cardcolor).padding(vertical = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            avatar(post.avatarUrl, post.displayName.ifBlank { post.username }, 42)
-            Column(Modifier.weight(1f).padding(start = 11.dp)) {
+            Box(Modifier.clip(CircleShape).clickable { social.open(post.username) }) { avatar(post.avatarUrl, post.displayName.ifBlank { post.username }, 42) }
+            Column(Modifier.weight(1f).clickable { social.open(post.username) }.padding(start = 11.dp)) {
                 Text(post.displayName.ifBlank { post.username }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("@${post.username}  ${ago(post.createdAt)}", color = dim, fontSize = 12.sp, maxLines = 1)
             }
@@ -293,7 +293,7 @@ private fun commentsheet(token: String, id: String, onclose: () -> Unit) {
                 if (items == null) Text("Loading...", color = dim)
                 else if (items.isEmpty()) Text("No comments yet.", color = dim)
                 else items.forEach { comment ->
-                    Row(Modifier.padding(vertical = 8.dp)) {
+                    Row(Modifier.fillMaxWidth().clickable { social.open(comment.username) }.padding(vertical = 8.dp)) {
                         avatar(null, comment.displayName.ifBlank { comment.username }, 34)
                         Column(Modifier.padding(start = 10.dp)) {
                             Text(comment.displayName.ifBlank { comment.username }, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)

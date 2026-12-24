@@ -14,6 +14,18 @@ object social {
     var mine by mutableStateOf<List<CommunityPost>?>(null)
     var me by mutableStateOf<KineticUser?>(null)
     var name = ""
+    var extra by mutableStateOf<CommunityPost?>(null)
+    var pages by mutableStateOf<List<String>>(emptyList())
+
+    fun open(username: String) {
+        if (username.isNotBlank()) pages = pages + username
+    }
+
+    fun back() {
+        pages = pages.dropLast(1)
+    }
+
+    fun sync(kind: String, id: String, on: Boolean) = mark(kind, id, on)
     private var stamp by mutableIntStateOf(0)
     private var prefs: SharedPreferences? = null
 
@@ -26,6 +38,8 @@ object social {
         mine = null
         me = null
         name = ""
+        extra = null
+        pages = emptyList()
     }
 
     fun has(kind: String, id: String): Boolean {
@@ -46,6 +60,7 @@ object social {
     fun change(id: String, block: (CommunityPost) -> CommunityPost) {
         feed = feed?.map { if (it.id == id) block(it) else it }
         mine = mine?.map { if (it.id == id) block(it) else it }
+        extra = extra?.let { if (it.id == id) block(it) else it }
     }
 
     private fun send(call: () -> Boolean, undo: () -> Unit) {
