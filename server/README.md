@@ -158,3 +158,9 @@ Test both the local service and public HTTPS endpoint:
 ## Account behavior
 
 The app requires a successful account creation or sign-in before first use. It keeps the session token encrypted with Android Keystore. If the API is temporarily unreachable after a user has already signed in, the app keeps the cached session so local editing remains available; the server still validates every future authenticated API request. A server-rejected/expired session returns the user to sign-in.
+
+## Social features
+
+Views, saves, reposts, search, notifications and post deletion need one migration:
+
+    psql "$DATABASE_URL" -f server/sql/005_social.sql

@@ -57,6 +57,10 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
     var message by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
+    var alerts by remember { mutableStateOf(false) }
+    if (searching) searchsheet { searching = false }
+    if (alerts) noticesheet(token) { alerts = false }
     var mediaSending by remember { mutableStateOf(false) }
     var showProjectPicker by remember { mutableStateOf(false) }
     var pollMode by remember { mutableStateOf(false) }
@@ -64,7 +68,8 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
     var pollOptionTwo by remember { mutableStateOf("") }
     fun refresh() {
         Thread {
-            val result = api.feed()
+            val fresh = com.kinetic.app.data.socialapi.feed(token)
+            val result = if (fresh != null) com.kinetic.app.data.CommunityResponse(true, fresh) else api.feed()
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 loading = false
                 if (result.success) social.feed = result.value.orEmpty() else message = result.error
@@ -98,6 +103,8 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
     Column(Modifier.fillMaxSize().background(CommunityBg).statusBarsPadding().navigationBarsPadding().padding(bottom = 76.dp)) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Community", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            headerbutton(R.drawable.ic_k_search, "Search") { searching = true }
+            headerbutton(R.drawable.ic_k_bell, "Notifications") { alerts = true }
             Box(Modifier.size(42.dp).clip(CircleShape).background(CommunityCard).clickable { message = null; refresh() }, contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_k_refresh), "Refresh", tint = Color.White, modifier = Modifier.size(21.dp))
             }
@@ -182,5 +189,12 @@ private fun composerbutton(icon: Int, label: String, modifier: Modifier, selecte
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(icon), null, tint = if (selected) Color.Black else Color.White, modifier = Modifier.size(19.dp))
         Text(label, color = if (selected) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 7.dp))
+    }
+}
+
+@Composable
+private fun headerbutton(icon: Int, label: String, onclick: () -> Unit) {
+    Box(Modifier.padding(end = 8.dp).size(42.dp).clip(CircleShape).background(Color(0xFF141414)).clickable(onClick = onclick), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), label, tint = Color.White, modifier = Modifier.size(21.dp))
     }
 }

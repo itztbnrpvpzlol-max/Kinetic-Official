@@ -1,5 +1,6 @@
 package com.kinetic.app.ui
 
+import com.kinetic.app.data.socialapi
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,6 +39,11 @@ fun userpage(name: String, token: String, username: String, onopen: (ProjectStor
     var accounts by remember { mutableStateOf<List<CommunityAccount>?>(null) }
     var followed by remember { mutableStateOf<Boolean?>(null) }
     val own = name.equals(username, true)
+    var tab by remember { mutableStateOf("Posts") }
+    var reposts by remember { mutableStateOf<List<CommunityPost>?>(null) }
+    LaunchedEffect(tab) {
+        if (tab == "Reposts") reposts = withContext(Dispatchers.IO) { socialapi.userreposts(token, name).orEmpty() }
+    }
     LaunchedEffect(name) {
         withContext(Dispatchers.IO) {
             val api = CommunityApi()
@@ -45,7 +51,7 @@ fun userpage(name: String, token: String, username: String, onopen: (ProjectStor
             user = found.value
             error = found.error
             found.value?.let { target ->
-                posts = api.userPosts(target.username).value.orEmpty()
+                posts = socialapi.userposts(token, target.username) ?: api.userPosts(target.username).value.orEmpty()
                 val fans = api.connections(target.id, "followers").value
                 if (!own) {
                     if (fans != null) {
@@ -115,12 +121,13 @@ fun userpage(name: String, token: String, username: String, onopen: (ProjectStor
                             stat(target.followers, "Followers") { listkind = "followers" }
                             stat(target.following, "Following") { listkind = "following" }
                         }
-                        val loaded = posts
-                        if (loaded == null) Text("Loading posts...", color = Color(0xFF8A909B))
-                        else if (loaded.isEmpty()) Text("No posts yet", color = Color(0xFF8A909B))
+                        tabrow(listOf("Posts", "Reposts"), tab) { tab = it }
+                        val loaded = if (tab == "Posts") posts else reposts
+                        if (loaded == null) Text("Loading...", color = Color(0xFF8A909B))
+                        else if (loaded.isEmpty()) Text("Nothing here yet", color = Color(0xFF8A909B))
                     }
                 }
-                items(posts.orEmpty().chunked(3)) { row ->
+                items((if (tab == "Posts") posts else reposts).orEmpty().filter { it.id !in social.removed }.chunked(3)) { row ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEach { post -> posttile(current(post), Modifier.weight(1f).aspectRatio(0.75f)) { viewing = post.id } }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -132,10 +139,11 @@ fun userpage(name: String, token: String, username: String, onopen: (ProjectStor
                     .clickable(onClick = onclose).padding(horizontal = 16.dp, vertical = 9.dp))
         }
     }
-    posts?.firstOrNull { it.id == viewing }?.let { post ->
+    (if (tab == "Posts") posts else reposts)?.firstOrNull { it.id == viewing && it.id !in social.removed }?.let { post ->
         LaunchedEffect(post.id) { if (social.feed?.none { it.id == post.id } != false && social.mine?.none { it.id == post.id } != false) social.extra = post }
         postviewer(social.extra?.takeIf { it.id == post.id } ?: current(post), token, username, onopen) {
-            social.extra?.let { fresh -> posts = posts?.map { if (it.id == fresh.id) fresh else it } }
+            social.extra?.let { fresh -> posts = posts?.map { if (it.id == fresh.id) fresh else it }
+                reposts = reposts?.map { if (it.id == fresh.id) fresh else it } }
             social.extra = null
             viewing = null
         }

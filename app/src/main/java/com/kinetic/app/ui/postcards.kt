@@ -1,5 +1,7 @@
 package com.kinetic.app.ui
 
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
 import android.media.MediaPlayer
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -93,7 +95,18 @@ fun postcard(post: CommunityPost, token: String, username: String, onopen: (Proj
     var busy by remember(post.id) { mutableStateOf(false) }
     val url = full(post.mediaUrl)
     val liked = social.has("like", post.id)
+    val saved = social.has("save", post.id)
+    val own = post.username.equals(username, true)
+    var menu by remember(post.id) { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    LaunchedEffect(post.id) { social.view(token, post.id) }
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(cardcolor).padding(vertical = 14.dp)) {
+        post.repostedby?.let { who ->
+            Row(Modifier.padding(start = 16.dp, bottom = 10.dp).clickable { social.open(who) }, verticalAlignment = Alignment.CenterVertically) {
+                icon(R.drawable.ic_k_repost, dim, 15)
+                Text(if (who.equals(username, true)) "You reposted" else "$who reposted", color = dim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 7.dp))
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.clip(CircleShape).clickable { social.open(post.username) }) { avatar(post.avatarUrl, post.displayName.ifBlank { post.username }, 42) }
             Column(Modifier.weight(1f).clickable { social.open(post.username) }.padding(start = 11.dp)) {
@@ -105,6 +118,17 @@ fun postcard(post: CommunityPost, token: String, username: String, onopen: (Proj
                 Text(if (following) "Following" else "Follow", color = if (following) dim else Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (following) insetcolor else Color.White)
                         .clickable { social.follow(token, post.userId) }.padding(horizontal = 14.dp, vertical = 7.dp))
+            }
+            Box {
+                Text("\u22EE", color = Color.White, fontSize = 20.sp, modifier = Modifier.clip(CircleShape).clickable { menu = true }.padding(horizontal = 10.dp, vertical = 4.dp))
+                kmenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (post.body.isNotBlank()) kitem(text = { Text("Copy text") }, onClick = { menu = false; clipboard.setText(AnnotatedString(post.body)) })
+                    kitem(text = { Text("View profile") }, onClick = { menu = false; social.open(post.username) })
+                    if (own) kitem(text = { Text("Delete post", color = red) }, onClick = {
+                        menu = false
+                        social.remove(token, post.id) { note = "Couldn't delete this post." }
+                    })
+                }
             }
         }
         if (post.body.isNotBlank()) {
@@ -179,10 +203,14 @@ fun postcard(post: CommunityPost, token: String, username: String, onopen: (Proj
             }
         }
         note?.let { Text(it, color = red, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) }
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             action(if (liked) R.drawable.ic_k_heart_full else R.drawable.ic_k_heart, post.likes, if (liked) red else Color.White) { social.like(token, post.id) }
             action(R.drawable.ic_k_comment, post.comments, Color.White) { talking = true }
             action(R.drawable.ic_k_repost, post.reposts, if (social.has("repost", post.id)) Color(0xFF4CD687) else Color.White) { social.repost(token, post.id) }
+            Spacer(Modifier.weight(1f))
+            icon(R.drawable.ic_k_eye, dim, 17)
+            Text("${post.views}", color = dim, fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, end = 4.dp))
+            Box(Modifier.clip(CircleShape).clickable { social.save(token, post.id) }.padding(9.dp)) { icon(if (saved) R.drawable.ic_k_save_full else R.drawable.ic_k_save, Color.White, 21) }
         }
     }
     if (playing && url != null) videoviewer(url) { playing = false }
@@ -214,6 +242,9 @@ fun posttile(post: CommunityPost, modifier: Modifier, onclick: () -> Unit) {
             Text("${post.likes}", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, end = 10.dp))
             icon(R.drawable.ic_k_comment, Color.White, 13)
             Text("${post.comments}", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
+            Spacer(Modifier.weight(1f))
+            icon(R.drawable.ic_k_eye, Color.White, 13)
+            Text("${post.views}", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
         }
     }
 }

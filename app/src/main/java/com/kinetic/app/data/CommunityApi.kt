@@ -15,7 +15,9 @@ data class CommunityPost(
     val id: String, val type: String, val body: String, val mediaUrl: String?,
     val createdAt: String, val userId: String, val projectId: String?, val username: String,
     val displayName: String, val avatarUrl: String?, val likes: Int,
-    val comments: Int, val reposts: Int, val pollOptions: List<CommunityPollOption> = emptyList()
+    val comments: Int, val reposts: Int, val pollOptions: List<CommunityPollOption> = emptyList(),
+    val views: Int = 0, val liked: Boolean = false, val reposted: Boolean = false, val saved: Boolean = false,
+    val voted: String? = null, val repostedby: String? = null
 )
 data class CommunityResponse<T>(val success: Boolean, val value: T? = null, val error: String? = null)
 

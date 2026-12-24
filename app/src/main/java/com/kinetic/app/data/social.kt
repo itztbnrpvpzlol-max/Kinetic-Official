@@ -14,6 +14,9 @@ object social {
     var mine by mutableStateOf<List<CommunityPost>?>(null)
     var me by mutableStateOf<KineticUser?>(null)
     var name = ""
+    var removed by mutableStateOf<Set<String>>(emptySet())
+    var shelf by mutableStateOf<List<CommunityPost>>(emptyList())
+    private val seen = java.util.Collections.synchronizedSet(HashSet<String>())
     var extra by mutableStateOf<CommunityPost?>(null)
     var pages by mutableStateOf<List<String>>(emptyList())
 
@@ -39,6 +42,8 @@ object social {
         me = null
         name = ""
         extra = null
+        shelf = emptyList()
+        seen.clear()
         pages = emptyList()
     }
 
@@ -60,6 +65,7 @@ object social {
     fun change(id: String, block: (CommunityPost) -> CommunityPost) {
         feed = feed?.map { if (it.id == id) block(it) else it }
         mine = mine?.map { if (it.id == id) block(it) else it }
+        shelf = shelf.map { if (it.id == id) block(it) else it }
         extra = extra?.let { if (it.id == id) block(it) else it }
     }
 
@@ -78,13 +84,49 @@ object social {
     }
 
     fun repost(token: String, id: String) {
-        if (has("repost", id)) return
+        val on = !has("repost", id)
         fun apply(state: Boolean) {
             mark("repost", id, state)
             change(id) { it.copy(reposts = (it.reposts + if (state) 1 else -1).coerceAtLeast(0)) }
         }
-        apply(true)
-        send({ CommunityApi().repost(token, id).success }) { apply(false) }
+        apply(on)
+        send({ if (on) CommunityApi().repost(token, id).success else socialapi.send("DELETE", "/v1/social/posts/$id/repost", token) }) { apply(!on) }
+    }
+
+    fun save(token: String, id: String) {
+        val on = !has("save", id)
+        mark("save", id, on)
+        send({ socialapi.send(if (on) "POST" else "DELETE", "/v1/social/posts/$id/save", token) }) { mark("save", id, !on) }
+    }
+
+    fun view(token: String, id: String) {
+        if (seen.add(id)) Thread { if (!socialapi.send("POST", "/v1/social/posts/$id/view", token)) seen.remove(id) }.start()
+    }
+
+    fun remove(token: String, id: String, failed: () -> Unit) {
+        Thread {
+            val done = socialapi.send("DELETE", "/v1/social/posts/$id", token)
+            Handler(Looper.getMainLooper()).post {
+                if (done) {
+                    removed = removed + id
+                    feed = feed?.filter { it.id != id }
+                    mine = mine?.filter { it.id != id }
+                    shelf = shelf.filter { it.id != id }
+                } else failed()
+            }
+        }.start()
+    }
+
+    fun absorb(list: List<CommunityPost>) {
+        val edit = prefs?.edit() ?: return
+        list.forEach {
+            edit.putBoolean("$name:like:${it.id}", it.liked)
+            edit.putBoolean("$name:repost:${it.id}", it.reposted)
+            edit.putBoolean("$name:save:${it.id}", it.saved)
+            edit.putString("$name:vote:${it.id}", it.voted)
+        }
+        edit.apply()
+        Handler(Looper.getMainLooper()).post { stamp++ }
     }
 
     fun follow(token: String, userid: String) {

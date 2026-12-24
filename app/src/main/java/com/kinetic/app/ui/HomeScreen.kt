@@ -1,5 +1,6 @@
 package com.kinetic.app.ui
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.aspectRatio
 import kotlinx.coroutines.withContext
@@ -494,6 +495,19 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
  var about by remember { mutableStateOf(seed?.aboutMe.orEmpty()) }
  var editedUsername by remember { mutableStateOf(seed?.username ?: username) }
  var viewing by remember { mutableStateOf<String?>(null) }
+ var tab by remember { mutableStateOf("Posts") }
+ var shelfloading by remember { mutableStateOf(false) }
+ LaunchedEffect(tab) {
+  social.shelf = emptyList()
+  if (tab != "Posts") {
+   shelfloading = true
+   val picked = tab
+   social.shelf = withContext(Dispatchers.IO) {
+    if (picked == "Reposts") com.kinetic.app.data.socialapi.userreposts(authToken, social.me?.username ?: username) else com.kinetic.app.data.socialapi.saved(authToken)
+   }.orEmpty()
+   shelfloading = false
+  }
+ }
  var uploading by remember { mutableStateOf(false) }
  var pickingBanner by remember { mutableStateOf(false) }
  var saving by remember { mutableStateOf(false) }
@@ -540,6 +554,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
       profileBadges = user.badges; postsCount = user.posts; followersCount = user.followers; followingCount = user.following
       social.me = user; profileUserId = user.id
       postResult?.value?.let { social.mine = it }
+      Thread { com.kinetic.app.data.socialapi.userposts(authToken, user.username)?.let { fresh -> android.os.Handler(android.os.Looper.getMainLooper()).post { social.mine = fresh } } }.start()
      Thread {
       val loadedAvatar = user.avatarUrl?.let { loadProfileBitmap(it) }
       val loadedBanner = user.bannerUrl?.let { loadProfileBitmap(it) }
@@ -584,11 +599,12 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
        androidx.compose.material3.Button(onClick = onCreatePost, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(30.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF087FF5))) { Text("Create post", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
       }
      }
-     Text("Posts", color = HomeWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp))
-     if (profilePosts.isEmpty()) Text(if (social.mine == null) "Loading posts..." else "No posts yet", color = Color(0xFF888888), fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, bottom = 28.dp))
+     tabrow(listOf("Posts", "Reposts", "Saved"), tab) { tab = it }
+     val shown = if (tab == "Posts") profilePosts else social.shelf
+     if (shown.isEmpty()) Text(if ((tab == "Posts" && social.mine == null) || (tab != "Posts" && shelfloading)) "Loading..." else "Nothing here yet", color = Color(0xFF888888), fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, bottom = 28.dp))
      saveMessage?.let { Text(it, color = HomeBlue, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, bottom = 12.dp)) }
     }
-    items(profilePosts.chunked(3)) { row ->
+    items((if (tab == "Posts") profilePosts else social.shelf).chunked(3)) { row ->
      Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
       row.forEach { post -> posttile(post, Modifier.weight(1f).aspectRatio(0.75f)) { viewing = post.id } }
       repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -639,7 +655,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
    }
   }
  }
- profilePosts.firstOrNull { it.id == viewing }?.let { post -> postviewer(post, authToken, username, onOpenProject) { viewing = null } }
+ (if (tab == "Posts") profilePosts else social.shelf).firstOrNull { it.id == viewing }?.let { post -> postviewer(post, authToken, username, onOpenProject) { viewing = null } }
  if (connectionTitle != null) androidx.compose.material3.AlertDialog(
   onDismissRequest = { connectionTitle = null },
   title = { Text(connectionTitle!!, color = HomeWhite) },
