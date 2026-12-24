@@ -55,7 +55,7 @@ object GpuEffects {
                 val radius = (v("radius") ?: return null) * scale
                 val (kx, ky) = dims("glowDimensions")
                 Glow((v("threshold") ?: 60f) / 100f, max(radius * 0.384f, 0.5f), kx, ky, v("intensity") ?: 1f,
-                    (v("operation") ?: 0f).roundToInt(), (v("based") ?: 1f).roundToInt() == 0, ceil(radius * 1.5f) + 2f)
+                    (v("operation") ?: 0f).roundToInt(), (v("based") ?: 1f).roundToInt() == 0, ceil(max(radius * 0.384f, 0.5f) * 15f) + 2f)
             }
             else -> null
         }
@@ -111,6 +111,8 @@ object GpuEffects {
             G.glFramebufferTexture2D(G.GL_FRAMEBUFFER, G.GL_COLOR_ATTACHMENT0, G.GL_TEXTURE_2D, id, 0)
             val tex = Tex(id, fbo[0], w, h).also { owned.add(it) }
             check(G.glCheckFramebufferStatus(G.GL_FRAMEBUFFER) == G.GL_FRAMEBUFFER_COMPLETE)
+            G.glClearColor(0f, 0f, 0f, 0f)
+            G.glClear(G.GL_COLOR_BUFFER_BIT)
             return tex
         }
         /** Samples [src] into [dst]; [pad] is the margin of dst around src, in dst pixels. */
@@ -159,10 +161,10 @@ object GpuEffects {
             draw(inputId[0], current, 0)
             var margin = 0
             for (pass in passes) {
-                val wanted = pass.pad.toInt()
-                val gw = current.w + wanted * 2
-                val gh = current.h + wanted * 2
-                val pad = if (gw <= limit && gh <= limit && gw.toLong() * gh <= maxPixels) wanted else 0
+                // As much margin as the pixel budget allows, so a big glow is never cut to the layer box.
+                var pad = pass.pad.toInt()
+                while (pad > 0 && (current.w + pad * 2 > limit || current.h + pad * 2 > limit ||
+                        (current.w + pad * 2L) * (current.h + pad * 2L) > maxPixels)) pad = pad * 3 / 4
                 val base = target(current.w + pad * 2, current.h + pad * 2)
                 draw(current.id, base, 0, pad)
                 margin += pad
@@ -174,7 +176,19 @@ object GpuEffects {
                             G.glUniform1f(uniform("thr"), pass.thr)
                             G.glUniform1i(uniform("alphaBased"), if (pass.alphaBased) 1 else 0)
                         }
-                        val glow = blur(bright, pass.sigma * pass.kx, pass.sigma * pass.ky, false)
+                        // Tight core, soft body and wide falloff, added together in half float.
+                        var glow = target(base.w, base.h)
+                        for ((spread, weight) in listOf(1f to 0.6f, 2.5f to 0.65f, 6f to 0.55f)) {
+                            val layer = blur(bright, pass.sigma * spread * pass.kx, pass.sigma * spread * pass.ky, false)
+                            val sum = target(base.w, base.h)
+                            val below = glow
+                            draw(layer.id, sum, 5) {
+                                G.glUniform1f(uniform("intensity"), weight)
+                                G.glActiveTexture(G.GL_TEXTURE1)
+                                G.glBindTexture(G.GL_TEXTURE_2D, below.id)
+                            }
+                            glow = sum
+                        }
                         val out = target(base.w, base.h)
                         draw(base.id, out, 3) {
                             G.glUniform1f(uniform("intensity"), pass.intensity)
@@ -242,16 +256,22 @@ object GpuEffects {
                         float k = clamp((p.a - thr) / max(1.0 - thr, 0.001), 0.0, 1.0);
                         color = vec4(p.rgb * k, k * p.a);
                     } else {
-                        vec3 c = max(8.0 * (p.rgb / p.a - thr + 0.0611), 0.0) * p.a;
+                        vec3 c = clamp(8.0 * (p.rgb / p.a - thr + 0.0611), 0.0, 1.0) * 1.5 * p.a;
                         color = vec4(c, p.a);
                     }
+                } else if (mode == 5) {
+                    color = texture(other, uv) + texture(tex, uv) * intensity;
                 } else if (mode == 3) {
                     vec4 o = texture(tex, uv);
                     vec4 g = texture(other, uv);
                     g.rgb *= intensity; if (alphaBased == 1) g.a *= intensity;
                     if (composite == 1) o += g * (1.0 - o.a);
                     else if (composite == 2) o = g;
-                    else { o.rgb += g.rgb; o.a = min(o.a + g.a * (1.0 - o.a), 1.0); }
+                    else {
+                        o.rgb += g.rgb;
+                        // Coverage follows the light, so the halo isn't clipped away outside the shape.
+                        o.a = max(o.a + g.a * (1.0 - o.a), min(max(o.r, max(o.g, o.b)), 1.0));
+                    }
                     o.a = clamp(o.a, 0.0, 1.0);
                     color = o;
                 } else {

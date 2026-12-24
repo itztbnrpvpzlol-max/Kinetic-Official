@@ -114,6 +114,8 @@ object EffectCatalog {
             category = EffectCategories.of(source, name),
             gpu = e.optBoolean("gpu"), float = e.optBoolean("float"), audio = e.optBoolean("audio"),
             params = e.getJSONArray("params").let { ps -> List(ps.length()) { parseParam(ps.getJSONObject(it)) } }
+                // The stock 10 px radius only thickens edges; start Glow with a visible halo.
+                .map { p -> if (e.getString("id") == "ec.stylize.glow" && p.id == "radius") p.copy(defaults = listOf(48f)) else p }
         )
     }
 
