@@ -248,6 +248,10 @@ object EffectStackRunner {
         val temporal = temporalEffects(effects)
         if (nativeEffects.isEmpty() && raster.isEmpty() && temporal.isEmpty()) return null
         if (source.isRecycled) return null
+        if (raster.isEmpty() && temporal.isEmpty()) {
+            // maxPixels 0 keeps the source size: these callers can't take grown margins.
+            GpuEffects.process(source, nativeEffects, time, layerWidth, layerHeight, 0, adjustment)?.let { return it.bitmap }
+        }
         if ((nativeEffects.isNotEmpty() && (raster.isNotEmpty() || temporal.isNotEmpty())) ||
             (raster.isNotEmpty() && temporal.isNotEmpty())) {
             return processOrderedMixed(source, effects, time, layerTime, frameRate, layerWidth, layerHeight, historyScope)
@@ -332,6 +336,9 @@ object EffectStackRunner {
         val temporal = temporalEffects(effects)
         if (nativeEffects.isEmpty() && raster.isEmpty() && temporal.isEmpty()) return null
         if (source.isRecycled) return null
+        if (raster.isEmpty() && temporal.isEmpty()) {
+            GpuEffects.process(source, nativeEffects, time, layerWidth, layerHeight, maxPixels, adjustment)?.let { return it }
+        }
         if ((nativeEffects.isNotEmpty() && (raster.isNotEmpty() || temporal.isNotEmpty())) ||
             (raster.isNotEmpty() && temporal.isNotEmpty())) {
             val ordered = processOrderedMixed(source, effects, time, layerTime, frameRate, layerWidth, layerHeight, historyScope)

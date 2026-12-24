@@ -99,8 +99,7 @@ object EffectCatalog {
             val json = EffectCraftNative.nativeCatalogJson() ?: error("native catalog returned nothing")
             parse(JSONObject(json).getJSONArray("effects"))
         }.onFailure { failure = it.message ?: it.javaClass.simpleName }.getOrDefault(emptyList())
-        val withoutExternalGlow = parsed.filterNot { it.name.equals("Glow", true) || it.id.contains("glow", true) }
-        val combined = withoutExternalGlow + SapphireEffectAliases.build(withoutExternalGlow) +
+        val combined = parsed + SapphireEffectAliases.build(parsed) +
             KineticMotionEffects.effects + KineticLooksEffects.effects
         if (combined.isNotEmpty()) loaded = combined
         return combined
@@ -340,6 +339,7 @@ object EffectCategories {
 
     private val byName: Map<String, String> = buildMap {
         fun move(category: String, vararg names: String) = names.forEach { put(it, category) }
+        move(STYLIZE, "Glow")
         move(COLOR_LIGHT, "Posterize", "Threshold", "RGB Threshold", "Channel Threshold", "Palette Map", "Vignette", "Film Burn")
         move(MOTION, "Strobe Light")
         move(DISTORTION, "Motion Tile", "Edge Tile Repeat", "Kaleidoscope", "Hexagonal Tiles", "Scatter")

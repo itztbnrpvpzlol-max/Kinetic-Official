@@ -37,7 +37,7 @@ object EffectPrefs {
     }
 
     private val starters = listOf(
-        "Gaussian Blur", "Drop Shadow", "Fractal Noise", "Lens Flare", "Find Edges", "Posterize",
+        "Glow", "Gaussian Blur", "Drop Shadow", "Fractal Noise", "Lens Flare", "Find Edges", "Posterize",
         "Kaleidoscope", "Cartoon", "Vignette", "Light Sweep", "Hue/Saturation", "Wave Warp", "Mosaic",
         "Directional Blur", "Echo", "Tint", "Invert"
     )
