@@ -1,5 +1,7 @@
 package com.kinetic.app.ui
 
+import com.kinetic.app.R
+import androidx.compose.ui.res.painterResource
 import com.kinetic.app.data.social
 import com.kinetic.app.data.covers
 import com.kinetic.app.data.KineticAuthApi
@@ -96,8 +98,9 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
     Column(Modifier.fillMaxSize().background(CommunityBg).statusBarsPadding().navigationBarsPadding().padding(bottom = 76.dp)) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Community", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("Refresh", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(CommunityCard).clickable { message = null; refresh() }.padding(horizontal = 14.dp, vertical = 8.dp))
+            Box(Modifier.size(42.dp).clip(CircleShape).background(CommunityCard).clickable { message = null; refresh() }, contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_k_refresh), "Refresh", tint = Color.White, modifier = Modifier.size(21.dp))
+            }
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -112,13 +115,11 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
                 OutlinedTextField(pollOptionOne, { pollOptionOne = it.take(160) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Poll option 1") }, singleLine = true)
                 OutlinedTextField(pollOptionTwo, { pollOptionTwo = it.take(160) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), label = { Text("Poll option 2") }, singleLine = true)
             }
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (pollMode) "Text post" else "Poll", color = CommunityBlue, modifier = Modifier.clickable { pollMode = !pollMode })
-                Spacer(Modifier.width(12.dp))
-                Text("＋ Media", color = CommunityBlue, modifier = Modifier.clickable { mediaPicker.launch("*/*") })
-                Spacer(Modifier.width(16.dp))
-                Box {
-                    Text("Share project", color = CommunityBlue, modifier = Modifier.clickable { showProjectPicker = true })
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                composerbutton(R.drawable.ic_k_poll, "Poll", Modifier.weight(1f), pollMode) { pollMode = !pollMode }
+                composerbutton(R.drawable.ic_k_media, if (mediaSending) "Uploading" else "Media", Modifier.weight(1f)) { if (!mediaSending) mediaPicker.launch("*/*") }
+                Box(Modifier.weight(1f)) {
+                    composerbutton(R.drawable.ic_k_project, "Project", Modifier.fillMaxWidth()) { showProjectPicker = true }
                     DropdownMenu(expanded = showProjectPicker, onDismissRequest = { showProjectPicker = false }) {
                         if (projects.isEmpty()) DropdownMenuItem(text = { Text("No saved projects") }, onClick = { showProjectPicker = false })
                         projects.forEach { project -> DropdownMenuItem(text = { Text(project.name) }, onClick = {
@@ -150,7 +151,7 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
                         }) }
                     }
                 }
-                Spacer(Modifier.weight(1f))
+            }
                 Button(onClick = {
                     if (draft.isNotBlank() && !sending) {
                         sending = true
@@ -162,10 +163,9 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
                             }
                         }.apply { name = "KineticCreatePost"; start() }
                     }
-                }, enabled = draft.isNotBlank() && !sending, colors = ButtonDefaults.buttonColors(containerColor = CommunityBlue), shape = RoundedCornerShape(22.dp)) {
-                    Text(if (sending) "Posting..." else "Post")
+                }, enabled = draft.isNotBlank() && !sending, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(46.dp), colors = ButtonDefaults.buttonColors(containerColor = CommunityBlue, contentColor = Color.White, disabledContainerColor = Color(0xFF262626), disabledContentColor = CommunityMuted), shape = RoundedCornerShape(16.dp)) {
+                    Text(if (sending) "Posting..." else "Post", fontWeight = FontWeight.Bold)
                 }
-            }
         }
         }
         message?.let { item { Text(it, color = CommunityBlue, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp)) } }
@@ -173,5 +173,14 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
         else if (posts.isEmpty()) item { Text("No posts yet. Be the first to post.", color = CommunityMuted, modifier = Modifier.padding(20.dp)) }
         items(posts, key = { it.id }) { post -> postcard(post, token, username, onOpenCloudProject) }
         }
+    }
+}
+
+@Composable
+private fun composerbutton(icon: Int, label: String, modifier: Modifier, selected: Boolean = false, onclick: () -> Unit) {
+    Row(modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(if (selected) Color.White else Color(0xFF262626)).clickable(onClick = onclick),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(icon), null, tint = if (selected) Color.Black else Color.White, modifier = Modifier.size(19.dp))
+        Text(label, color = if (selected) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 7.dp))
     }
 }
