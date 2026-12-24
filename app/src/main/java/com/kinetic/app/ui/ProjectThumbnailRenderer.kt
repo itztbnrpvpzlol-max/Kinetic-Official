@@ -27,7 +27,7 @@ internal object ProjectThumbnailRenderer {
     private const val THUMB_W = 320
     private const val THUMB_H = 180
 
-    suspend fun render(context: Context, projectId: String): Bitmap? {
+    suspend fun render(context: Context, projectId: String, at: Float? = null, edge: Int? = null): Bitmap? {
         val saved = withContext(Dispatchers.IO) { ProjectStore(context).load(projectId) } ?: return null
         val comp = saved.comp
         val compWidth = (comp?.width ?: 1920).toFloat().coerceAtLeast(1f)
@@ -39,9 +39,12 @@ internal object ProjectThumbnailRenderer {
         val savedFrameTime = saved.time.coerceIn(0f, saved.duration)
         // A saved playhead may be parked in an empty gap. In that case show the
         // first real visual frame instead of generating a misleading black card.
-        val frameTime = if (visualLayers.any { it.activeAt(savedFrameTime) }) savedFrameTime
+        val frameTime = at?.coerceIn(0f, saved.duration) ?: if (visualLayers.any { it.activeAt(savedFrameTime) }) savedFrameTime
             else visualLayers.minOfOrNull { it.start.coerceAtLeast(0f) }?.let { (it + 1f / fps).coerceAtMost(saved.duration) }
                 ?: savedFrameTime
+        val long = maxOf(compWidth, compHeight)
+        val outw = if (edge == null) THUMB_W else (edge * compWidth / long).toInt().coerceAtLeast(2)
+        val outh = if (edge == null) THUMB_H else (edge * compHeight / long).toInt().coerceAtLeast(2)
         return renderMutex.withLock {
             val oldWidth = COMP_W
             val oldHeight = COMP_H
@@ -49,15 +52,15 @@ internal object ProjectThumbnailRenderer {
             COMP_H = compHeight
             try {
                 withContext(Dispatchers.Default) {
-                    val output = runCatching { Bitmap.createBitmap(THUMB_W, THUMB_H, Bitmap.Config.ARGB_8888) }.getOrNull()
+                    val output = runCatching { Bitmap.createBitmap(outw, outh, Bitmap.Config.ARGB_8888) }.getOrNull()
                         ?: return@withContext null
                     val canvas = Canvas(output)
                     canvas.drawColor(comp?.background?.toInt() ?: Color.BLACK)
-                    val fit = minOf(THUMB_W / compWidth, THUMB_H / compHeight)
+                    val fit = minOf(outw / compWidth, outh / compHeight)
                     val drawW = compWidth * fit
                     val drawH = compHeight * fit
                     canvas.save()
-                    canvas.translate((THUMB_W - drawW) / 2f, (THUMB_H - drawH) / 2f)
+                    canvas.translate((outw - drawW) / 2f, (outh - drawH) / 2f)
                     canvas.scale(fit, fit)
                     val byId = saved.layers.associateBy { it.id }
                     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)

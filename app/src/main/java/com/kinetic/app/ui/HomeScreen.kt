@@ -1,5 +1,11 @@
 package com.kinetic.app.ui
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.aspectRatio
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import com.kinetic.app.data.social
+import com.kinetic.app.data.covers
 import com.kinetic.app.data.imagecache
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
@@ -110,7 +116,9 @@ fun HomeScreen(
         onConfirm = { showNewComp = false; onNewComposition(it) },
         onDismiss = { showNewComp = false }
     )
+    BackHandler(enabled = profileOpen || communityOpen) { profileOpen = false; communityOpen = false }
     if (showMenu) BackHandler { showMenu = false }
+    social.name = username
     if (infoDialog != null) androidx.compose.material3.AlertDialog(
         onDismissRequest = { infoDialog = null },
         title = { Text(infoDialog!!, color = HomeWhite) },
@@ -165,7 +173,7 @@ fun HomeScreen(
         }
 
         AnimatedVisibility(visible = profileOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
-            ProfileScreen(username, authToken, onMenu = { showMenu = true }, onCreatePost = { profileOpen = false; communityOpen = true })
+            ProfileScreen(username, authToken, onMenu = { showMenu = true }, onCreatePost = { profileOpen = false; communityOpen = true }, onOpenProject = onOpenCloudProject)
         }
 
         AnimatedVisibility(visible = communityOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
@@ -306,6 +314,8 @@ private fun CompositionCard(
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         var menuOpen by remember(project.id) { mutableStateOf(false) }
+        var picking by remember(project.id) { mutableStateOf(false) }
+        if (picking) coversheet(project) { picking = false }
         Box {
             Box(Modifier.size(38.dp).clip(CircleShape).clickable { menuOpen = true },
                 contentAlignment = Alignment.Center) {
@@ -313,6 +323,7 @@ private fun CompositionCard(
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 DropdownMenuItem(text = { Text("Open composition") }, onClick = { menuOpen = false; onOpen() })
+                DropdownMenuItem(text = { Text("Set thumbnail") }, onClick = { menuOpen = false; picking = true })
                 DropdownMenuItem(text = { Text("Export composition") }, onClick = { menuOpen = false; onExport() })
                 DropdownMenuItem(text = { Text("Delete composition") }, onClick = { menuOpen = false; onDelete() })
             }
@@ -324,9 +335,9 @@ private fun CompositionCard(
 private fun ProjectCardThumbnail(project: ProjectStore.ProjectInfo, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var bitmap by remember(project.id) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(project.id, project.updatedAt) {
-        bitmap = null
-        bitmap = ProjectThumbnailRenderer.render(context, project.id)
+    LaunchedEffect(project.id, project.updatedAt, covers.stamp) {
+        bitmap = withContext(Dispatchers.IO) { covers.load(context, project.id) }
+            ?: ProjectThumbnailRenderer.render(context, project.id)
     }
     Box(modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xFF252B38)),
         contentAlignment = Alignment.Center) {
@@ -470,12 +481,14 @@ private fun DockItem(
 
 
 @Composable
-private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Unit, onCreatePost: () -> Unit) {
+private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Unit, onCreatePost: () -> Unit, onOpenProject: (ProjectStore.ProjectInfo) -> Unit) {
  val context = LocalContext.current
- var status by remember { mutableStateOf("") }
- var displayName by remember { mutableStateOf("") }
- var about by remember { mutableStateOf("") }
- var editedUsername by remember { mutableStateOf(username) }
+ val seed = social.me
+ var status by remember { mutableStateOf(seed?.statusMessage.orEmpty()) }
+ var displayName by remember { mutableStateOf(seed?.displayName.orEmpty()) }
+ var about by remember { mutableStateOf(seed?.aboutMe.orEmpty()) }
+ var editedUsername by remember { mutableStateOf(seed?.username ?: username) }
+ var viewing by remember { mutableStateOf<String?>(null) }
  var uploading by remember { mutableStateOf(false) }
  var pickingBanner by remember { mutableStateOf(false) }
  var saving by remember { mutableStateOf(false) }
@@ -483,12 +496,12 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
  var saveMessage by remember { mutableStateOf<String?>(null) }
  var avatarBitmap by remember { mutableStateOf(imagecache.peek(imagecache.saved("avatar"))) }
  var bannerBitmap by remember { mutableStateOf(imagecache.peek(imagecache.saved("banner"))) }
- var profileBadges by remember { mutableStateOf<List<KineticBadge>>(emptyList()) }
- var postsCount by remember { mutableIntStateOf(0) }
- var followersCount by remember { mutableIntStateOf(0) }
- var followingCount by remember { mutableIntStateOf(0) }
- var profilePosts by remember { mutableStateOf<List<CommunityPost>>(emptyList()) }
- var profileUserId by remember { mutableStateOf("") }
+ var profileBadges by remember { mutableStateOf(seed?.badges.orEmpty()) }
+ var postsCount by remember { mutableIntStateOf(seed?.posts ?: 0) }
+ var followersCount by remember { mutableIntStateOf(seed?.followers ?: 0) }
+ var followingCount by remember { mutableIntStateOf(seed?.following ?: 0) }
+ val profilePosts = social.mine.orEmpty()
+ var profileUserId by remember { mutableStateOf(seed?.id.orEmpty()) }
  var connectionTitle by remember { mutableStateOf<String?>(null) }
  var connections by remember { mutableStateOf<List<CommunityAccount>>(emptyList()) }
  val api = remember { KineticAuthApi() }
@@ -520,7 +533,8 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
      imagecache.keep("avatar", user.avatarUrl); imagecache.keep("banner", user.bannerUrl)
      status = user.statusMessage; displayName = user.displayName; about = user.aboutMe; editedUsername = user.username
       profileBadges = user.badges; postsCount = user.posts; followersCount = user.followers; followingCount = user.following
-      profilePosts = postResult?.value.orEmpty()
+      social.me = user; profileUserId = user.id
+      postResult?.value?.let { social.mine = it }
      Thread {
       val loadedAvatar = user.avatarUrl?.let { loadProfileBitmap(it) }
       val loadedBanner = user.bannerUrl?.let { loadProfileBitmap(it) }
@@ -530,7 +544,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
    }
   }.apply { name = "KineticProfileLoad"; start() }
  }
- Column(Modifier.fillMaxSize().background(HomeBlack).statusBarsPadding().padding(bottom = 76.dp)) {
+ Column(Modifier.fillMaxSize().background(HomeBlack).statusBarsPadding().navigationBarsPadding().padding(bottom = 76.dp)) {
   Row(Modifier.fillMaxWidth().height(54.dp).background(Color(0xFF141414)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
    if (editing) {
     Text("‹", color = HomeWhite, fontSize = 34.sp, modifier = Modifier.clickable { editing = false; saveMessage = null })
@@ -565,10 +579,14 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
        androidx.compose.material3.Button(onClick = onCreatePost, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(30.dp), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF087FF5))) { Text("Create post", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
       }
      }
-     Column(Modifier.fillMaxWidth().background(HomeBlack).padding(horizontal = 24.dp).padding(top = 20.dp)) {
-      Text("Posts", color = HomeWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-      if (profilePosts.isEmpty()) Text("No posts yet", color = Color(0xFF888888), fontSize = 14.sp, modifier = Modifier.padding(top = 22.dp, bottom = 28.dp)) else profilePosts.forEach { post -> ProfilePostPreview(post) }
-      saveMessage?.let { Text(it, color = HomeBlue, fontSize = 12.sp, modifier = Modifier.padding(bottom = 12.dp)) }
+     Text("Posts", color = HomeWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp))
+     if (profilePosts.isEmpty()) Text(if (social.mine == null) "Loading posts..." else "No posts yet", color = Color(0xFF888888), fontSize = 14.sp, modifier = Modifier.padding(start = 16.dp, bottom = 28.dp))
+     saveMessage?.let { Text(it, color = HomeBlue, fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, bottom = 12.dp)) }
+    }
+    items(profilePosts.chunked(3)) { row ->
+     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+      row.forEach { post -> posttile(post, Modifier.weight(1f).aspectRatio(0.75f)) { viewing = post.id } }
+      repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
      }
     }
    }
@@ -587,18 +605,13 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
      Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).offset(y = (-18).dp)) {
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
        androidx.compose.material3.OutlinedButton(onClick = { pickingBanner = true; imagePicker.launch("image/*") }, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(28.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303030)), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = HomeWhite)) { Text(if (uploading && pickingBanner) "Uploading..." else "Change banner", fontSize = 13.sp) }
-       androidx.compose.material3.TextButton(onClick = { saveMessage = "Banner removal isn't available yet." }, modifier = Modifier.weight(1f)) { Text("Remove banner", color = Color(0xFFE04444), fontSize = 13.sp) }
       }
       Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
        androidx.compose.material3.OutlinedButton(onClick = { pickingBanner = false; imagePicker.launch("image/*") }, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(28.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF303030)), colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = HomeWhite)) { Text(if (uploading && !pickingBanner) "Uploading..." else "Change photo", fontSize = 13.sp) }
-       androidx.compose.material3.TextButton(onClick = { saveMessage = "Photo removal isn't available yet." }, modifier = Modifier.weight(1f)) { Text("Remove photo", color = Color(0xFFE04444), fontSize = 13.sp) }
       }
-      Text("Banner: a photo or animated GIF in 3:1. GIFs up to 5 MB, 15 seconds and 1280 × 720.", color = Color(0xFF9A9A9A), fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 14.dp, bottom = 20.dp))
+      Text("Banner: a JPG, PNG or WebP image in 3:1, up to 8 MB.", color = Color(0xFF9A9A9A), fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 14.dp, bottom = 20.dp))
       ProfileLabel("DISPLAY NAME")
       ProfileInput(displayName, { displayName = it }, "Display name")
-      Spacer(Modifier.height(18.dp)); ProfileLabel("USERNAME")
-      ProfileInput(editedUsername, { editedUsername = it }, "Username")
-      Text("Username: 3–24 letters a–z, numbers or _.", color = Color(0xFFB0B0B0), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
       Spacer(Modifier.height(18.dp))
       ProfileInput(about, { about = it }, "Bio", true)
       Spacer(Modifier.height(28.dp))
@@ -621,6 +634,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
    }
   }
  }
+ profilePosts.firstOrNull { it.id == viewing }?.let { post -> postviewer(post, authToken, username, onOpenProject) { viewing = null } }
  if (connectionTitle != null) androidx.compose.material3.AlertDialog(
   onDismissRequest = { connectionTitle = null },
   title = { Text(connectionTitle!!, color = HomeWhite) },
@@ -629,16 +643,6 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
   containerColor = Color(0xFF1E1E1E)
  )
 
-}
-
-@Composable
-private fun ProfilePostPreview(post: CommunityPost) {
- val media = rememberimage(post.mediaUrl?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("http")) it else KineticApiConfig.BASE_URL + it })
- Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF1C1C1C)).padding(12.dp)) {
-  if (post.body.isNotBlank()) Text(post.body, color = HomeWhite, fontSize = 14.sp)
-  if (media != null) Image(media.asImageBitmap(), contentDescription = "Post media", modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).padding(top = 8.dp), contentScale = ContentScale.Fit)
-  Text(post.type.uppercase() + "  ·  " + post.likes + " likes  ·  " + post.comments + " comments", color = Color(0xFF929292), fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
- }
 }
 
 @Composable

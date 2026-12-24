@@ -106,8 +106,7 @@ fun AuthScreen(
     LaunchedEffect(Unit) {
         delay(150)
         launch {
-            delay(220)
-            form.animateTo(1f, tween(280))
+            form.animateTo(1f, tween(850, easing = FastOutSlowInEasing))
         }
         intro.animateTo(1f, tween(650, easing = CubicBezierEasing(0f, 1f, 0.47f, 1f)))
         played = true

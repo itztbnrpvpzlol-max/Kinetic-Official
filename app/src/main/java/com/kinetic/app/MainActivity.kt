@@ -1,6 +1,7 @@
 package com.kinetic.app
 
 import com.kinetic.app.data.imagecache
+import com.kinetic.app.data.social
 import android.content.ComponentCallbacks2
 import android.graphics.Color
 import android.os.Bundle
@@ -62,6 +63,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         TextEngine.installBrandTypeface(this)
         imagecache.init(this)
+        social.init(this)
         Thread { runCatching { com.kinetic.app.engine.EffectCatalog.effects } }
             .apply { name = "EffectCatalogLoad"; start() }
         enableEdgeToEdge(

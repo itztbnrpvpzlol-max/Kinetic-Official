@@ -34,7 +34,7 @@ class ProjectStore(context: Context) {
     /** Exports project JSON and imported source media so a reinstall can restore the workspace. */
     fun exportBackup(output: OutputStream): Int {
         val projects = root.listFiles { file -> file.isFile && file.extension == "kinetic" }?.toList().orEmpty()
-        val backupFolders = listOf("media-cache", "effect-plugins")
+        val backupFolders = listOf("media-cache", "effect-plugins", "covers")
         ZipOutputStream(output.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry("backup-version.txt"))
             zip.write("kinetic-backup-v1".toByteArray(Charsets.UTF_8))
@@ -74,6 +74,7 @@ class ProjectStore(context: Context) {
                             normalized.startsWith("projects/") -> File(staging, "projects")
                             normalized.startsWith("media-cache/") -> File(staging, "media-cache")
                             normalized.startsWith("effect-plugins/") -> File(staging, "effect-plugins")
+                            normalized.startsWith("covers/") -> File(staging, "covers")
                             else -> null
                         }
                         if (destinationRoot != null) {
@@ -93,7 +94,7 @@ class ProjectStore(context: Context) {
                     zip.closeEntry()
                 }
             }
-            listOf("projects", "media-cache", "effect-plugins").forEach { folder ->
+            listOf("projects", "media-cache", "effect-plugins", "covers").forEach { folder ->
                 val source = File(staging, folder)
                 if (source.isDirectory) source.walkTopDown().filter { it.isFile }.forEach { staged ->
                     val relative = staged.relativeTo(source)
@@ -207,6 +208,11 @@ class ProjectStore(context: Context) {
             zip.putNextEntry(ZipEntry("projects/$id.kinetic"))
             source.inputStream().buffered().use { it.copyTo(zip) }
             zip.closeEntry()
+            File(File(filesRoot, "covers"), "$id.jpg").takeIf { it.isFile }?.let { cover ->
+                zip.putNextEntry(ZipEntry("covers/$id.jpg"))
+                cover.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
             listOf("media-cache", "effect-plugins").forEach { folder ->
                 val folderRoot = File(filesRoot, folder)
                 if (folderRoot.isDirectory) folderRoot.walkTopDown().filter { it.isFile }.forEach { file ->

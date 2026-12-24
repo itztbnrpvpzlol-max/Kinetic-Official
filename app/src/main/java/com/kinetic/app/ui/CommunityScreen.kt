@@ -1,5 +1,8 @@
 package com.kinetic.app.ui
 
+import com.kinetic.app.data.social
+import com.kinetic.app.data.covers
+import com.kinetic.app.data.KineticAuthApi
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,14 +50,11 @@ private val CommunityMuted = Color(0xFF999999)
 fun CommunityScreen(token: String, username: String, projects: List<ProjectStore.ProjectInfo>, onOpenCloudProject: (ProjectStore.ProjectInfo) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val api = remember { CommunityApi() }
-    var posts by remember { mutableStateOf<List<CommunityPost>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
+    val posts = social.feed.orEmpty()
+    var loading by remember { mutableStateOf(social.feed == null) }
     var message by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
-    var commentTarget by remember { mutableStateOf<CommunityPost?>(null) }
-    var commentText by remember { mutableStateOf("") }
-    var comments by remember { mutableStateOf<List<CommunityComment>>(emptyList()) }
     var mediaSending by remember { mutableStateOf(false) }
     var showProjectPicker by remember { mutableStateOf(false) }
     var pollMode by remember { mutableStateOf(false) }
@@ -65,7 +65,7 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
             val result = api.feed()
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 loading = false
-                if (result.success) posts = result.value.orEmpty() else message = result.error
+                if (result.success) social.feed = result.value.orEmpty() else message = result.error
             }
         }.apply { name = "KineticCommunityFeed"; start() }
     }
@@ -93,14 +93,15 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
             }.apply { name = "KineticCommunityMedia"; start() }
         }
     }
-    Column(Modifier.fillMaxSize().background(CommunityBg).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Community", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("☷", color = Color.White, fontSize = 27.sp, modifier = Modifier.padding(horizontal = 10.dp))
-            Text("＋", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable { mediaPicker.launch("*/*") }.padding(horizontal = 8.dp))
-            Text("▢", color = Color.White, fontSize = 26.sp, modifier = Modifier.padding(horizontal = 8.dp))
+    Column(Modifier.fillMaxSize().background(CommunityBg).statusBarsPadding().navigationBarsPadding().padding(bottom = 76.dp)) {
+        Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Community", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("Refresh", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(CommunityCard).clickable { message = null; refresh() }.padding(horizontal = 14.dp, vertical = 8.dp))
         }
-        Column(Modifier.fillMaxWidth().background(CommunityCard).padding(14.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CommunityCard).padding(14.dp)) {
             BasicTextField(
                 value = draft, onValueChange = { draft = it.take(5000) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
@@ -122,7 +123,30 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
                         if (projects.isEmpty()) DropdownMenuItem(text = { Text("No saved projects") }, onClick = { showProjectPicker = false })
                         projects.forEach { project -> DropdownMenuItem(text = { Text(project.name) }, onClick = {
                             showProjectPicker = false
-                            Thread { val result = api.createProjectPost(token, project.id, draft); android.os.Handler(android.os.Looper.getMainLooper()).post { if (result.success) { draft = ""; message = "Project shared."; refresh() } else message = result.error } }.apply { name = "KineticShareProject"; start() }
+                            message = "Sharing project..."
+                            Thread {
+                                val result = runCatching {
+                                    val pack = File(context.cacheDir, "share-${project.id}.kpkg")
+                                    ProjectStore(context).exportCloudPackage(project.id, pack.outputStream())
+                                    val synced = KineticAuthApi().uploadCloudProject(token, project.id, project.name, pack)
+                                    pack.delete()
+                                    if (!synced.success) error(synced.message ?: "Project upload failed.")
+                                    val cover = covers.load(context, project.id)
+                                        ?: kotlinx.coroutines.runBlocking { ProjectThumbnailRenderer.render(context, project.id, edge = 1280) }
+                                    val media = cover?.let {
+                                        val file = File(context.cacheDir, "cover-${project.id}.jpg")
+                                        file.outputStream().use { out -> it.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, out) }
+                                        val uploaded = api.uploadMedia(token, file, "image/jpeg")
+                                        file.delete()
+                                        uploaded.value?.first
+                                    }
+                                    val made = api.createProjectPost(token, project.id, draft, media)
+                                    if (!made.success) error(made.error ?: "Couldn't share project.")
+                                }
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    if (result.isSuccess) { draft = ""; message = "Project shared."; refresh() } else message = result.exceptionOrNull()?.message
+                                }
+                            }.apply { name = "KineticShareProject"; start() }
                         }) }
                     }
                 }
@@ -143,151 +167,11 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
                 }
             }
         }
-        message?.let { Text(it, color = CommunityBlue, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
-        if (loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = CommunityBlue) }
-        else if (posts.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No posts yet. Be the first to post.", color = CommunityMuted) }
-        else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 90.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(posts, key = { it.id }) { post ->
-                CommunityPostCard(post, token, username, api,
-                    onComment = { commentTarget = post; commentText = ""; Thread { val result = api.comments(post.id); android.os.Handler(android.os.Looper.getMainLooper()).post { comments = result.value.orEmpty() } }.apply { name = "KineticLoadComments"; start() } },
-                    onFollow = { userId, follow ->
-                        Thread { api.follow(token, userId, follow) }.apply { name = "KineticFollow"; start() }
-                    },
-                    onVote = { postId, optionId ->
-                        Thread { val vote = api.vote(token, postId, optionId); android.os.Handler(android.os.Looper.getMainLooper()).post { if (!vote.success) message = vote.error else refresh() } }.apply { name = "KineticPollVote"; start() }
-                    },
-                    onDownload = { post ->
-                        val projectId = post.projectId
-                        if (projectId != null) Thread {
-                            val file = File(context.cacheDir, "shared-${projectId}.kpkg")
-                            val result = api.downloadProjectPackage(token, post.id, file)
-                            if (result.success) {
-                                val store = ProjectStore(context)
-                                val restored = runCatching { store.importCloudPackage(file.inputStream()); store.list().firstOrNull { it.id == projectId } }.getOrNull()
-                                file.delete()
-                                android.os.Handler(android.os.Looper.getMainLooper()).post { if (restored != null) { message = "Project downloaded. Opening..."; onOpenCloudProject(restored) } else message = "Project downloaded but couldn't be restored." }
-                            } else android.os.Handler(android.os.Looper.getMainLooper()).post { message = result.error }
-                        }.apply { name = "KineticDownloadProject"; start() }
-                    })
-            }
         }
-    }
-    if (commentTarget != null) {
-        AlertDialog(
-            onDismissRequest = { commentTarget = null },
-            title = { Text("Comment") },
-            text = {
-                Column(Modifier.heightIn(max = 340.dp)) {
-                    if (comments.isEmpty()) Text("No comments yet.", color = CommunityMuted, fontSize = 12.sp)
-                    comments.forEach { comment ->
-                        Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                            Text(comment.displayName.ifBlank { comment.username }, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text(comment.body, color = Color.LightGray, fontSize = 13.sp)
-                        }
-                    }
-                    OutlinedTextField(commentText, { commentText = it.take(2000) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("Write a comment") })
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val target = commentTarget ?: return@TextButton
-                    Thread {
-                        val result = api.comment(token, target.id, commentText)
-                        val refreshed = if (result.success) api.comments(target.id) else null
-                        android.os.Handler(android.os.Looper.getMainLooper()).post {
-                            if (result.success) { message = "Comment posted."; comments = refreshed?.value.orEmpty(); commentText = "" } else message = result.error
-                        }
-                    }.apply { name = "KineticPostComment"; start() }
-                }) { Text("Send") }
-            },
-            dismissButton = { TextButton(onClick = { commentTarget = null }) { Text("Cancel") } },
-            containerColor = CommunityCard
-        )
-    }
-}
-
-@Composable
-private fun CommunityAudioPlayer(url:String) {
-    var player by remember(url) { mutableStateOf<MediaPlayer?>(null) }
-    var ready by remember(url) { mutableStateOf(false) }
-    var playing by remember(url) { mutableStateOf(false) }
-    DisposableEffect(url) {
-        val mp=MediaPlayer()
-        player=mp
-        mp.setOnPreparedListener { ready=true }
-        mp.setOnCompletionListener { playing=false }
-        runCatching { mp.setDataSource(url); mp.prepareAsync() }.onFailure { ready=false }
-        onDispose { runCatching { mp.release() }; player=null }
-    }
-    Row(Modifier.fillMaxWidth().background(Color(0xFF101010)).padding(18.dp),verticalAlignment=Alignment.CenterVertically) {
-        Button(onClick={val p=player;if(ready&&p!=null){if(playing){p.pause();playing=false}else{p.start();playing=true}}},enabled=ready,colors=ButtonDefaults.buttonColors(containerColor=CommunityBlue)) {
-            Text(if(playing)"Pause audio" else "Play audio")
-        }
-        Text(if(ready)"Audio post" else "Loading audio...",color=CommunityMuted,modifier=Modifier.padding(start=12.dp))
-    }
-}
-
-@Composable
-private fun CommunityPostCard(
-    post: CommunityPost, token: String, username: String, api: CommunityApi,
-    onComment: () -> Unit, onFollow: (String, Boolean) -> Unit, onVote: (String, String) -> Unit, onDownload: (CommunityPost) -> Unit
-) {
-    var liked by remember(post.id) { mutableStateOf(false) }
-    var following by remember(post.userId) { mutableStateOf(false) }
-    var likes by remember(post.id) { mutableIntStateOf(post.likes) }
-    var reposts by remember(post.id) { mutableIntStateOf(post.reposts) }
-    val avatarBitmap = rememberimage(post.avatarUrl)
-    Column(Modifier.fillMaxWidth().background(CommunityCard)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF303030)), contentAlignment = Alignment.Center) {
-                if (avatarBitmap != null) Image(avatarBitmap.asImageBitmap(), contentDescription = "Profile picture", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                else Text((post.displayName.ifBlank { post.username }).take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
-            }
-            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text(post.displayName.ifBlank { post.username }, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text("@${post.username}", color = CommunityMuted, fontSize = 12.sp)
-            }
-            if (post.userId.isNotBlank() && post.username != username) {
-                Text(if (following) "Following" else "Follow", color = CommunityBlue, fontSize = 13.sp,
-                    modifier = Modifier.clickable { following = !following; onFollow(post.userId, following) }.padding(8.dp))
-            }
-            Text("•••", color = CommunityMuted, fontSize = 20.sp)
-        }
-        if (post.body.isNotBlank()) Text(post.body, color = Color.White, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        if (post.type == "project") Text("Download project", color = CommunityBlue, modifier = Modifier.clickable { onDownload(post) }.padding(horizontal = 16.dp, vertical = 10.dp))
-        if (post.type == "poll") post.pollOptions.forEach { option ->
-            Text(option.label + "  ·  " + option.votes + " votes", color = Color.White, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF292929)).clickable { onVote(post.id, option.id) }.padding(12.dp))
-        }
-        if (post.mediaUrl != null) {
-            val url = if (post.mediaUrl.startsWith("http")) post.mediaUrl else KineticApiConfig.BASE_URL + post.mediaUrl
-            when (post.type) {
-                "image" -> {
-                    val bitmap = rememberimage(url)
-                    Box(Modifier.fillMaxWidth().heightIn(min = 190.dp, max = 440.dp).background(Color(0xFF101010)), contentAlignment = Alignment.Center) {
-                        if (bitmap != null) Image(bitmap.asImageBitmap(), contentDescription = "Post image", modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
-                        else Text("IMAGE", color = CommunityMuted)
-                    }
-                }
-                "video" -> AndroidView(
-                    factory = { ctx -> VideoView(ctx).apply { setMediaController(MediaController(ctx)); setVideoURI(Uri.parse(url)) } },
-                    modifier = Modifier.fillMaxWidth().height(320.dp)
-                )
-                "audio" -> CommunityAudioPlayer(url)
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (liked) "♥" else "♡", color = if (liked) Color(0xFFFF4D73) else Color.White, fontSize = 25.sp,
-                modifier = Modifier.clickable {
-                    liked = !liked; likes += if (liked) 1 else -1
-                    Thread { api.like(token, post.id, liked) }.apply { name = "KineticPostLike"; start() }
-                })
-            Text("$likes", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp, end = 18.dp))
-            Text("▢", color = Color.White, fontSize = 22.sp, modifier = Modifier.clickable(onClick = onComment))
-            Text("${post.comments}", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp, end = 18.dp))
-            Text("↻", color = Color.White, fontSize = 25.sp, modifier = Modifier.clickable {
-                reposts++; Thread { api.repost(token, post.id) }.apply { name = "KineticPostRepost"; start() }
-            })
-            Text("$reposts", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(start = 5.dp))
+        message?.let { item { Text(it, color = CommunityBlue, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp)) } }
+        if (loading) item { Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = CommunityBlue) } }
+        else if (posts.isEmpty()) item { Text("No posts yet. Be the first to post.", color = CommunityMuted, modifier = Modifier.padding(20.dp)) }
+        items(posts, key = { it.id }) { post -> postcard(post, token, username, onOpenCloudProject) }
         }
     }
 }

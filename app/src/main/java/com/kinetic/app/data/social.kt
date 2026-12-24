@@ -1,0 +1,100 @@
+package com.kinetic.app.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+object social {
+    var feed by mutableStateOf<List<CommunityPost>?>(null)
+    var mine by mutableStateOf<List<CommunityPost>?>(null)
+    var me by mutableStateOf<KineticUser?>(null)
+    var name = ""
+    private var stamp by mutableIntStateOf(0)
+    private var prefs: SharedPreferences? = null
+
+    fun init(context: Context) {
+        prefs = context.applicationContext.getSharedPreferences("kinetic_social", Context.MODE_PRIVATE)
+    }
+
+    fun reset() {
+        feed = null
+        mine = null
+        me = null
+        name = ""
+    }
+
+    fun has(kind: String, id: String): Boolean {
+        stamp
+        return prefs?.getBoolean("$name:$kind:$id", false) == true
+    }
+
+    fun choice(id: String): String? {
+        stamp
+        return prefs?.getString("$name:vote:$id", null)
+    }
+
+    private fun mark(kind: String, id: String, on: Boolean) {
+        prefs?.edit()?.putBoolean("$name:$kind:$id", on)?.apply()
+        stamp++
+    }
+
+    fun change(id: String, block: (CommunityPost) -> CommunityPost) {
+        feed = feed?.map { if (it.id == id) block(it) else it }
+        mine = mine?.map { if (it.id == id) block(it) else it }
+    }
+
+    private fun send(call: () -> Boolean, undo: () -> Unit) {
+        Thread { if (!call()) Handler(Looper.getMainLooper()).post(undo) }.start()
+    }
+
+    fun like(token: String, id: String) {
+        val on = !has("like", id)
+        fun apply(state: Boolean) {
+            mark("like", id, state)
+            change(id) { it.copy(likes = (it.likes + if (state) 1 else -1).coerceAtLeast(0)) }
+        }
+        apply(on)
+        send({ CommunityApi().like(token, id, on).success }) { apply(!on) }
+    }
+
+    fun repost(token: String, id: String) {
+        if (has("repost", id)) return
+        fun apply(state: Boolean) {
+            mark("repost", id, state)
+            change(id) { it.copy(reposts = (it.reposts + if (state) 1 else -1).coerceAtLeast(0)) }
+        }
+        apply(true)
+        send({ CommunityApi().repost(token, id).success }) { apply(false) }
+    }
+
+    fun follow(token: String, userid: String) {
+        val on = !has("follow", userid)
+        mark("follow", userid, on)
+        send({ CommunityApi().follow(token, userid, on).success }) { mark("follow", userid, !on) }
+    }
+
+    fun vote(token: String, id: String, option: String) {
+        val old = choice(id)
+        if (old == option) return
+        fun apply(from: String?, to: String?) {
+            prefs?.edit()?.putString("$name:vote:$id", to)?.apply()
+            stamp++
+            change(id) { post ->
+                post.copy(pollOptions = post.pollOptions.map {
+                    when (it.id) {
+                        to -> it.copy(votes = it.votes + 1)
+                        from -> it.copy(votes = (it.votes - 1).coerceAtLeast(0))
+                        else -> it
+                    }
+                })
+            }
+        }
+        apply(old, option)
+        send({ CommunityApi().vote(token, id, option).success }) { apply(option, old) }
+    }
+}

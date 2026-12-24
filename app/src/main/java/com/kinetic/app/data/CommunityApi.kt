@@ -113,8 +113,8 @@ class CommunityApi {
         call("POST","/v1/polls/$postId/vote",token,JSONObject().put("optionId",optionId));CommunityResponse(true,true)
     }catch(e:Exception){CommunityResponse(false,error=e.message)}
 
-    fun createProjectPost(token:String,projectId:String,body:String):CommunityResponse<String> = try {
-        CommunityResponse(true,call("POST","/v1/posts",token,JSONObject().put("type","project").put("body",body).put("projectId",projectId)).optString("id"))
+    fun createProjectPost(token:String,projectId:String,body:String,mediaUrl:String?=null):CommunityResponse<String> = try {
+        CommunityResponse(true,call("POST","/v1/posts",token,JSONObject().put("type","project").put("body",body).put("projectId",projectId).put("mediaUrl",mediaUrl?:"")).optString("id"))
     }catch(e:Exception){CommunityResponse(false,error=e.message)}
 
     fun downloadProjectPackage(token:String,postId:String,target:File):CommunityResponse<File> {

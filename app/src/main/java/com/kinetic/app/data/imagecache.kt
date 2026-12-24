@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.util.LruCache
 import java.io.File
 import java.net.HttpURLConnection
@@ -49,10 +50,41 @@ object imagecache {
         }
     }
 
+    fun peekframe(url: String?): Bitmap? = if (url.isNullOrBlank()) null else mem.get("video:$url")
+
+    fun frame(url: String?): Bitmap? {
+        if (url.isNullOrBlank()) return null
+        val key = "video:$url"
+        mem.get(key)?.let { return it }
+        return synchronized(locks.getOrPut(key) { Any() }) {
+            mem.get(key) ?: grab(key, url)?.also { mem.put(key, it) }
+        }
+    }
+
+    private fun named(key: String) =
+        MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private fun grab(key: String, url: String): Bitmap? = runCatching {
+        val folder = dir ?: error("cache unavailable")
+        val file = File(folder, named(key))
+        if (!file.isFile) {
+            val reader = MediaMetadataRetriever()
+            try {
+                reader.setDataSource(url, HashMap<String, String>())
+                val raw = reader.getFrameAtTime(1_000_000L) ?: reader.getFrameAtTime() ?: error("no frame")
+                val scale = minOf(1f, 960f / maxOf(raw.width, raw.height))
+                val small = Bitmap.createScaledBitmap(raw, (raw.width * scale).toInt().coerceAtLeast(1), (raw.height * scale).toInt().coerceAtLeast(1), true)
+                file.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            } finally {
+                reader.release()
+            }
+        }
+        decode(file)
+    }.getOrNull()
+
     private fun fetch(url: String): Bitmap? = runCatching {
         val folder = dir ?: error("cache unavailable")
-        val name = MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }
-        val file = File(folder, name)
+        val file = File(folder, named(url))
         val stale = System.currentTimeMillis() - file.lastModified() > 7L * 24 * 60 * 60 * 1000
         if (!file.isFile || stale) download(url, file)
         if (file.isFile) decode(file) else null
