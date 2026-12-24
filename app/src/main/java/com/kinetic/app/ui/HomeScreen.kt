@@ -146,11 +146,7 @@ fun HomeScreen(
                     .padding(bottom = 84.dp)
             ) {
                 Spacer(Modifier.height(27.dp))
-                // Intentionally empty hero card: reserved for a future homepage feature.
-                Box(
-                    Modifier.fillMaxWidth().height(168.dp).clip(RoundedCornerShape(21.dp))
-                        .background(HomeCard)
-                )
+                HomeHero(Modifier.fillMaxWidth().height(168.dp))
                 Spacer(Modifier.height(20.dp))
                 Text("Compositions", color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(17.dp))

@@ -78,6 +78,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 30
+
+      - name: Write What's New from recent commits
+        run: |
+          mkdir -p app/src/main/assets
+          git log -30 --no-merges --pretty=%s | grep -viE 'admin|^ci\b|workflow' | awk 'NR<=6' > app/src/main/assets/whats-new.txt
 
       - name: Download FFmpeg native libraries
         uses: actions/download-artifact@v4
