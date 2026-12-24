@@ -244,11 +244,11 @@ private fun LayoutTab(editor: EditorState, layer: Layer, onOpenMasking: () -> Un
                 Spacer(Modifier.width(6.dp))
                 KIcon(IconKind.CHEVRON_DOWN, KColors.Muted, Modifier.size(12.dp))
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = KColors.Surface) {
-                DropdownMenuItem(text = { Text("None", color = KColors.Text) }, onClick = {
+            kmenu(expanded = menu, onDismissRequest = { menu = false }) {
+                kitem(text = { Text("None", color = KColors.Text) }, onClick = {
                     menu = false; editor.editText(layer, true) { it.copy(textStyle = st.copy(pathOnMask = false)) }
                 })
-                DropdownMenuItem(text = { Text("Mask 1", color = KColors.Text) }, onClick = {
+                kitem(text = { Text("Mask 1", color = KColors.Text) }, onClick = {
                     menu = false; editor.editText(layer, true) { it.copy(textStyle = st.copy(pathOnMask = true)) }
                 })
             }
@@ -315,9 +315,9 @@ private fun AnimatorCard(editor: EditorState, layer: Layer, a: TextAnimator, ind
             }
             Box {
                 IconTap(IconKind.MORE_V, KColors.Text) { menu = true }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = KColors.Surface) {
-                    DropdownMenuItem(text = { Text("Rename", color = KColors.Text) }, onClick = { menu = false; renaming = true })
-                    if (freeSlot != null) DropdownMenuItem(text = { Text("Duplicate", color = KColors.Text) }, onClick = {
+                kmenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    kitem(text = { Text("Rename", color = KColors.Text) }, onClick = { menu = false; renaming = true })
+                    if (freeSlot != null) kitem(text = { Text("Duplicate", color = KColors.Text) }, onClick = {
                         menu = false
                         editor.editText(layer, true) { l ->
                             val copy = a.copy(id = java.util.UUID.randomUUID().toString(), slot = freeSlot, name = a.name + " copy")
@@ -325,15 +325,15 @@ private fun AnimatorCard(editor: EditorState, layer: Layer, a: TextAnimator, ind
                             l.copy(textAnimators = l.textAnimators.toMutableList().also { it.add(index + 1, copy) }, props = l.props + copiedProps)
                         }
                     })
-                    if (index > 0) DropdownMenuItem(text = { Text("Move up", color = KColors.Text) }, onClick = {
+                    if (index > 0) kitem(text = { Text("Move up", color = KColors.Text) }, onClick = {
                         menu = false
                         editor.editText(layer, true) { l -> l.copy(textAnimators = l.textAnimators.toMutableList().also { java.util.Collections.swap(it, index, index - 1) }) }
                     })
-                    if (index < layer.textAnimators.lastIndex) DropdownMenuItem(text = { Text("Move down", color = KColors.Text) }, onClick = {
+                    if (index < layer.textAnimators.lastIndex) kitem(text = { Text("Move down", color = KColors.Text) }, onClick = {
                         menu = false
                         editor.editText(layer, true) { l -> l.copy(textAnimators = l.textAnimators.toMutableList().also { java.util.Collections.swap(it, index, index + 1) }) }
                     })
-                    DropdownMenuItem(text = { Text("Reset values", color = KColors.Danger) }, onClick = {
+                    kitem(text = { Text("Reset values", color = KColors.Danger) }, onClick = {
                         menu = false
                         editor.editText(layer, true) { l -> l.clearAnimatorProps(a.slot) }
                     })

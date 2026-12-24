@@ -252,9 +252,9 @@ private fun PillDropdown(label: String, items: List<Pair<String, () -> Unit>>) {
             Spacer(Modifier.width(4.dp))
             KIcon(IconKind.CHEVRON_DOWN, KColors.Muted, Modifier.size(10.dp))
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = KColors.Surface) {
+        kmenu(expanded = open, onDismissRequest = { open = false }) {
             items.forEach { (text, action) ->
-                DropdownMenuItem(text = { Text(text, color = KColors.Text, fontSize = 13.sp) }, onClick = { open = false; action() })
+                kitem(text = { Text(text, color = KColors.Text, fontSize = 13.sp) }, onClick = { open = false; action() })
             }
         }
     }
@@ -456,9 +456,9 @@ private fun CurveEditor(
                                 CurveGlyph(a, false, Modifier.size(width = 24.dp, height = 16.dp))
                                 KIcon(IconKind.CHEVRON_DOWN, KColors.Muted, Modifier.size(9.dp))
                             }
-                            DropdownMenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }, containerColor = KColors.Surface) {
+                            kmenu(expanded = typeMenu, onDismissRequest = { typeMenu = false }) {
                                 curveTypes.forEach { (type, label) ->
-                                    DropdownMenuItem(
+                                    kitem(
                                         leadingIcon = { CurveGlyph(typeSample(type), type == family, Modifier.size(width = 34.dp, height = 22.dp)) },
                                         text = { Text(label, color = if (type == family) Color.White else KColors.Text, fontSize = 11.sp) },
                                         onClick = { typeMenu = false; if (type != family) applyDiscrete(switchType(a, type)) }
@@ -473,8 +473,8 @@ private fun CurveEditor(
                                 CurveGlyph(a, false, Modifier.size(width = 24.dp, height = 16.dp))
                                 KIcon(IconKind.CHEVRON_DOWN, KColors.Muted, Modifier.size(9.dp))
                             }
-                            DropdownMenu(expanded = presetMenu, onDismissRequest = { presetMenu = false }, containerColor = KColors.Surface) {
-                                DropdownMenuItem(text = {
+                            kmenu(expanded = presetMenu, onDismissRequest = { presetMenu = false }) {
+                                kitem(text = {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         KIcon(IconKind.PLUS, KColors.Text, Modifier.size(18.dp))
                                     }
@@ -483,7 +483,7 @@ private fun CurveEditor(
                                     presetMenu = false
                                 })
                                 presets.forEach { preset ->
-                                    DropdownMenuItem(text = {
+                                    kitem(text = {
                                         CurveGlyph(preset.asKey(), presetMatches(a, preset), Modifier.size(width = 48.dp, height = 28.dp))
                                     }, onClick = {
                                         applyDiscrete(a.copy(type = preset.type, x1 = preset.x1, y1 = preset.y1, x2 = preset.x2, y2 = preset.y2, p1 = preset.p1, p2 = preset.p2))

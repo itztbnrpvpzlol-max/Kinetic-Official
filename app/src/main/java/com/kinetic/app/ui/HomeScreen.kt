@@ -243,12 +243,12 @@ private fun HomeHeader(
             contentAlignment = Alignment.Center
         ) {
             RemoteAccountAvatar(avatarUrl, Modifier.fillMaxSize())
-            DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
-                DropdownMenuItem(
+            kmenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
+                kitem(
                     text = { Text("Settings") },
                     onClick = { accountMenu = false; onAccountSettings() }
                 )
-                DropdownMenuItem(
+                kitem(
                     text = { Text("Logout") },
                     onClick = { accountMenu = false; onLogout() }
                 )
@@ -321,11 +321,11 @@ private fun CompositionCard(
                 contentAlignment = Alignment.Center) {
                 KIcon(IconKind.MORE_V, HomeMuted, Modifier.size(22.dp))
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(text = { Text("Open composition") }, onClick = { menuOpen = false; onOpen() })
-                DropdownMenuItem(text = { Text("Set thumbnail") }, onClick = { menuOpen = false; picking = true })
-                DropdownMenuItem(text = { Text("Export composition") }, onClick = { menuOpen = false; onExport() })
-                DropdownMenuItem(text = { Text("Delete composition") }, onClick = { menuOpen = false; onDelete() })
+            kmenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                kitem(text = { Text("Open composition") }, onClick = { menuOpen = false; onOpen() })
+                kitem(text = { Text("Set thumbnail") }, onClick = { menuOpen = false; picking = true })
+                kitem(text = { Text("Export composition") }, onClick = { menuOpen = false; onExport() })
+                kitem(text = { Text("Delete composition") }, onClick = { menuOpen = false; onDelete() })
             }
         }
     }

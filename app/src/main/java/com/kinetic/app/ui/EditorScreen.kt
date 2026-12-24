@@ -1734,9 +1734,9 @@ private fun PreviewQualityControl(editor: EditorState, modifier: Modifier = Modi
                 color = KColors.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold
             )
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, containerColor = KColors.Surface2) {
+        kmenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             AppSettings.PREVIEW_QUALITIES.forEachIndexed { index, label ->
-                DropdownMenuItem(
+                kitem(
                     text = { Text(label, color = if (index == editor.settings.previewQualityIndex) KColors.Accent else KColors.Text) },
                     onClick = { expanded = false; editor.settings.updatePreviewQuality(index) }
                 )
@@ -1775,18 +1775,18 @@ private fun EditPanel(
                 IconButton(onClick = { menu = true }, modifier = Modifier.size(32.dp)) {
                     KIcon(IconKind.MORE, KColors.Muted, Modifier.size(18.dp))
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = KColors.Surface2) {
-                    DropdownMenuItem(text = { Text(if (layer.type == LayerType.TEXT) "Edit text" else "Rename", color = KColors.Text) },
+                kmenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    kitem(text = { Text(if (layer.type == LayerType.TEXT) "Edit text" else "Rename", color = KColors.Text) },
                         onClick = { menu = false; onRename() })
-                    DropdownMenuItem(text = { Text("Duplicate", color = KColors.Text) },
+                    kitem(text = { Text("Duplicate", color = KColors.Text) },
                         onClick = { menu = false; editor.duplicate(layer.id) })
                     if (displayTime > layer.start + editor.frame && displayTime < layer.end - editor.frame) {
-                        DropdownMenuItem(text = { Text("Split at playhead", color = KColors.Text) },
+                        kitem(text = { Text("Split at playhead", color = KColors.Text) },
                             onClick = { menu = false; editor.splitSelected() })
                     }
-                    DropdownMenuItem(text = { Text("Parent", color = KColors.Text) },
+                    kitem(text = { Text("Parent", color = KColors.Text) },
                         onClick = { menu = false; onParent() })
-                    DropdownMenuItem(text = { Text("Delete", color = KColors.Danger) },
+                    kitem(text = { Text("Delete", color = KColors.Danger) },
                         onClick = { menu = false; editor.deleteLayer(layer.id) })
                 }
             }
@@ -1869,9 +1869,9 @@ private fun LayerOverflowMenu(editor: EditorState, layer: Layer) {
         IconButton(onClick = { open = true }, modifier = Modifier.size(width = 56.dp, height = 56.dp)) {
             KIcon(IconKind.MORE_V, KColors.Text, Modifier.size(23.dp))
         }
-        DropdownMenu(
+        kmenu(
             expanded = open, onDismissRequest = { open = false },
-            modifier = Modifier.width(300.dp).background(KColors.Surface)
+            modifier = Modifier.width(300.dp)
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Text("Label color", color = KColors.Muted, fontSize = 13.sp)

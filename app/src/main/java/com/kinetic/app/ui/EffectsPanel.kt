@@ -197,7 +197,7 @@ private fun CardIcon(kind: IconKind, tint: Color, onClick: () -> Unit) {
 
 @Composable
 private fun MenuRow(label: String, icon: IconKind, enabled: Boolean = true, onClick: () -> Unit) {
-    DropdownMenuItem(
+    kitem(
         text = { Text(label, color = if (enabled) KColors.Text else KColors.Dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
         leadingIcon = { KIcon(icon, if (enabled) KColors.Muted else KColors.Dim, Modifier.size(16.dp)) },
         enabled = enabled, onClick = onClick
@@ -210,7 +210,7 @@ private fun EffectMenu(editor: EditorState, layer: Layer, effect: EffectInstance
     val hasClip = editor.effectClipboard.isNotEmpty()
     Box {
         CardIcon(IconKind.MORE_V, KColors.Muted) { open = true }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.background(KColors.Surface2)) {
+        kmenu(expanded = open, onDismissRequest = { open = false }) {
             MenuRow("Copy Effect", IconKind.COPY) { editor.copyEffects(layer.id, effect.id); open = false }
             MenuRow("Duplicate", IconKind.DUPLICATE) { editor.duplicateEffect(layer.id, effect.id); open = false }
             MenuRow(if (hasClip) "Paste After" else "No effect copied", IconKind.PASTE, hasClip) {
@@ -230,7 +230,7 @@ internal fun EffectRailMenu(editor: EditorState, layer: Layer) {
     Box {
         Box(Modifier.padding(vertical = 2.dp).size(34.dp).clip(RoundedCornerShape(7.dp)).clickable { open = true },
             contentAlignment = Alignment.Center) { KIcon(IconKind.MORE_V, KColors.Muted, Modifier.size(18.dp)) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.background(KColors.Surface2)) {
+        kmenu(expanded = open, onDismissRequest = { open = false }) {
             MenuRow("Copy All Effects", IconKind.COPY, layer.effectStack.isNotEmpty()) { editor.copyEffects(layer.id); open = false }
             MenuRow(if (hasClip) "Paste Effect" else "No effect copied", IconKind.PASTE, hasClip) {
                 editor.pasteEffects(layer.id); open = false
@@ -316,10 +316,10 @@ private fun EffectParameterLine(
                             Spacer(Modifier.width(4.dp))
                             KIcon(IconKind.CHEVRON_DOWN, KColors.Muted, Modifier.size(12.dp))
                         }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
-                            modifier = Modifier.background(KColors.Surface2)) {
+                        kmenu(expanded = menuOpen, onDismissRequest = { menuOpen = false },
+) {
                             spec.choices.forEach { (label, value) ->
-                                DropdownMenuItem(text = { Text(label, color = KColors.Text, fontSize = 10.sp) }, onClick = {
+                                kitem(text = { Text(label, color = KColors.Text, fontSize = 10.sp) }, onClick = {
                                     onSelect()
                                     editor.beginEdit()
                                     editor.updateEffectParameter(layer.id, effect.id, spec.key, value)

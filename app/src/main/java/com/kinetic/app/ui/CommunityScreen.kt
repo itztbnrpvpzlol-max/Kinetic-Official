@@ -120,9 +120,9 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
                 composerbutton(R.drawable.ic_k_media, if (mediaSending) "Uploading" else "Media", Modifier.weight(1f)) { if (!mediaSending) mediaPicker.launch("*/*") }
                 Box(Modifier.weight(1f)) {
                     composerbutton(R.drawable.ic_k_project, "Project", Modifier.fillMaxWidth()) { showProjectPicker = true }
-                    DropdownMenu(expanded = showProjectPicker, onDismissRequest = { showProjectPicker = false }) {
-                        if (projects.isEmpty()) DropdownMenuItem(text = { Text("No saved projects") }, onClick = { showProjectPicker = false })
-                        projects.forEach { project -> DropdownMenuItem(text = { Text(project.name) }, onClick = {
+                    kmenu(expanded = showProjectPicker, onDismissRequest = { showProjectPicker = false }) {
+                        if (projects.isEmpty()) kitem(text = { Text("No saved projects") }, onClick = { showProjectPicker = false })
+                        projects.forEach { project -> kitem(text = { Text(project.name) }, onClick = {
                             showProjectPicker = false
                             message = "Sharing project..."
                             Thread {
