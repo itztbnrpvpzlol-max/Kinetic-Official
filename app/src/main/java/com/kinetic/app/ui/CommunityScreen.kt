@@ -105,7 +105,7 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(CommunityCard).padding(14.dp)) {
-            BasicTextField(
+            BasicTextField(cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
                 value = draft, onValueChange = { draft = it.take(5000) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                 textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp),
