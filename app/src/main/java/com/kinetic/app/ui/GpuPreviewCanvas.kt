@@ -658,7 +658,7 @@ private fun GpuCompositionPreviewCanvas(
     }
 
     // Effect processing can be substantially more expensive than texture upload.
-    // Keep it on a latest-only worker so Deep Glow / warps never stall the GL thread.
+    // Keep it on a latest-only worker so warps never stall the GL thread.
     LaunchedEffect(editor.previewLayers.map { it.id to it.effectStack.hashCode() }) {
         while (true) {
             val now = latestTimelineTime.value
@@ -830,7 +830,7 @@ private fun GpuCompositionPreviewCanvas(
             freshEffected(layer.id)
                 ?.takeIf { !it.isRecycled } else null
         val drawBitmap = effected ?: bitmap
-        // Effects may paint beyond the layer (glow, shadow, tiling): draw the enlarged result,
+        // Effects may paint beyond the layer (shadow, tiling): draw the enlarged result,
         // shifted so the original content stays where it was.
         // Only an effected bitmap carries the extra room; a raw fallback frame must keep the layer's own size.
         val margin = if (effected != null || ((layer.type == LayerType.IMAGE || layer.type == LayerType.VIDEO) && bitmap === effectedFrames[layer.id]))

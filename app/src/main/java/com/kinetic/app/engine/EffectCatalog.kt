@@ -94,16 +94,14 @@ object EffectCatalog {
     @Synchronized
     private fun load(): List<EcEffect> {
         loaded?.let { return it }
-        if (!EffectCraftNative.available) return (KineticMotionEffects.effects + KineticLooksEffects.effects + KineticGlowEffect.effects).also { loaded = it }
+        if (!EffectCraftNative.available) return (KineticMotionEffects.effects + KineticLooksEffects.effects).also { loaded = it }
         val parsed = runCatching {
             val json = EffectCraftNative.nativeCatalogJson() ?: error("native catalog returned nothing")
-            // Keep the native After Effects-style Glow effect in the catalog; its native renderer handles the blur/composite pipeline.
             parse(JSONObject(json).getJSONArray("effects"))
         }.onFailure { failure = it.message ?: it.javaClass.simpleName }.getOrDefault(emptyList())
-        // Kinetic owns Glow; never expose EffectCraft's incompatible implementation.
         val withoutExternalGlow = parsed.filterNot { it.name.equals("Glow", true) || it.id.contains("glow", true) }
         val combined = withoutExternalGlow + SapphireEffectAliases.build(withoutExternalGlow) +
-            KineticMotionEffects.effects + KineticLooksEffects.effects + KineticGlowEffect.effects
+            KineticMotionEffects.effects + KineticLooksEffects.effects
         if (combined.isNotEmpty()) loaded = combined
         return combined
     }
@@ -151,7 +149,7 @@ object EffectCatalog {
 
 /**
  * Maps EffectCraft's 21 categories onto Kinetic's 11 browser categories. Whole categories map by
- * default; individual effects are moved where their function belongs elsewhere (a glow is light,
+ * default; individual effects are moved where their function belongs elsewhere (a flare is light,
  * a strobe is motion, a median filter is a blur).
  */
 /**
@@ -342,8 +340,6 @@ object EffectCategories {
 
     private val byName: Map<String, String> = buildMap {
         fun move(category: String, vararg names: String) = names.forEach { put(it, category) }
-        // Stylize
-        move(STYLIZE, "Glow")
         move(COLOR_LIGHT, "Posterize", "Threshold", "RGB Threshold", "Channel Threshold", "Palette Map", "Vignette", "Film Burn")
         move(MOTION, "Strobe Light")
         move(DISTORTION, "Motion Tile", "Edge Tile Repeat", "Kaleidoscope", "Hexagonal Tiles", "Scatter")
@@ -375,29 +371,4 @@ object EffectCategories {
 
     fun of(sourceCategory: String, name: String): String =
         byName[name] ?: bySource[sourceCategory] ?: OTHER
-}
-
-
-/** Independent Kinetic Glow control definition. */
-private object KineticGlowEffect {
-    private fun p(id:String,name:String,kind:EcKind,d:Float,min:Float,max:Float,decimals:Int=2,options:List<String> = emptyList()) =
-        EcParam(id,name,kind,listOf(d),null,min,max,decimals,options)
-    private fun color(id:String,name:String,r:Float,g:Float,b:Float) =
-        EcParam(id,name,EcKind.COLOR,listOf(r,g,b,1f),null,0f,1f,3,emptyList())
-    private val blend = listOf("None","Normal","Dissolve","Dancing Dissolve","Darken","Multiply","Color Burn","Classic Color Burn","Linear Burn","Darker Color","Add","Lighten","Screen","Color Dodge","Classic Color Dodge","Linear Dodge","Lighter Color","Overlay","Soft Light","Hard Light","Linear Light","Vivid Light","Pin Light","Hard Mix","Difference","Classic Difference","Exclusion","Subtract","Divide","Hue","Saturation","Color","Luminosity","Stencil Alpha","Stencil Luma","Silhouette Alpha","Silhouette Luma","Alpha Add","Luminescent Premul")
-    val effects = listOf(EcEffect("kinetic.raster.glow","Glow","Stylize",EffectCategories.STYLIZE,true,true,false,listOf(
-        p("based_on","Glow Based On",EcKind.POPUP,0f,0f,1f,0,listOf("Color Channels","Alpha Channel")),
-        p("threshold","Glow Threshold",EcKind.PERCENT,12f,0f,100f,1),
-        p("radius","Glow Radius",EcKind.PIXELS,48f,0f,1000f,1),
-        p("intensity","Glow Intensity",EcKind.NUMBER,2.5f,0f,10f,2),
-        p("composite_original","Composite Original",EcKind.POPUP,0f,0f,2f,0,listOf("On Top","Behind","None")),
-        p("operation","Glow Operation",EcKind.POPUP,10f,0f,38f,0,blend),
-        p("dimensions","Glow Dimensions",EcKind.POPUP,0f,0f,2f,0,listOf("Horizontal and Vertical","Horizontal","Vertical")),
-        p("colors","Glow Colors",EcKind.POPUP,1f,0f,2f,0,listOf("Original Colors","A & B Colors","Arbitrary Map")),
-        p("looping","Color Looping",EcKind.POPUP,0f,0f,4f,0,listOf("None","Sawtooth B>A","Sawtooth A>B","Triangle A>B>A","Triangle B>A>B")),
-        p("loops","Color Loops",EcKind.NUMBER,1f,0f,100f,2),
-        p("phase","Color Phase",EcKind.ANGLE,0f,-360f,360f,1),
-        p("midpoint","A & B Midpoint",EcKind.PERCENT,50f,1f,99f,1),
-        color("color_a","Color A",0.0f,0.62f,1.0f),color("color_b","Color B",1.0f,0.015f,0.55f)
-    )))
 }
