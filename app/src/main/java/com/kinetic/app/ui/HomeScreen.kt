@@ -192,10 +192,10 @@ fun HomeScreen(
 
         HomeDock(
             modifier = Modifier.align(Alignment.BottomCenter),
-            profileOpen = profileOpen,
-            onHome = { profileOpen = false; communityOpen = false },
+            profileOpen = profileOpen || communityOpen || adminOpen,
+            onHome = { profileOpen = false; communityOpen = false; adminOpen = false },
             onNewComposition = { showNewComp = true },
-            onSection = { when (it) { "Profile" -> { profileOpen = true; communityOpen = false }; "Community" -> { profileOpen = false; communityOpen = true }; else -> infoDialog = it } }
+            onSection = { adminOpen = false; when (it) { "Profile" -> { profileOpen = true; communityOpen = false }; "Community" -> { profileOpen = false; communityOpen = true }; else -> infoDialog = it } }
         )
 
         if (showMenu) {

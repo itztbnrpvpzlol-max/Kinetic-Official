@@ -31,6 +31,7 @@ class AdminApi {
         fun names(key:String,field:String):List<String>{val a=j.optJSONArray(key)?:return emptyList();return (0 until a.length()).map{a.getJSONObject(it).optString(field)}}
         val projectArray=j.optJSONArray("projects")?:org.json.JSONArray();val projectIds=(0 until projectArray.length()).map{projectArray.getJSONObject(it).optString("id")};return AdminUserDetail(u.optString("id"),u.optString("username"),u.optString("email"),u.optString("display_name"),u.optString("last_login_ip"),names("roles","name"),names("badges","name"),names("projects","name"),projectIds,names("posts","body"),u.optInt("posts_count"),u.optInt("followers_count"),u.optInt("following_count"))
     }
+    fun get(token:String,path:String)=call("GET",path,token)
     fun action(token:String,path:String,body:JSONObject=JSONObject(),method:String="POST")=call(method,path,token,body)
     fun posts(token:String):List<AdminPost>{val a=call("GET","/v1/admin/posts",token).optJSONArray("posts")?:return emptyList();return (0 until a.length()).map{val x=a.getJSONObject(it);AdminPost(x.optString("id"),x.optString("username"),x.optString("post_type"),x.optString("body"))}}
     fun roles(token:String):List<AdminRole>{val a=call("GET","/v1/admin/roles",token).optJSONArray("roles")?:return emptyList();return (0 until a.length()).map{val x=a.getJSONObject(it);val p=x.optJSONArray("permissions")?:org.json.JSONArray();AdminRole(x.optString("id"),x.optString("name"),(0 until p.length()).map{p.optString(it)})}}
