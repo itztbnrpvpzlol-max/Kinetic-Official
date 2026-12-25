@@ -449,7 +449,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
 
 
     // ---------- layers ----------
-    private fun remaining(): Float = (duration - time).takeIf { it >= 1f } ?: 5f
+    private fun remaining(): Float = 1f
     private fun nextName(base: String): String = "$base ${layers.count { it.name.startsWith(base) } + 1}"
 
     private fun addLayer(l: Layer) {
