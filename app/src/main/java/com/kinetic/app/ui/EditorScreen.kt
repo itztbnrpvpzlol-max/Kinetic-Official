@@ -1387,23 +1387,12 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
             "Speed" -> {
                 val speed = layer.p(PropId.SPEED).valueAt(displayTime)
                 PropertyLine("Speed", editor, layer, listOf(PropId.SPEED))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("SLOWER", color = KColors.Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.weight(1f))
-                    Text("FASTER", color = KColors.Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                }
                 ChoiceFloatUnitRow(listOf("0.25×" to .25f, "0.5×" to .5f, "1×" to 1f, "2×" to 2f, "4×" to 4f),
                     speed) { editor.beginEdit(); editor.setPropValue(layer.id, PropId.SPEED, it) }
-                Text("Retimes the layer. Audio is muted while speed is changed or reversed.",
-                    color = KColors.Muted, fontSize = 9.sp)
+                // One compact row, so it's on screen without scrolling.
                 if (layer.type == LayerType.VIDEO) {
-                    Spacer(Modifier.height(12.dp))
-                    Text("Reverse", color = KColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Reverse clip", color = KColors.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                            Text("Play this video from its end back to its start.", color = KColors.Muted, fontSize = 9.sp)
-                        }
+                    Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Reverse", color = KColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         Switch(
                             checked = layer.reverse,
                             onCheckedChange = { enabled ->
