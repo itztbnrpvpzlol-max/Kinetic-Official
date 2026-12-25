@@ -321,6 +321,8 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
             }
     }
 
+    // The comp shrinks when clips are trimmed or deleted; keep the playhead inside it.
+    LaunchedEffect(editor.duration) { if (editor.time > editor.duration) editor.time = editor.duration }
     LaunchedEffect(editor.playing, editor.duration, editor.settings.loop, editor.fps) {
         if (editor.playing) {
             if (editor.time >= editor.duration - 0.01f) editor.time = 0f

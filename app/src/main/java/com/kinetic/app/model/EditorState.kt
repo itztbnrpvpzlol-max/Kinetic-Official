@@ -21,13 +21,12 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     var compSettings by mutableStateOf(settings.lastComp)
         private set
     var resolution by mutableIntStateOf(1)
-    private var baseDuration by mutableFloatStateOf(settings.lastComp.duration)
     init {
         COMP_W = compSettings.width.toFloat()
         COMP_H = compSettings.height.toFloat()
     }
     /** Duration is always measured against the root composition, including while editing a nested pre-comp. */
-    val duration: Float get() = maxOf(baseDuration, projectLayers.maxOfOrNull { it.end } ?: 0f, 0.1f)
+    val duration: Float get() = maxOf(projectLayers.maxOfOrNull { it.end } ?: 0f, 0.001f)
     var layers by mutableStateOf<List<Layer>>(emptyList())
         private set
     private val timelineFrames = mutableListOf<TimelineFrame>()
@@ -115,7 +114,6 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         val c = cs.sanitized()
         compSettings = c
         projectName = c.name
-        baseDuration = c.duration
         COMP_W = c.width.toFloat()
         COMP_H = c.height.toFloat()
         time = time.coerceIn(0f, duration)
@@ -135,9 +133,8 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             COMP_W = c.width.toFloat()
             COMP_H = c.height.toFloat()
         }
-        baseDuration = maxOf(savedDuration, savedLayers.maxOfOrNull { it.end } ?: 0f, 0.1f)
         resolution = savedResolution.coerceIn(0, 3)
-        time = savedTime.coerceIn(0f, duration)
+        time = savedTime.coerceIn(0f, maxOf(savedLayers.maxOfOrNull { it.end } ?: 0f, 0.001f))
         timelineFrames.clear()
         timelinePath = emptyList()
         layers = savedLayers.map(::syncPositionKeyframes).map(::syncRotationKeyframes)
@@ -435,7 +432,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         if (seekTo != null) time = seekTo.coerceIn(0f, duration)
     }
 
-    fun seek(t: Float) { val target = t.coerceAtLeast(0f); if (target > duration) baseDuration = target; time = target }
+    fun seek(t: Float) { val target = t.coerceAtLeast(0f); time = target.coerceAtMost(duration) }
 
     /** Add or remove a beat marker at the current frame-quantized playhead position. */
     fun toggleBeatMarkerAtPlayhead(): Float {
@@ -452,7 +449,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
 
 
     // ---------- layers ----------
-    private fun remaining(): Float = (duration - time).coerceAtLeast(1f)
+    private fun remaining(): Float = (duration - time).takeIf { it >= 1f } ?: 5f
     private fun nextName(base: String): String = "$base ${layers.count { it.name.startsWith(base) } + 1}"
 
     private fun addLayer(l: Layer) {
