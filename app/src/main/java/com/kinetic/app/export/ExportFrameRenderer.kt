@@ -1,5 +1,6 @@
 package com.kinetic.app.export
 
+import com.kinetic.app.ui.applyBlend
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -134,7 +135,7 @@ internal class ExportFrameRenderer(
             applyEffects(layer, fixedRaw, frameTime)
         } else null
         val opacity = (layer.p(PropId.OPACITY).valueAt(frameTime) / 100f).coerceIn(0f, 1f)
-        val compositePaint = Paint().apply { xfermode = CompositeSnapshot.blendMode(layer.blendMode) }
+        val compositePaint = Paint().apply { applyBlend(layer.blendMode) }
         val checkpoint = canvas.saveLayer(null, compositePaint)
         var reusedFrom: Bitmap? = null
         var reusedPiece: Piece? = null
@@ -258,7 +259,7 @@ internal class ExportFrameRenderer(
                 paint.xfermode = null
             } else {
                 paint.alpha = opacityOf(layer, time)
-                paint.xfermode = CompositeSnapshot.blendMode(layer.blendMode)
+                paint.applyBlend(layer.blendMode)
             }
             paint.colorFilter = if ("Grayscale" in layer.effects) grayscale else null
             canvas.drawBitmap(piece.bitmap, null, piece.dest, paint)

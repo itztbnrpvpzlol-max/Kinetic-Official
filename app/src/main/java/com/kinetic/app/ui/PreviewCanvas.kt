@@ -495,6 +495,8 @@ fun CpuPreviewCanvas(
                     }
                     continue
                 }
+                val blendCount = if (l.blendMode == "Normal") -1
+                    else nc.saveLayer(null, Paint().apply { applyBlend(l.blendMode) })
                 val blurTimes = com.kinetic.app.model.MotionBlur.sampleTimes(
                     l, time, editor.compSettings.shutterAngle, editor.compSettings.fps, byId,
                     motionBlurSampleLimit
@@ -511,7 +513,7 @@ fun CpuPreviewCanvas(
                 nc.concat(layerMatrix)
                 val activeMask = l.maskAt(time).takeIf { l.maskClips }
                 if (activeMask != null) nc.saveLayer(RectF(0f, 0f, l.width, l.height), null)
-                paint.xfermode = blendModes[l.blendMode]
+                paint.xfermode = null
                 paint.colorFilter = if ("Grayscale" in l.effects) grayscaleFilter else null
                 when (l.type) {
                     LayerType.IMAGE, LayerType.VIDEO -> {
@@ -537,7 +539,7 @@ fun CpuPreviewCanvas(
                         } else if (l.type == LayerType.TEXT) {
                             com.kinetic.app.ui.TextEngine.draw(
                                 nc, l, time, l.width, l.height, alpha,
-                                blendModes[l.blendMode], if ("Grayscale" in l.effects) grayscaleFilter else null
+                                null, if ("Grayscale" in l.effects) grayscaleFilter else null
                             )
                         } else {
                         paint.color = l.color; paint.alpha = alpha
@@ -613,6 +615,7 @@ fun CpuPreviewCanvas(
                 textPaint.colorFilter = null
                 nc.restore()
                 }
+                if (blendCount >= 0) nc.restoreToCount(blendCount)
             }
             nc.restore()
 

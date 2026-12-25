@@ -48,7 +48,7 @@ internal object CompositeSnapshot {
             val piece = piece(layer) ?: continue
             if (piece.bitmap.isRecycled) continue
             paint.alpha = (layer.p(PropId.OPACITY).valueAt(time) * 2.55f).toInt().coerceIn(0, 255)
-            paint.xfermode = modes[layer.blendMode]
+            paint.applyBlend(layer.blendMode)
             canvas.save()
             canvas.scale(scale, scale)
             canvas.concat(layerMatrix(layer, time, byId))

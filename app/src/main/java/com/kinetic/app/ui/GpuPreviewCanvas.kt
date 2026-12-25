@@ -221,7 +221,9 @@ fun PreviewCanvas(
                 !hasEffects && !hasMotionBlur && canUseDirectSurfaceVideo(it)
         }
 
-    if (hasAdjustmentFx || hasRasterEffects) {
+    val hasCanvasBlend = activeVisualLayers.any { it.blendMode !in GlBlendModes }
+
+    if (hasAdjustmentFx || hasRasterEffects || hasCanvasBlend) {
         CpuPreviewCanvas(editor, modifier)
     } else if (directVideo != null) {
         Box(modifier.fillMaxSize()) {

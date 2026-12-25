@@ -1136,6 +1136,17 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
      * fixed; duration, property keys and EffectCraft keys move together so speeding
      * a trimmed segment cannot reveal footage that was cut away.
      */
+    /** Speeds a clip up or down so the chosen edge lands on the playhead, keeping the same footage. */
+    fun fitSpeedToPlayhead(id: String, fromStart: Boolean) {
+        val l = layers.firstOrNull { it.id == id } ?: return
+        val playhead = time
+        val length = if (fromStart) l.end - playhead else playhead - l.start
+        if (length < frame || abs(length - l.duration) < frame / 2f) return
+        beginEdit()
+        setLayerSpeed(id, l.speedAt(playhead) * l.duration / length)
+        if (fromStart) bringLayerToPlayhead(id, alignEnd = false)
+    }
+
     private fun setLayerSpeed(layerId: String, requestedSpeed: Float) {
         val selectedLayer = layers.firstOrNull { it.id == layerId } ?: return
         // Extracted audio is explicitly linked to its video source, so either

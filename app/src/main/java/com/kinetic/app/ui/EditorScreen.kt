@@ -1374,7 +1374,7 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
     val textTool = tool == "Edit" || tool == "Animate"
     Column(
         Modifier.fillMaxSize().background(KColors.Surface).then(
-            if (tool == "Speed") Modifier.verticalScroll(rememberScrollState()) else Modifier
+            if (tool == "Speed" || tool == "Blending") Modifier.verticalScroll(rememberScrollState()) else Modifier
         ).then(
             if (tool == "Effects" || textTool) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
         ),
@@ -1384,14 +1384,6 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
         when (tool) {
             "Speed" -> {
                 val speed = layer.p(PropId.SPEED).valueAt(displayTime)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("TIME REMAPPING", color = KColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Text("Layer speed", color = KColors.Text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    Text(String.format(java.util.Locale.US, "%.2f×", speed), color = KColors.Accent,
-                        fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                }
                 PropertyLine("Speed", editor, layer, listOf(PropId.SPEED))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("SLOWER", color = KColors.Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
@@ -1427,13 +1419,30 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
                     layer.p(PropId.VOLUME).valueAt(displayTime)) { editor.beginEdit(); editor.setPropValue(layer.id, PropId.VOLUME, it) }
             }
             "Blending" -> {
-                ChoiceStringUnitRow(listOf("Normal", "Multiply", "Screen", "Add").map { it to it }, layer.blendMode) { mode ->
-                    editor.beginEdit()
-                    editor.updateLayer(layer.id) { it.copy(blendMode = mode) }
-                }
                 PropertyLine("Opacity", editor, layer, listOf(PropId.OPACITY))
                 ChoiceFloatUnitRow(listOf("0%" to 0f, "25%" to 25f, "50%" to 50f, "75%" to 75f, "100%" to 100f),
                     layer.p(PropId.OPACITY).valueAt(displayTime)) { editor.beginEdit(); editor.setPropValue(layer.id, PropId.OPACITY, it) }
+                BlendCategories.forEach { (category, modes) ->
+                    val usable = modes.filter { blendSupported(it) }
+                    if (usable.isNotEmpty()) {
+                        Text(category, color = KColors.Muted, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 6.dp))
+                        usable.chunked(3).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                row.forEach { mode ->
+                                    val on = layer.blendMode == mode
+                                    Box(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(9.dp))
+                                        .background(if (on) KColors.Accent else KColors.Row)
+                                        .clickable { editor.beginEdit(); editor.updateLayer(layer.id) { it.copy(blendMode = mode) } },
+                                        contentAlignment = Alignment.Center) {
+                                        Text(mode, color = if (on) Color.White else KColors.Text, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
             }
             "Masking" -> {
                 MaskingPanel(editor, layer, maskTool, onMaskToolChange, rotoForeground, onRotoForegroundChange)
@@ -1453,10 +1462,9 @@ private fun ChoiceFloatUnitRow(choices: List<Pair<String, Float>>, value: Float,
         choices.forEach { (label, choice) ->
             val selected = kotlin.math.abs(value - choice) < .01f
             Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(6.dp))
-                .background(if (selected) KColors.Accent.copy(alpha = .12f) else KColors.Bg)
-                .border(1.dp, if (selected) KColors.Accent.copy(alpha = .55f) else KColors.Line, RoundedCornerShape(6.dp))
+                .background(if (selected) KColors.Accent else KColors.Row)
                 .clickable { onSelect(choice) }, contentAlignment = Alignment.Center) {
-                Text(label, color = if (selected) KColors.Accent else KColors.Text, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                Text(label, color = if (selected) Color.White else KColors.Text, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -1468,10 +1476,9 @@ private fun ChoiceStringUnitRow(choices: List<Pair<String, String>>, value: Stri
         choices.forEach { (label, choice) ->
             val selected = value == choice
             Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(6.dp))
-                .background(if (selected) KColors.Accent.copy(alpha = .12f) else KColors.Bg)
-                .border(1.dp, if (selected) KColors.Accent.copy(alpha = .55f) else KColors.Line, RoundedCornerShape(6.dp))
+                .background(if (selected) KColors.Accent else KColors.Row)
                 .clickable { onSelect(choice) }, contentAlignment = Alignment.Center) {
-                Text(label, color = if (selected) KColors.Accent else KColors.Text, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(label, color = if (selected) Color.White else KColors.Text, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }
@@ -1480,11 +1487,10 @@ private fun ChoiceStringUnitRow(choices: List<Pair<String, String>>, value: Stri
 @Composable
 private fun UnitAction(label: String, enabled: Boolean = true, selected: Boolean = false, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(6.dp))
-        .background(if (selected) KColors.Accent.copy(alpha = .12f) else KColors.Bg)
-        .border(1.dp, if (selected) KColors.Accent.copy(alpha = .55f) else KColors.Line, RoundedCornerShape(6.dp))
+        .background(if (selected) KColors.Accent else KColors.Row)
         .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp),
         contentAlignment = Alignment.CenterStart) {
-        Text(label, color = if (enabled) (if (selected) KColors.Accent else KColors.Text) else KColors.Dim,
+        Text(label, color = if (enabled) (if (selected) Color.White else KColors.Text) else KColors.Dim,
             fontSize = 10.sp, fontWeight = FontWeight.Medium)
     }
 }
@@ -1515,6 +1521,7 @@ private fun rememberEditorDisplayTime(editor: EditorState): Float {
 
 @Composable
 private fun AlightCutBar(editor: EditorState, layer: Layer, showSplit: Boolean = true) {
+    val speedMode = !showSplit
     val displayTime = rememberEditorDisplayTime(editor)
     val beforeLayer = displayTime < layer.start - editor.frame
     val afterLayer = displayTime > layer.end + editor.frame
@@ -1528,11 +1535,13 @@ private fun AlightCutBar(editor: EditorState, layer: Layer, showSplit: Boolean =
         CutAction("Duplicate", IconKind.DUPLICATE, Modifier.weight(1f)) { editor.duplicate(layer.id) }
         if (inside) {
             CutAction("Trim start", IconKind.TRIM_START, Modifier.weight(1f)) {
-                editor.trimLeft(layer.id, editor.time - layer.start)
+                if (speedMode) editor.fitSpeedToPlayhead(layer.id, fromStart = true)
+                else editor.trimLeft(layer.id, editor.time - layer.start)
             }
             if (showSplit) CutAction("Split", IconKind.SPLIT, Modifier.weight(1f)) { editor.splitSelected() }
             CutAction("Trim end", IconKind.TRIM_END, Modifier.weight(1f)) {
-                editor.moveLayerEndToPlayhead(layer.id)
+                if (speedMode) editor.fitSpeedToPlayhead(layer.id, fromStart = false)
+                else editor.moveLayerEndToPlayhead(layer.id)
             }
         } else {
             // Tap aligns the edge nearest the playhead. Holding aligns the opposite edge.
@@ -1543,7 +1552,8 @@ private fun AlightCutBar(editor: EditorState, layer: Layer, showSplit: Boolean =
                 onLongClick = { editor.bringLayerToPlayhead(layer.id, alignEnd = !afterLayer) }
             ) { editor.bringLayerToPlayhead(layer.id, alignEnd = afterLayer) }
             CutAction("Extend to playhead", if (beforeLayer) IconKind.EXTEND_TO_PLAYHEAD_LEFT else IconKind.EXTEND_TO_PLAYHEAD, Modifier.weight(1f)) {
-                editor.extendLayerToPlayhead(layer.id)
+                if (speedMode) editor.fitSpeedToPlayhead(layer.id, fromStart = beforeLayer)
+                else editor.extendLayerToPlayhead(layer.id)
             }
         }
         CutAction("Delete", IconKind.DELETE, Modifier.weight(1f)) { editor.deleteLayer(layer.id) }
@@ -1561,7 +1571,6 @@ private fun CutAction(
     Box(
         modifier.height(36.72.dp).clip(RoundedCornerShape(8.dp))
             .background(KColors.Row)
-            .border(1.dp, KColors.Line, RoundedCornerShape(8.dp))
             .pointerInput(onClick, onLongClick) {
                 detectTapGestures(
                     onTap = { onClick() },
@@ -1935,8 +1944,7 @@ private fun CameraSettingsDialog(onDismiss: () -> Unit, onCreate: (Boolean, Floa
                     CAMERA_LENSES.forEach { mm ->
                         val selected = lens == mm
                         Box(Modifier.height(32.dp).widthIn(min = 52.dp).clip(RoundedCornerShape(6.dp))
-                            .background(if (selected) KColors.Accent.copy(alpha = .12f) else KColors.Bg)
-                            .border(1.dp, if (selected) KColors.Accent.copy(alpha = .55f) else KColors.Line, RoundedCornerShape(6.dp))
+                            .background(if (selected) KColors.Accent else KColors.Row)
                             .clickable { lens = mm }, contentAlignment = Alignment.Center) {
                             Text("${mm.toInt()}mm", color = if (selected) KColors.Accent else KColors.Text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -1966,10 +1974,9 @@ private fun CameraControls(editor: EditorState, layer: Layer) {
                 val z = cameraZoomForLens(mm)
                 val selected = kotlin.math.abs(zoom - z) < 0.5f
                 Box(Modifier.height(30.dp).widthIn(min = 50.dp).clip(RoundedCornerShape(6.dp))
-                    .background(if (selected) KColors.Accent.copy(alpha = .12f) else KColors.Bg)
-                    .border(1.dp, if (selected) KColors.Accent.copy(alpha = .55f) else KColors.Line, RoundedCornerShape(6.dp))
+                    .background(if (selected) KColors.Accent else KColors.Row)
                     .clickable { editor.setCameraLens(layer.id, z) }, contentAlignment = Alignment.Center) {
-                    Text("${mm.toInt()}mm", color = if (selected) KColors.Accent else KColors.Text, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${mm.toInt()}mm", color = if (selected) Color.White else KColors.Text, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
