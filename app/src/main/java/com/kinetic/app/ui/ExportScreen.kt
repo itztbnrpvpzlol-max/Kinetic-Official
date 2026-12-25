@@ -3,6 +3,10 @@ package com.kinetic.app.ui
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.asCoroutineDispatcher
+import java.io.File
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -92,7 +96,10 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
     var stage by remember { mutableStateOf(ExportStage.SETTINGS) }
     var progress by remember { mutableStateOf<ExportProgress?>(null) }
     var live by remember { mutableStateOf<Bitmap?>(null) }
-    var resultUri by remember { mutableStateOf<Uri?>(null) }
+    var result by remember { mutableStateOf<File?>(null) }
+    var saved by remember { mutableStateOf(false) }
+    var confirmLeave by remember { mutableStateOf(false) }
+    fun leave() { if (stage == ExportStage.DONE && !saved) confirmLeave = true else onClose() }
     var resultBytes by remember { mutableStateOf(0L) }
     var error by remember { mutableStateOf<String?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
@@ -105,7 +112,7 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
     }
     // Back presses arrive from the hosting dialog as ticks (a dialog window consumes them before Compose handlers run).
     androidx.compose.runtime.LaunchedEffect(backTick) {
-        if (backTick > 0) { if (stage == ExportStage.RENDERING) confirmCancel = true else onClose() }
+        if (backTick > 0) { if (stage == ExportStage.RENDERING) confirmCancel = true else leave() }
     }
 
     fun startExport() {
@@ -127,7 +134,8 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
                     ExportEngine.run(ctx, layers, compSnapshot, s, work, onProgress = { progress = it }, onPreview = { live = it })
                 }
                 resultBytes = work.length()
-                resultUri = withContext(Dispatchers.IO) { ExportStorage.saveToGallery(ctx, work, s.safeFileName) }
+                result = work
+                saved = false
                 stage = ExportStage.DONE
             } catch (e: CancellationException) {
                 work.delete()
@@ -162,11 +170,26 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
                 onClose = onClose, onExport = ::startExport,
             )
             ExportStage.RENDERING -> RenderingStage(progress, live, settings, onCancel = { confirmCancel = true })
-            ExportStage.DONE -> DoneStage(
-                ctx = ctx, settings = settings, thumbnail = live, uri = resultUri, bytes = resultBytes,
-                onAgain = { stage = ExportStage.SETTINGS }, onClose = onClose
-            )
+            ExportStage.DONE -> result?.let { file ->
+                DoneStage(ctx, file, settings.safeFileName, resultBytes, saved, onSave = {
+                    scope.launch {
+                        // saveToGallery removes its input, so hand it a copy and keep the preview playable.
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                val copy = File(file.parentFile, "save-" + file.name)
+                                file.copyTo(copy, overwrite = true)
+                                ExportStorage.saveToGallery(ctx, copy, settings.safeFileName)
+                            }
+                        }.onSuccess { saved = true }
+                            .onFailure { android.widget.Toast.makeText(ctx, "Could not save the video", android.widget.Toast.LENGTH_LONG).show() }
+                    }
+                }, onClose = ::leave)
+            }
             ExportStage.FAILED -> FailedStage(error ?: "Something went wrong.", onBack = { stage = ExportStage.SETTINGS }, onClose = onClose)
+        }
+        if (confirmLeave) ActionDialog("Leave without saving?", onDismiss = { confirmLeave = false }) {
+            DialogItem("Stay") { confirmLeave = false }
+            DialogItem("Discard video", danger = true) { confirmLeave = false; onClose() }
         }
         if (confirmCancel) ActionDialog("Stop exporting?", onDismiss = { confirmCancel = false }) {
             DialogItem("Keep exporting") { confirmCancel = false }
@@ -199,6 +222,7 @@ private fun SettingsStage(
     onClose: () -> Unit, onExport: () -> Unit
 ) {
     val comp = editor.compSettings
+    var tab by remember { mutableStateOf("Video") }
     val hasAudio = remember(editor.projectPreviewLayers.hashCode(), settings.start, settings.end) {
         com.kinetic.app.export.ExportAudioProbe.hasAudibleLayers(editor.projectPreviewLayers, settings.start, settings.end)
     }
@@ -214,166 +238,162 @@ private fun SettingsStage(
     val codecs = remember { ExportCodec.entries.filter { ExportCapabilities.supportsCodec(it) } }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-                KIcon(IconKind.BACK, KColors.Text)
+        TopBar("Export", onClose)
+        ExportPreview(editor, settings, previewTime, onPreviewTime, Modifier.weight(1f).padding(horizontal = 16.dp))
+        Row(Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(14.dp)).background(KColors.Surface).padding(4.dp)) {
+            listOf("Video", "Audio", "File").forEach { t ->
+                Chip(t, tab == t, Modifier.weight(1f)) { tab = t }
             }
-            Text("Export", color = KColors.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            ExportPreview(editor, settings, previewTime, onPreviewTime)
-            Spacer(Modifier.height(10.dp))
-            Spacer(Modifier.height(18.dp))
-
-            Heading("Resolution")
-            ChipRow {
-                heights.forEach { h ->
-                    val (w, hh) = ExportSettings.sizeFor(comp.width, comp.height, h)
-                    Chip(if (h == 2160) "4K" else "${h}p", settings.height == hh) { onSettings(settings.copy(width = w, height = hh)) }
+        Column(Modifier.fillMaxWidth().height(232.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            when (tab) {
+                "Video" -> {
+                    Heading("Resolution")
+                    Options(heights.map { h ->
+                        val (w, hh) = ExportSettings.sizeFor(comp.width, comp.height, h)
+                        Triple(if (h == 2160) "4K" else "${h}p", settings.height == hh) { onSettings(settings.copy(width = w, height = hh)) }
+                    })
+                    Heading("Smoothness")
+                    Options(rates.map { r -> Triple("$r fps", settings.fps == r) { onSettings(settings.copy(fps = r)) } })
+                    Heading("Quality")
+                    Options(ExportQuality.entries.map { q -> Triple(q.label, settings.quality == q) { onSettings(settings.copy(quality = q)) } })
                 }
-            }
-            Text("${settings.width}\u00D7${settings.height}", color = KColors.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-
-            Spacer(Modifier.height(14.dp))
-            Heading("Frame rate")
-            ChipRow { rates.forEach { r -> Chip("$r fps", settings.fps == r) { onSettings(settings.copy(fps = r)) } } }
-
-            Spacer(Modifier.height(14.dp))
-            Heading("Format")
-            ChipRow {
-                codecs.forEach { c -> Chip("${c.label} \u00B7 ${c.note}", settings.codec == c) { onSettings(settings.copy(codec = c)) } }
-            }
-
-            Spacer(Modifier.height(14.dp))
-            Heading("Quality")
-            ChipRow {
-                ExportQuality.entries.forEach { q -> Chip("${q.label} \u00B7 ${q.note}", settings.quality == q) { onSettings(settings.copy(quality = q)) } }
-            }
-
-            Spacer(Modifier.height(14.dp))
-            Heading("Range")
-            ChipRow { ExportRange.entries.forEach { r -> Chip(r.label, range == r) { onRange(r) } } }
-            Text(
-                "${formatClock(settings.start)} \u2013 ${formatClock(settings.end)}  \u00B7  ${"%.1f".format(settings.duration)} s",
-                color = KColors.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)
-            )
-
-            Spacer(Modifier.height(14.dp))
-            Heading("Audio")
-            if (hasAudio) {
-                ChipRow {
-                    Chip("Include audio", settings.includeAudio) { onSettings(settings.copy(includeAudio = !settings.includeAudio)) }
-                    if (settings.includeAudio) ExportSettings.audioBitrates.forEach { b ->
-                        Chip("${b / 1000} kbps", settings.audioBitrate == b) { onSettings(settings.copy(audioBitrate = b)) }
+                "Audio" -> if (hasAudio) {
+                    Heading("Sound")
+                    Options(listOf(
+                        Triple("On", settings.includeAudio) { onSettings(settings.copy(includeAudio = true)) },
+                        Triple("Off", !settings.includeAudio) { onSettings(settings.copy(includeAudio = false)) }
+                    ))
+                    if (settings.includeAudio) {
+                        Heading("Audio quality")
+                        Options(ExportSettings.audioBitrates.map { b -> Triple("${b / 1000} kbps", settings.audioBitrate == b) { onSettings(settings.copy(audioBitrate = b)) } })
                     }
-                }
-            } else {
-                Text("No audio in this range.", color = KColors.Dim, fontSize = 12.sp)
-            }
-
-            Spacer(Modifier.height(14.dp))
-            Heading("File name")
-            NameField(settings.fileName) { onSettings(settings.copy(fileName = it)) }
-            Text("Saved to ${ExportStorage.whereSaved()}.", color = KColors.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-
-            Spacer(Modifier.height(16.dp))
-            SummaryCard(settings)
-            Spacer(Modifier.height(20.dp))
-        }
-        Box(Modifier.fillMaxWidth().padding(16.dp)) {
-            Box(
-                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(KColors.Accent).clickable(onClick = onExport),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KIcon(IconKind.EXPORT, Color.White, Modifier.size(20.dp))
-                    Text("Export video", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                } else Text("There's no audio in this video.", color = KColors.Muted, fontSize = 13.sp)
+                else -> {
+                    Heading("Name")
+                    NameField(settings.fileName) { onSettings(settings.copy(fileName = it)) }
+                    Heading("What to export")
+                    Options(ExportRange.entries.map { r -> Triple(r.label, range == r) { onRange(r) } })
+                    Heading("Format")
+                    Options(codecs.map { c -> Triple(c.note, settings.codec == c) { onSettings(settings.copy(codec = c)) } })
                 }
             }
         }
+        Text(
+            "${settings.width}\u00D7${settings.height} \u00B7 ${"%.1f".format(settings.duration)} s \u00B7 about ${formatBytes(settings.estimatedBytes)}",
+            color = KColors.Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+        )
+        FilledButton("Export video", Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), onExport)
     }
 }
 
-/** The finished picture at [time], drawn by the same renderer the export uses (effects and all). */
 @Composable
-private fun ExportPreview(editor: EditorState, settings: ExportSettings, time: Float, onTime: (Float) -> Unit) {
+private fun TopBar(title: String, onClose: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+            KIcon(IconKind.BACK, KColors.Text)
+        }
+        Text(title, color = KColors.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+/** Playable preview, drawn by the same renderer the export uses (effects and all). No sound. */
+@Composable
+private fun ExportPreview(editor: EditorState, settings: ExportSettings, time: Float, onTime: (Float) -> Unit, modifier: Modifier) {
     val ctx = LocalContext.current
+    var frame by remember { mutableStateOf<Bitmap?>(null) }
+    var playing by remember { mutableStateOf(false) }
+    val latestTime by rememberUpdatedState(time)
+    // One thread and one renderer: opening a renderer per frame is far too slow to play.
+    val thread = remember { java.util.concurrent.Executors.newSingleThreadExecutor().asCoroutineDispatcher() }
+    DisposableEffect(Unit) { onDispose { thread.close() } }
     val layersKey = editor.projectPreviewLayers.hashCode()
-    val frame by produceState<Bitmap?>(null, time, settings.width, settings.height, layersKey, editor.compSettings) {
-        delay(180)
+    LaunchedEffect(settings.width, settings.height, settings.fps, layersKey, editor.compSettings) {
         val layers = editor.projectPreviewLayers.toList()
         val comp = editor.compSettings
-        value = withContext(Dispatchers.Default) {
-            val k = min(1f, 720f / max(settings.width, settings.height))
-            val pw = ((settings.width * k).toInt() and 1.inv()).coerceAtLeast(2)
-            val ph = ((settings.height * k).toInt() and 1.inv()).coerceAtLeast(2)
-            runCatching {
-                ExportFrameRenderer(ctx, layers, comp, pw, ph, settings.fps).use { renderer ->
-                    renderer.render(time).copy(Bitmap.Config.ARGB_8888, false)
+        val k = min(1f, 720f / max(settings.width, settings.height))
+        val pw = ((settings.width * k).toInt() and 1.inv()).coerceAtLeast(2)
+        val ph = ((settings.height * k).toInt() and 1.inv()).coerceAtLeast(2)
+        withContext(thread) {
+            runCatching { ExportFrameRenderer(ctx, layers, comp, pw, ph, settings.fps) }.getOrNull()
+        }?.let { renderer ->
+            try {
+                var shown = Float.NaN
+                while (true) {
+                    val wanted = latestTime
+                    if (wanted != shown) {
+                        frame = withContext(thread) { runCatching { renderer.render(wanted).copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() }
+                        shown = wanted
+                    }
+                    delay(16)
                 }
-            }.getOrNull()
+            } finally {
+                thread.executor.execute { runCatching { renderer.close() } }
+            }
         }
     }
-    Column(Modifier.fillMaxWidth()) {
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(settings.width.toFloat() / settings.height).clip(RoundedCornerShape(12.dp))
-                .background(Color.Black).border(1.dp, KColors.Line, RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
+    LaunchedEffect(playing, settings.start, settings.end) {
+        var last = System.nanoTime()
+        while (playing) {
+            delay(33)
+            val now = System.nanoTime()
+            val next = latestTime + (now - last) / 1e9f
+            last = now
+            onTime(if (next >= settings.end) settings.start else next)
+        }
+    }
+    val end = max(settings.end, settings.start + 0.001f)
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).background(Color.Black).clickable { playing = !playing },
+            contentAlignment = Alignment.Center) {
             val bmp = frame
             if (bmp != null) Image(bmp.asImageBitmap(), "Export preview", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-            else Text("Rendering preview\u2026", color = KColors.Dim, fontSize = 12.sp)
+            else Text("Loading preview\u2026", color = KColors.Dim, fontSize = 12.sp)
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(formatClock(time), color = KColors.Muted, fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
-            Slider(
-                value = time.coerceIn(settings.start, max(settings.end, settings.start + 0.01f)), onValueChange = onTime,
-                valueRange = settings.start..max(settings.end, settings.start + 0.01f), modifier = Modifier.weight(1f),
-                colors = SliderDefaults.colors(thumbColor = KColors.Accent, activeTrackColor = KColors.Accent, inactiveTrackColor = KColors.Surface2)
-            )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (playing) "Pause" else "Play", color = KColors.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { playing = !playing }.padding(8.dp))
+            Slider(value = time.coerceIn(settings.start, end), onValueChange = { playing = false; onTime(it) },
+                valueRange = settings.start..end, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                colors = SliderDefaults.colors(thumbColor = KColors.Accent, activeTrackColor = KColors.Accent, inactiveTrackColor = KColors.Surface2))
+            Text(formatClock(time), color = KColors.Muted, fontSize = 12.sp)
         }
-        Text("Preview of the exported result at this time", color = KColors.Dim, fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun SummaryCard(s: ExportSettings) {
-    val shape = RoundedCornerShape(12.dp)
-    Column(Modifier.fillMaxWidth().clip(shape).background(KColors.Surface).border(1.dp, KColors.Line, shape).padding(14.dp)) {
-        SummaryRow("Output", "${s.width}\u00D7${s.height} \u00B7 ${s.fps} fps \u00B7 ${s.codec.label}")
-        SummaryRow("Video bitrate", "%.1f Mbps".format(ExportCapabilities.clampBitrate(s.codec, s.videoBitrate) / 1_000_000f))
-        SummaryRow("Length", "${"%.1f".format(s.duration)} s \u00B7 ${s.frameCount} frames")
-        SummaryRow("Estimated size", "about ${formatBytes(s.estimatedBytes)}")
-    }
-}
-
-@Composable
-private fun SummaryRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Text(label, color = KColors.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Text(value, color = KColors.Text, fontSize = 13.sp)
     }
 }
 
 @Composable
 private fun Heading(text: String) {
-    Text(text.uppercase(), color = KColors.Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, modifier = Modifier.padding(bottom = 8.dp))
+    Text(text, color = KColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
 }
 
 @Composable
-private fun ChipRow(content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+private fun Chip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(modifier.height(38.dp).clip(RoundedCornerShape(10.dp)).background(if (selected) KColors.Accent else KColors.Surface)
+        .clickable(onClick = onClick).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+        Text(label, color = if (selected) Color.White else KColors.Text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+/** Equal-width choices, up to four per row. */
+@Composable
+private fun Options(items: List<Triple<String, Boolean, () -> Unit>>) {
+    val perRow = if (items.any { it.first.length > 9 }) 2 else 4
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.chunked(perRow).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { (label, selected, pick) -> Chip(label, selected, Modifier.weight(1f), pick) }
+                repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
 }
 
 @Composable
 private fun NameField(value: String, onChange: (String) -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(Modifier.fillMaxWidth().height(46.dp).clip(shape).background(KColors.Surface).border(1.dp, KColors.Line, shape).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-        BasicTextField(
-            value = value, onValueChange = onChange, singleLine = true,
+    Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(KColors.Surface).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+        BasicTextField(value = value, onValueChange = onChange, singleLine = true,
             textStyle = TextStyle(color = KColors.Text, fontSize = 15.sp), cursorBrush = SolidColor(KColors.Accent),
-            modifier = Modifier.fillMaxWidth()
-        )
+            modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -420,7 +440,7 @@ private fun RenderingStage(progress: ExportProgress?, live: Bitmap?, settings: E
         }
         Text("Keep Kinetic open until the export finishes.", color = KColors.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
         Spacer(Modifier.height(16.dp))
-        OutlineButton("Cancel", onClick = onCancel)
+        SolidButton("Cancel", onClick = onCancel)
     }
 }
 
@@ -428,52 +448,32 @@ private fun RenderingStage(progress: ExportProgress?, live: Bitmap?, settings: E
 // Result
 
 @Composable
-private fun DoneStage(
-    ctx: android.content.Context, settings: ExportSettings, thumbnail: Bitmap?, uri: Uri?, bytes: Long,
-    onAgain: () -> Unit, onClose: () -> Unit
-) {
-    Column(Modifier.fillMaxSize().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.height(8.dp))
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(26.dp)).background(KColors.Clip), contentAlignment = Alignment.Center) {
-            KIcon(IconKind.CHECK, KColors.ClipText, Modifier.size(28.dp))
-        }
-        Text("Export complete", color = KColors.Text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
-        Text(
-            "${settings.safeFileName}.mp4 \u00B7 ${formatBytes(bytes)}\nSaved to ${ExportStorage.whereSaved()}",
-            color = KColors.Muted, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp)
-        )
-        Spacer(Modifier.height(18.dp))
-        Box(
-            Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(12.dp)).background(Color.Black).border(1.dp, KColors.Line, RoundedCornerShape(12.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            val bmp = thumbnail
-            if (bmp != null) Image(bmp.asImageBitmap(), "Last frame", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        }
-        Spacer(Modifier.height(18.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (uri != null) {
-                FilledButton("Share", Modifier.weight(1f)) {
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "video/mp4"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    ctx.startActivity(Intent.createChooser(send, "Share video").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+private fun DoneStage(ctx: android.content.Context, file: File, name: String, bytes: Long, saved: Boolean, onSave: () -> Unit, onClose: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Your video is ready", onClose)
+        Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black), contentAlignment = Alignment.Center) {
+            // Plays the exported file itself, looping. Tap to pause.
+            AndroidView(factory = { context ->
+                android.widget.VideoView(context).apply {
+                    setVideoPath(file.absolutePath)
+                    setOnPreparedListener { it.isLooping = true; start() }
+                    setOnClickListener { if (isPlaying) pause() else start() }
                 }
-                OutlineButton("Play", Modifier.weight(1f)) {
-                    val view = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(uri, "video/mp4")
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    runCatching { ctx.startActivity(view) }
+            })
+        }
+        Text("$name.mp4 \u00B7 ${formatBytes(bytes)}", color = KColors.Muted, fontSize = 12.sp, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilledButton(if (saved) "Saved \u2713" else "Save", Modifier.weight(1f)) { if (!saved) onSave() }
+            SolidButton("Share", Modifier.weight(1f)) {
+                val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.exports", file)
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "video/mp4"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
+                ctx.startActivity(Intent.createChooser(send, "Share video").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlineButton("Export again", Modifier.weight(1f), onAgain)
-            OutlineButton("Done", Modifier.weight(1f), onClose)
         }
     }
 }
@@ -488,7 +488,7 @@ private fun FailedStage(message: String, onBack: () -> Unit, onClose: () -> Unit
         Text(message, color = KColors.Muted, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 22.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilledButton("Change settings", Modifier.weight(1f), onBack)
-            OutlineButton("Close", Modifier.weight(1f), onClose)
+            SolidButton("Close", Modifier.weight(1f), onClose)
         }
     }
 }
@@ -501,10 +501,8 @@ private fun FilledButton(label: String, modifier: Modifier = Modifier, onClick: 
 }
 
 @Composable
-private fun OutlineButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier.height(48.dp).clip(shape).background(KColors.Surface).border(1.dp, KColors.Line, shape).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { Text(label, color = KColors.Text, fontSize = 15.sp) }
+private fun SolidButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(modifier.height(48.dp).clip(RoundedCornerShape(12.dp)).background(KColors.Row).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(label, color = KColors.Text, fontSize = 15.sp)
+    }
 }
