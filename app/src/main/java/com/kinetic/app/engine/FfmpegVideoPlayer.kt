@@ -183,7 +183,7 @@ class FfmpegVideoPlayer(
 
     fun setSpeed(value: Float) {
         if (released) return
-        speed = value.coerceIn(0.1f, 4f)
+        speed = value.coerceIn(0.01f, 1000f)
         postToDecoder {
             val backup = fallback
             if (backup != null) backup.setSpeed(speed)

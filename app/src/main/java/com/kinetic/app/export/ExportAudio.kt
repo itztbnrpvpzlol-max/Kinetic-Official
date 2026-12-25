@@ -1,5 +1,6 @@
 package com.kinetic.app.export
 
+import com.kinetic.app.model.audioMuted
 import android.content.Context
 import android.media.AudioFormat
 import android.media.MediaCodec
@@ -197,7 +198,7 @@ internal object ExportAudio {
 
     fun audible(layers: List<Layer>, start: Float, end: Float): List<Layer> =
         layers.filter {
-            it.visible && it.uri != null && (it.type == LayerType.AUDIO || it.type == LayerType.VIDEO) &&
+            it.visible && it.uri != null && !it.audioMuted && (it.type == LayerType.AUDIO || it.type == LayerType.VIDEO) &&
                 it.start < end && it.end > start
         }
 

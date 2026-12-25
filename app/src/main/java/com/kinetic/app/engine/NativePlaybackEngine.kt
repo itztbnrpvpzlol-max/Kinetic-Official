@@ -36,7 +36,7 @@ class NativePlaybackEngine {
         fallbackPosition = positionSeconds()
         fallbackDuration = durationSeconds.coerceAtLeast(0f)
         fallbackLooping = looping
-        fallbackSpeed = speed.coerceIn(0.1f, 4f)
+        fallbackSpeed = speed.coerceIn(0.01f, 1000f)
         if (handle != 0L) {
             nativeConfigure(handle, fallbackDuration.toDouble(), looping, fallbackSpeed.toDouble())
         } else if (fallbackDuration > 0f) {

@@ -112,14 +112,14 @@ class AndroidVideoPlayer(
         generation: Long
     ) = synchronized(lock) {
         if (released) return@synchronized
-        val nextClipSpeed = clipSpeed.coerceIn(0.1f, 4f)
+        val nextClipSpeed = clipSpeed.coerceIn(0.01f, 1000f)
         val nextSourceOffsetUs = sourceOffsetUs.coerceAtLeast(0L)
         val mappingChanged = !hasMasterClock || masterGeneration != generation
 
         this.hasMasterClock = true
         this.masterPositionUs = positionUs.coerceAtLeast(0L)
         this.masterAnchorNs = monotonicNs.coerceAtLeast(0L)
-        this.masterSpeed = masterSpeed.coerceIn(0.1f, 4f)
+        this.masterSpeed = masterSpeed.coerceIn(0.01f, 1000f)
         this.playing = playing
         this.clipStartUs = clipStartUs
         this.sourceOffsetUs = nextSourceOffsetUs
@@ -140,7 +140,7 @@ class AndroidVideoPlayer(
 
     fun setSpeed(value: Float) = synchronized(lock) {
         if (released) return@synchronized
-        speed = value.coerceIn(0.1f, 4f)
+        speed = value.coerceIn(0.01f, 1000f)
         if (!hasMasterClock) {
             localAnchorPtsUs = lastOutputPtsUs
             localAnchorNs = System.nanoTime()

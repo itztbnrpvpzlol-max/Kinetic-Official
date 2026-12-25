@@ -473,7 +473,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 contentAlignment = Alignment.BottomCenter
             ) {
             Column(Modifier.fillMaxWidth().onSizeChanged { overlayH = it.height }, horizontalAlignment = Alignment.CenterHorizontally) {
-            if (activeLayer != null) AlightCutBar(editor, activeLayer)
+            if (activeLayer != null) AlightCutBar(editor, activeLayer, showSplit = !(showToolPanel && dockTool == "Speed"))
             if (activeLayer != null) {
                 val vectorId = editVectorId
                 if (!compactHeight && vectorId != null) {
@@ -931,6 +931,7 @@ private fun FloatingEditingDock(
             if (!dockOpen) dockMounted = false
         }
     }
+    LaunchedEffect(hasSelection) { if (hasSelection != dockOpen) toggleDock() }
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
@@ -967,7 +968,7 @@ private fun FloatingEditingDock(
                     tools.forEach { (label, icon) ->
                         val selected = active == label
                         Column(
-                            Modifier.width(62.dp).height(44.dp)
+                            Modifier.padding(horizontal = 6.dp).width(50.dp).height(38.dp)
                                 .clip(RoundedCornerShape(9.dp))
                                 .background(if (selected) KColors.Accent else Color.Transparent)
                                 .clickable { onSelect(label) }
@@ -1373,6 +1374,8 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
     val textTool = tool == "Edit" || tool == "Animate"
     Column(
         Modifier.fillMaxSize().background(KColors.Surface).then(
+            if (tool == "Speed") Modifier.verticalScroll(rememberScrollState()) else Modifier
+        ).then(
             if (tool == "Effects" || textTool) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
         ),
         verticalArrangement = if (tool == "Effects" || textTool) Arrangement.spacedBy(0.dp)
@@ -1380,7 +1383,7 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
     ) {
         when (tool) {
             "Speed" -> {
-                val speed = layer.p(PropId.SPEED).valueAt(displayTime).coerceIn(0.1f, 4f)
+                val speed = layer.p(PropId.SPEED).valueAt(displayTime)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("TIME REMAPPING", color = KColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
@@ -1389,18 +1392,7 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
                     Text(String.format(java.util.Locale.US, "%.2f×", speed), color = KColors.Accent,
                         fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 }
-                Slider(
-                    value = speed,
-                    onValueChange = { next ->
-                        if (!speedGestureOpen) {
-                            editor.beginEdit()
-                            speedGestureOpen = true
-                        }
-                        editor.setPropValue(layer.id, PropId.SPEED, next)
-                    },
-                    onValueChangeFinished = { speedGestureOpen = false },
-                    valueRange = 0.1f..4f
-                )
+                PropertyLine("Speed", editor, layer, listOf(PropId.SPEED))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("SLOWER", color = KColors.Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
@@ -1408,7 +1400,7 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
                 }
                 ChoiceFloatUnitRow(listOf("0.25×" to .25f, "0.5×" to .5f, "1×" to 1f, "2×" to 2f, "4×" to 4f),
                     speed) { editor.beginEdit(); editor.setPropValue(layer.id, PropId.SPEED, it) }
-                Text("Retimes the layer, its keyframes and effects while keeping the trimmed source range.",
+                Text("Retimes the layer. Audio is muted while speed is changed or reversed.",
                     color = KColors.Muted, fontSize = 9.sp)
                 if (layer.type == LayerType.VIDEO) {
                     Spacer(Modifier.height(12.dp))
@@ -1435,6 +1427,10 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
                     layer.p(PropId.VOLUME).valueAt(displayTime)) { editor.beginEdit(); editor.setPropValue(layer.id, PropId.VOLUME, it) }
             }
             "Blending" -> {
+                ChoiceStringUnitRow(listOf("Normal", "Multiply", "Screen", "Add").map { it to it }, layer.blendMode) { mode ->
+                    editor.beginEdit()
+                    editor.updateLayer(layer.id) { it.copy(blendMode = mode) }
+                }
                 PropertyLine("Opacity", editor, layer, listOf(PropId.OPACITY))
                 ChoiceFloatUnitRow(listOf("0%" to 0f, "25%" to 25f, "50%" to 50f, "75%" to 75f, "100%" to 100f),
                     layer.p(PropId.OPACITY).valueAt(displayTime)) { editor.beginEdit(); editor.setPropValue(layer.id, PropId.OPACITY, it) }
@@ -1518,7 +1514,7 @@ private fun rememberEditorDisplayTime(editor: EditorState): Float {
 }
 
 @Composable
-private fun AlightCutBar(editor: EditorState, layer: Layer) {
+private fun AlightCutBar(editor: EditorState, layer: Layer, showSplit: Boolean = true) {
     val displayTime = rememberEditorDisplayTime(editor)
     val beforeLayer = displayTime < layer.start - editor.frame
     val afterLayer = displayTime > layer.end + editor.frame
@@ -1534,7 +1530,7 @@ private fun AlightCutBar(editor: EditorState, layer: Layer) {
             CutAction("Trim start", IconKind.TRIM_START, Modifier.weight(1f)) {
                 editor.trimLeft(layer.id, editor.time - layer.start)
             }
-            CutAction("Split", IconKind.SPLIT, Modifier.weight(1f)) { editor.splitSelected() }
+            if (showSplit) CutAction("Split", IconKind.SPLIT, Modifier.weight(1f)) { editor.splitSelected() }
             CutAction("Trim end", IconKind.TRIM_END, Modifier.weight(1f)) {
                 editor.moveLayerEndToPlayhead(layer.id)
             }

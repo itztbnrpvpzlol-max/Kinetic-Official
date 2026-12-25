@@ -1143,8 +1143,8 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         val owner = selectedLayer.linkedLayerId?.let { sourceId ->
             layers.firstOrNull { it.id == sourceId }
         } ?: selectedLayer
-        val targetSpeed = requestedSpeed.takeIf { it.isFinite() }?.coerceIn(0.1f, 4f) ?: return
-        val oldSpeed = owner.speedAt(time).coerceIn(0.1f, 4f)
+        val targetSpeed = requestedSpeed.takeIf { it.isFinite() }?.coerceIn(0.01f, 1000f) ?: return
+        val oldSpeed = owner.speedAt(time).coerceIn(0.01f, 1000f)
         val requestedFactor = targetSpeed / oldSpeed
         if (!requestedFactor.isFinite() || requestedFactor <= 0f ||
             abs(requestedFactor - 1f) < 0.0001f
@@ -1229,7 +1229,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             val owner = selectedLayer.linkedLayerId?.let { sourceId ->
                 layers.firstOrNull { it.id == sourceId }
             } ?: selectedLayer
-            val target = value.takeIf { it.isFinite() }?.coerceIn(0.1f, 4f) ?: return
+            val target = value.takeIf { it.isFinite() }?.coerceIn(0.01f, 1000f) ?: return
             val speedProp = owner.p(PropId.SPEED)
             if (speedProp.keys.isNotEmpty()) {
                 // Animated time-remap edits are keyframe value edits, not global
@@ -1728,11 +1728,11 @@ private fun multiplyOpacity(parent: Prop, child: Prop): Prop {
 
 /** Multiplies nested pre-comp playback rates while preserving animated speed keyframes. */
 private fun multiplySpeed(parent: Prop, child: Prop): Prop {
-    val base = (parent.base * child.base).coerceIn(0.1f, 4f)
+    val base = (parent.base * child.base).coerceIn(0.01f, 1000f)
     val times = (parent.keys.map { it.t } + child.keys.map { it.t }).distinct().sorted()
     if (times.isEmpty()) return Prop(base)
     return Prop(base, times.map { t ->
-        Keyframe(t, (parent.valueAt(t) * child.valueAt(t)).coerceIn(0.1f, 4f))
+        Keyframe(t, (parent.valueAt(t) * child.valueAt(t)).coerceIn(0.01f, 1000f))
     })
 }
 

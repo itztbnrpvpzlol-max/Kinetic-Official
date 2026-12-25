@@ -1,5 +1,6 @@
 package com.kinetic.app.data
 
+import com.kinetic.app.model.audioMuted
 import com.kinetic.app.engine.EffectStackRunner
 import com.kinetic.app.model.EffectInstance
 import android.content.Context
@@ -44,7 +45,7 @@ class AudioEngine(context: Context) {
     fun prepare(layers: List<Layer>) {
         if (released.get()) return
         val sources = layers.asSequence()
-            .filter { it.type == LayerType.AUDIO || it.type == LayerType.VIDEO }
+            .filter { (it.type == LayerType.AUDIO || it.type == LayerType.VIDEO) && !it.audioMuted }
             .mapNotNull { layer -> layer.uri?.let { layer.id to it } }
             .toMap()
         players.keys.toList().forEach { id ->
@@ -227,7 +228,7 @@ class AudioEngine(context: Context) {
             if (closed) return
             audioStack = EffectStackRunner.audioEffects(effects)
             audioTime = time
-            requestedSpeed = speed.coerceIn(0.1f, 4f)
+            requestedSpeed = speed.coerceIn(0.01f, 1000f)
             requestedVolume = volume.coerceIn(0f, 2f)
             val now = SystemClock.elapsedRealtime()
             val currentTrack = track

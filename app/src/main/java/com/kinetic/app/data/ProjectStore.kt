@@ -465,7 +465,7 @@ class ProjectStore(context: Context) {
                         item.optBoolean("enabled", true), parameters, parameterKeys, effectId, texts)
                 }
             },
-            speed = j.optDouble("speed", 1.0).toFloat().coerceIn(0.1f, 4f),
+            speed = j.optDouble("speed", 1.0).toFloat().coerceIn(0.01f, 1000f),
             reverse = j.optBoolean("reverse", false),
             volume = j.optDouble("volume", 1.0).toFloat().coerceIn(0f, 2f),
             label = j.optInt("label", 0),

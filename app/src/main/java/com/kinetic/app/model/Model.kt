@@ -1258,14 +1258,14 @@ fun isDescendantOf(candidate: Layer, ancestorId: String, byId: Map<String, Layer
 }
 
 
-fun Layer.speedAt(t: Float): Float = p(PropId.SPEED).valueAt(t).coerceIn(0.1f, 4f)
+fun Layer.speedAt(t: Float): Float = p(PropId.SPEED).valueAt(t).coerceIn(0.01f, 1000f)
 
 /** Integrates animated playback rate over clip-local time using bounded segment sampling. */
 fun Layer.sourceElapsedAt(t: Float): Float {
     val end = (t - start).coerceIn(0f, duration)
     if (end <= 0f) return 0f
     val speedProp = p(PropId.SPEED)
-    if (speedProp.keys.isEmpty()) return end * speedProp.base.coerceIn(0.1f, 4f)
+    if (speedProp.keys.isEmpty()) return end * speedProp.base.coerceIn(0.01f, 1000f)
     val boundaries = (listOf(0f, end) + speedProp.keys.map { it.t - start }.filter { it > 0f && it < end }).distinct().sorted()
     var elapsed = 0f
     for (index in 0 until boundaries.lastIndex) {
@@ -1295,3 +1295,9 @@ fun Layer.sourceTimeAt(t: Float, frameDuration: Float = 1f / 30f): Float {
 }
 
 fun Layer.volumeAt(t: Float): Float = p(PropId.VOLUME).valueAt(t).coerceIn(0f, 2f)
+
+/** Speed-changed or reversed clips play silently. */
+val Layer.audioMuted: Boolean
+    get() = reverse || p(PropId.SPEED).let { speed ->
+        kotlin.math.abs(speed.valueAt(start) - 1f) > 0.001f || speed.keys.any { kotlin.math.abs(it.v - 1f) > 0.001f }
+    }
