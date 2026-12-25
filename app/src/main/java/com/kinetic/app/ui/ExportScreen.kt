@@ -81,6 +81,8 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 
+private val previewThread by lazy { java.util.concurrent.Executors.newSingleThreadExecutor().asCoroutineDispatcher() }
+
 private enum class ExportStage { SETTINGS, RENDERING, DONE, FAILED }
 
 /** Full-screen export flow: choose settings and check the result, render with live progress, then share. */
@@ -305,8 +307,7 @@ private fun ExportPreview(editor: EditorState, settings: ExportSettings, time: F
     var playing by remember { mutableStateOf(false) }
     val latestTime by rememberUpdatedState(time)
     // One thread and one renderer: opening a renderer per frame is far too slow to play.
-    val thread = remember { java.util.concurrent.Executors.newSingleThreadExecutor().asCoroutineDispatcher() }
-    DisposableEffect(Unit) { onDispose { thread.close() } }
+    val thread = previewThread
     val layersKey = editor.projectPreviewLayers.hashCode()
     LaunchedEffect(settings.width, settings.height, settings.fps, layersKey, editor.compSettings) {
         val layers = editor.projectPreviewLayers.toList()
