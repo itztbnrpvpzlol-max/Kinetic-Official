@@ -113,8 +113,10 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
         onDispose { view.keepScreenOn = false }
     }
     // Back presses arrive from the hosting dialog as ticks (a dialog window consumes them before Compose handlers run).
+    // The tick outlives this screen, so only presses made after it opened count.
+    val openedAtTick = remember { backTick }
     androidx.compose.runtime.LaunchedEffect(backTick) {
-        if (backTick > 0) { if (stage == ExportStage.RENDERING) confirmCancel = true else leave() }
+        if (backTick > openedAtTick) { if (stage == ExportStage.RENDERING) confirmCancel = true else leave() }
     }
 
     fun startExport() {
