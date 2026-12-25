@@ -97,50 +97,42 @@ val downloadInterAssets by tasks.registering {
     outputs.files(fontFile, licenseFile, oswaldFontFile, oswaldLicenseFile)
 
     doLast {
+        // GitHub's raw host returns the odd 503, so retry before failing the build.
+        fun fetch(address: String): java.io.InputStream {
+            var attempt = 1
+            while (true) {
+                try {
+                    return URL(address).openConnection().apply {
+                        connectTimeout = 20_000
+                        readTimeout = 30_000
+                    }.getInputStream()
+                } catch (e: java.io.IOException) {
+                    if (attempt >= 6) throw e
+                    Thread.sleep(attempt * 5_000L)
+                    attempt++
+                }
+            }
+        }
         val font = fontFile.get().asFile
         font.parentFile.mkdirs()
-        URL("https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf")
-            .openConnection()
-            .apply {
-                connectTimeout = 20_000
-                readTimeout = 30_000
-            }
-            .getInputStream()
+        fetch("https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf")
             .use { input -> font.outputStream().use { output -> input.copyTo(output) } }
         require(font.length() > 100_000L) { "Inter font download was incomplete." }
 
         val license = licenseFile.get().asFile
         license.parentFile.mkdirs()
-        URL("https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt")
-            .openConnection()
-            .apply {
-                connectTimeout = 20_000
-                readTimeout = 30_000
-            }
-            .getInputStream()
+        fetch("https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt")
             .use { input -> license.outputStream().use { output -> input.copyTo(output) } }
         require(license.length() > 1_000L) { "Inter OFL license download was incomplete." }
         val oswaldFont = oswaldFontFile.get().asFile
         oswaldFont.parentFile.mkdirs()
-        URL("https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/Oswald%5Bwght%5D.ttf")
-            .openConnection()
-            .apply {
-                connectTimeout = 20_000
-                readTimeout = 30_000
-            }
-            .getInputStream()
+        fetch("https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/Oswald%5Bwght%5D.ttf")
             .use { input -> oswaldFont.outputStream().use { output -> input.copyTo(output) } }
         require(oswaldFont.length() > 50_000L) { "Oswald font download was incomplete." }
 
         val oswaldLicense = oswaldLicenseFile.get().asFile
         oswaldLicense.parentFile.mkdirs()
-        URL("https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/OFL.txt")
-            .openConnection()
-            .apply {
-                connectTimeout = 20_000
-                readTimeout = 30_000
-            }
-            .getInputStream()
+        fetch("https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/OFL.txt")
             .use { input -> oswaldLicense.outputStream().use { output -> input.copyTo(output) } }
         require(oswaldLicense.length() > 1_000L) { "Oswald OFL license download was incomplete." }
 
