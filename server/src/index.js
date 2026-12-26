@@ -37,6 +37,7 @@ const uploadRoot = process.env.UPLOAD_DIR || "/opt/kinetic/uploads";
 fs.mkdirSync(uploadRoot, { recursive: true });
 app.use("/uploads", express.static(uploadRoot, { maxAge: "30d", immutable: true }));
 require("./social")(app, pool, authenticate);
+require("./tools")(app, pool, authenticate);
 require("./adminextra")(app, pool, authenticate, requirePermission, audit);
 const imageUpload = multer({ storage: multer.diskStorage({ destination: (_req, _file, cb) => cb(null, uploadRoot), filename: (req, file, cb) => cb(null, req.user.id + "-" + req.uploadKind + "-" + crypto.randomUUID() + path.extname(file.originalname).toLowerCase()) }), limits: { fileSize: 8 * 1024 * 1024, files: 1 }, fileFilter: (_req, file, cb) => { const ok = ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype); cb(ok ? null : new Error("Only JPG, PNG and WebP images are supported."), ok); } });
 

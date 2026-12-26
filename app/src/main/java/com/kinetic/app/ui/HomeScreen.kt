@@ -128,6 +128,8 @@ fun HomeScreen(
     }
     if (infoDialog == "About") AboutPanel(onClose = { infoDialog = null })
     else if (infoDialog == "Performance") PerformancePanel(appSettings, onClose = { infoDialog = null })
+    else if (infoDialog == "Tools") ToolsScreen(onClose = { infoDialog = null })
+    else if (infoDialog == "Templates") TemplatesScreen(onClose = { infoDialog = null })
     else if (infoDialog != null) androidx.compose.material3.AlertDialog(
         onDismissRequest = { infoDialog = null },
         title = { Text(infoDialog!!, color = HomeWhite) },
