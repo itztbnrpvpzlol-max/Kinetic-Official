@@ -32,6 +32,9 @@ class AppSettings(context: Context) {
     init { applyAccent() }
     private fun applyAccent() { com.kinetic.app.ui.KColors.Accent = androidx.compose.ui.graphics.Color(ACCENTS[accentIndex].second) }
     fun updateAccent(i: Int) { accentIndex = i.coerceIn(0, ACCENTS.lastIndex); prefs.edit().putInt("accent", accentIndex).apply(); applyAccent() }
+    var language by mutableStateOf(prefs.getString("language", "en") ?: "en"); private set
+    init { com.kinetic.app.ui.Tr.code = language }
+    fun updateLanguage(code: String) { language = code; prefs.edit().putString("language", code).apply(); com.kinetic.app.ui.Tr.code = code }
     private fun loadComp(): CompSettings {
         val oldFps = listOf(24, 30, 60).getOrElse(prefs.getInt("frameRate", 1)) { 30 }
         val oldLength = listOf(5, 10, 30, 60).getOrElse(prefs.getInt("compLength", 0)) { 5 }

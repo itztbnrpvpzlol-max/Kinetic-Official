@@ -10,7 +10,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,11 +42,11 @@ fun SettingsScreen(
             Box(Modifier.size(40.dp).clip(CircleShape).background(CardColor).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
                 KIcon(IconKind.BACK, Color.White, Modifier.size(20.dp))
             }
-            Text("Settings", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp))
+            Text(Tr("Settings"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp))
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Section("Appearance") {
-                Label("Accent color", AppSettings.ACCENTS[settings.accentIndex].first)
+                Label(Tr("Accent color"), AppSettings.ACCENTS[settings.accentIndex].first)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     AppSettings.ACCENTS.forEachIndexed { i, (name, argb) ->
                         Box(Modifier.size(40.dp).clip(CircleShape)
@@ -51,20 +57,13 @@ fun SettingsScreen(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                Label("Interface size", "${(settings.interfaceScale * 100).toInt()}%")
-                Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("XS" to 0.70f, "S" to 0.85f, "M" to 1f, "L" to 1.15f, "XL" to 1.30f).forEach { (label, scale) ->
-                        val on = kotlin.math.abs(settings.interfaceScale - scale) < 0.01f
-                        Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp)).background(if (on) Color.White else ChipColor)
-                            .clickable { settings.updateInterfaceScale(scale) }, contentAlignment = Alignment.Center) {
-                            Text(label, color = if (on) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
+                Dropdown(Tr("Interface size"), "${(settings.interfaceScale * 100).toInt()}%",
+                    AppSettings.INTERFACE_SIZES.map { it.first }) { settings.updateInterfaceScale(AppSettings.INTERFACE_SIZES[it].second) }
+                Dropdown(Tr("Language"), Tr.name(), Tr.languages.map { it.second }) { settings.updateLanguage(Tr.languages[it].first) }
             }
             Section("Playback") {
                 Row(Modifier.fillMaxWidth().clickable { settings.updateLoop(!settings.loop) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Loop playback", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text(Tr("Loop playback"), color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
                     Switch(checked = settings.loop, onCheckedChange = { settings.updateLoop(it) },
                         colors = SwitchDefaults.colors(checkedTrackColor = KColors.Accent, checkedThumbColor = Color.White))
                 }
@@ -79,7 +78,7 @@ fun SettingsScreen(
 
 @Composable
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Text(title, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
+    Text(Tr(title), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardColor), content = content)
     Spacer(Modifier.height(18.dp))
 }
@@ -97,5 +96,22 @@ private fun Action(title: String, note: String, onClick: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(14.dp)) {
         Text(title, color = Color.White, fontSize = 15.sp)
         Text(note, color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun Dropdown(title: String, value: String, options: List<String>, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable { open = true }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Box {
+            Text("$value  \u25BE", color = Color.White, fontSize = 13.sp,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(ChipColor).padding(horizontal = 12.dp, vertical = 8.dp))
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.background(ChipColor).heightIn(max = 340.dp)) {
+                options.forEachIndexed { i, option ->
+                    DropdownMenuItem(text = { Text(option, color = Color.White) }, onClick = { open = false; onPick(i) })
+                }
+            }
+        }
     }
 }

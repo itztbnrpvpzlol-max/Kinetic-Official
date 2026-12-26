@@ -34,7 +34,7 @@ internal fun AboutPanel(onClose: () -> Unit) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(CardColor).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
                     KIcon(IconKind.BACK, Color.White, Modifier.size(20.dp))
                 }
-                Text("About", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp))
+                Text(Tr("About"), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp))
             }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(28.dp))

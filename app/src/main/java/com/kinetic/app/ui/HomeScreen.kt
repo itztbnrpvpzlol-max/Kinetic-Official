@@ -151,7 +151,7 @@ fun HomeScreen(
                 Spacer(Modifier.height(27.dp))
                 HomeHero(Modifier.fillMaxWidth().height(168.dp))
                 Spacer(Modifier.height(20.dp))
-                Text("Compositions", color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text(Tr("Compositions"), color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(17.dp))
                 if (projects.isEmpty()) {
                     Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {

@@ -92,8 +92,8 @@ private fun Group(title: String, entries: List<Entry>, onSelect: (String) -> Uni
                     else KIcon(e.icon, Color.Black, Modifier.size(20.dp))
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(e.id, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Text(e.subtitle, color = Muted, fontSize = 11.sp)
+                    Text(Tr(e.id), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    if (Tr.code == "en") Text(e.subtitle, color = Muted, fontSize = 11.sp)
                 }
                 Icon(Icons.Filled.KeyboardArrowRight, null, tint = Muted, modifier = Modifier.size(20.dp))
             }
