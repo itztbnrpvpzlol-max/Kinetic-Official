@@ -85,6 +85,8 @@ fun HomeScreen(
     var profileOpen by remember { mutableStateOf(false) }
     var communityOpen by remember { mutableStateOf(false) }
     var adminOpen by remember { mutableStateOf(false) }
+    var toolsOpen by remember { mutableStateOf(false) }
+    var toolDetail by remember { mutableStateOf(false) }
     var isAdmin by remember { mutableStateOf(false) }
     LaunchedEffect(authToken) { if (authToken.isNotBlank()) { Thread { val allowed = com.kinetic.app.data.AdminApi().isAdmin(authToken); android.os.Handler(android.os.Looper.getMainLooper()).post { isAdmin = allowed } }.apply { name = "KineticAdminCheck"; start() } } }
     var showMenu by remember { mutableStateOf(false) }
@@ -118,7 +120,7 @@ fun HomeScreen(
         onConfirm = { showNewComp = false; onNewComposition(it) },
         onDismiss = { showNewComp = false }
     )
-    BackHandler(enabled = profileOpen || communityOpen) { profileOpen = false; communityOpen = false }
+    BackHandler(enabled = profileOpen || communityOpen || toolsOpen) { profileOpen = false; communityOpen = false; toolsOpen = false }
     if (showMenu) BackHandler { showMenu = false }
     social.name = username
     social.pages.forEachIndexed { index, name ->
@@ -128,22 +130,6 @@ fun HomeScreen(
     }
     if (infoDialog == "About") AboutPanel(onClose = { infoDialog = null })
     else if (infoDialog == "Performance") PerformancePanel(appSettings, onClose = { infoDialog = null })
-    else if (infoDialog == "Tools") ToolsScreen(onClose = { infoDialog = null }) { section ->
-        infoDialog = null
-        when (section) {
-            "Profile" -> { profileOpen = true; communityOpen = false }
-            "Community" -> { profileOpen = false; communityOpen = true }
-            else -> infoDialog = section
-        }
-    }
-    else if (infoDialog == "Templates") TemplatesScreen(onClose = { infoDialog = null }, onSection = { section ->
-        infoDialog = null
-        when (section) {
-            "Profile" -> { profileOpen = true; communityOpen = false }
-            "Community" -> { profileOpen = false; communityOpen = true }
-            else -> infoDialog = section
-        }
-    })
     else if (infoDialog != null) androidx.compose.material3.AlertDialog(
         onDismissRequest = { infoDialog = null },
         title = { Text(infoDialog!!, color = HomeWhite) },
@@ -201,16 +187,25 @@ fun HomeScreen(
             CommunityScreen(authToken, username, projects, onOpenCloudProject, onClose = { communityOpen = false })
         }
 
+        AnimatedVisibility(visible = toolsOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
+            ToolsScreen(onDetail = { toolDetail = it })
+        }
+
         AnimatedVisibility(visible = adminOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
             AdminPanelScreen(authToken, onClose = { adminOpen = false })
         }
 
-        HomeDock(
+        if (!(toolsOpen && toolDetail)) HomeDock(
             modifier = Modifier.align(Alignment.BottomCenter),
-            profileOpen = profileOpen || communityOpen || adminOpen,
-            onHome = { profileOpen = false; communityOpen = false; adminOpen = false },
+            profileOpen = profileOpen || communityOpen || toolsOpen || adminOpen,
+            onHome = { profileOpen = false; communityOpen = false; toolsOpen = false; adminOpen = false },
             onNewComposition = { showNewComp = true },
-            onSection = { adminOpen = false; when (it) { "Profile" -> { profileOpen = true; communityOpen = false }; "Community" -> { profileOpen = false; communityOpen = true }; else -> infoDialog = it } }
+            onSection = {
+                adminOpen = false
+                profileOpen = it == "Profile"
+                communityOpen = it == "Community"
+                toolsOpen = it == "Tools"
+            }
         )
 
         if (showMenu) {
@@ -367,8 +362,7 @@ internal fun HomeDock(
             DockItem("Community", DockIcon.COMMUNITY, Modifier.weight(1f)) { onSection("Community") }
             DockItem("Tools", DockIcon.TOOLS, Modifier.weight(1f)) { onSection("Tools") }
             Spacer(Modifier.width(66.dp))
-            DockItem("Templates", DockIcon.TEMPLATES, Modifier.weight(1f)) { onSection("Templates") }
-            DockItem("Profile", DockIcon.PROFILE, Modifier.weight(1f)) { onSection("Profile") }
+            DockItem("Profile", DockIcon.PROFILE, Modifier.weight(2f)) { onSection("Profile") }
         }
         Box(
             Modifier.align(Alignment.TopCenter).offset(y = (-1).dp).size(66.dp)
@@ -381,7 +375,7 @@ internal fun HomeDock(
     }
 }
 
-private enum class DockIcon { PROFILE, COMMUNITY, TOOLS, TEMPLATES }
+private enum class DockIcon { PROFILE, COMMUNITY, TOOLS }
 
 @Composable
 private fun DockGlyph(icon: DockIcon, tint: Color, modifier: Modifier = Modifier) {
@@ -418,21 +412,6 @@ private fun DockGlyph(icon: DockIcon, tint: Color, modifier: Modifier = Modifier
                 }
                 drawPath(leftBody, tint, style = stroke)
                 drawPath(rightBody, tint, style = stroke)
-            }
-            DockIcon.TEMPLATES -> {
-                val cell = size.minDimension * 0.13f
-                val gap = size.minDimension * 0.09f
-                val total = cell * 3f + gap * 2f
-                val left = (size.width - total) / 2f
-                val top = (size.height - total) / 2f
-                for (row in 0 until 3) for (col in 0 until 3) {
-                    drawRoundRect(
-                        tint,
-                        topLeft = androidx.compose.ui.geometry.Offset(left + col * (cell + gap), top + row * (cell + gap)),
-                        size = androidx.compose.ui.geometry.Size(cell, cell),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(cell * 0.18f)
-                    )
-                }
             }
             DockIcon.TOOLS -> {
                 val radius = size.minDimension * 0.34f

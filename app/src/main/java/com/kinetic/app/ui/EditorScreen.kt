@@ -1440,7 +1440,6 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
                 MaskingPanel(editor, layer, maskTool, onMaskToolChange, rotoForeground, onRotoForegroundChange)
             }
             "Effects" -> {
-                TemplateBar(editor, layer)
                 EffectControlsPanel(editor, layer, onOpenEffects)
             }
             "Camera" -> CameraControls(editor, layer)

@@ -1,6 +1,0 @@
-CREATE TABLE IF NOT EXISTS effect_templates (
-  id BIGSERIAL PRIMARY KEY,
-  title TEXT NOT NULL,
-  effects JSONB NOT NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
