@@ -195,33 +195,9 @@ fun HomeScreen(
         )
 
         if (showMenu) {
-            Box(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = .52f))
-                    .clickable { showMenu = false }
-            )
-            Column(
-                Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(285.dp)
-                    .background(HomeNavy).statusBarsPadding().navigationBarsPadding()
-                    .padding(horizontal = 22.dp, vertical = 24.dp)
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Menu", color = HomeWhite, fontSize = 23.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f))
-                    KIcon(IconKind.CLOSE, HomeMuted, Modifier.size(23.dp).clickable { showMenu = false })
-                }
-                Spacer(Modifier.height(28.dp))
-                (listOf("Account", "Performance", "Settings", "About") + if (isAdmin) listOf("Admin panel") else emptyList()).forEach { item ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                showMenu = false
-                                if (item == "Settings") onOpenSettings() else if (item == "Admin panel") adminOpen = true else infoDialog = item
-                            }.padding(horizontal = 12.dp, vertical = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(item, color = HomeWhite, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
+            HomeMenu(username, accountAvatarUrl, isAdmin, onDismiss = { showMenu = false }) { item ->
+                showMenu = false
+                if (item == "Settings") onOpenSettings() else if (item == "Admin panel") adminOpen = true else infoDialog = item
             }
         }
     }
