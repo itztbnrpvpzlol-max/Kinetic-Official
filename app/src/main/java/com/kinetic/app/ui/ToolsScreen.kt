@@ -144,7 +144,7 @@ internal fun TemplateBar(editor: com.kinetic.app.model.EditorState, layer: com.k
     var isAdmin by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         val token = com.kinetic.app.data.AuthSessionStore(context).read() ?: return@LaunchedEffect
-        isAdmin = withContext(Dispatchers.IO) { runCatching { com.kinetic.app.data.AdminApi.isAdmin(token) }.getOrDefault(false) }
+        isAdmin = withContext(Dispatchers.IO) { runCatching { com.kinetic.app.data.AdminApi().isAdmin(token) }.getOrDefault(false) }
     }
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable fun Button(label: String, onClick: () -> Unit) {
