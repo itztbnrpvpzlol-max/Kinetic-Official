@@ -5,7 +5,7 @@ from PIL import Image
 tool, src, out = sys.argv[1:4]
 video = out.endswith(".mp4")
 MODELS = os.path.join(os.environ.get("TOOLS_DIR", "/var/lib/kinetic-tools"), "models")
-LIMIT = ["-t", "10"]                      # CPU server: first 10 seconds only
+LIMIT = ["-t", "60"]                      # CPU server: first 60 seconds only
 FIT = "scale='min(1280,iw)':-2"
 
 def ffmpeg(*a):
@@ -45,7 +45,7 @@ if tool == "slowmo":
 elif not video:
     processor()(Image.open(src).convert("RGB")).save(out)
 else:
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory(dir=os.path.dirname(out)) as d:
         ffmpeg(*LIMIT, "-i", src, "-vf", "fps=30," + FIT, f"{d}/%05d.png")
         run = processor()
         for f in sorted(glob.glob(f"{d}/*.png")):

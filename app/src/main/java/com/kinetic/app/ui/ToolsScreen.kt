@@ -104,7 +104,7 @@ internal fun ToolsScreen(onClose: () -> Unit) {
                 }
             }
         }
-        Text("Runs on the Kinetic server. Videos are limited to 10 seconds and 60 MB. Keep this page open until it finishes.",
+        Text("Runs on the Kinetic server. Videos are limited to 1 minute and 100 MB. Keep this page open until it finishes.",
             color = ToolMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
     }
 }

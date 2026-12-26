@@ -26,13 +26,13 @@ module.exports = (app, pool, authenticate) => {
   const jobs = new Map(), queue = [];
   let busy = false;
   fs.mkdirSync(jobsDir, { recursive: true });
-  const upload = multer({ dest: jobsDir, limits: { fileSize: 60 * 1024 * 1024, files: 1 } });
+  const upload = multer({ dest: jobsDir, limits: { fileSize: 100 * 1024 * 1024, files: 1 } });
 
   function pump() {
     if (busy || !queue.length) return;
     const job = queue.shift();
     busy = true; job.status = "working";
-    execFile(python, [script, job.tool, job.input, job.output], { timeout: 45 * 60 * 1000, env: { ...process.env, TOOLS_DIR: root, HF_HOME: path.join(root, "hf") } }, (err, _out, stderr) => {
+    execFile("nice", ["-n", "19", python, script, job.tool, job.input, job.output], { timeout: 6 * 3600 * 1000, env: { ...process.env, TOOLS_DIR: root, HF_HOME: path.join(root, "hf") } }, (err, _out, stderr) => {
       job.status = err ? "failed" : "done";
       if (err) { job.error = String(stderr).trim().split("\n").pop() || "Processing failed."; console.error(stderr); }
       fs.rm(job.input, { force: true }, () => {});
@@ -41,7 +41,7 @@ module.exports = (app, pool, authenticate) => {
     });
   }
   app.post("/v1/tools/:tool", authenticate, (req, res, next) => upload.single("file")(req, res, (error) => {
-    if (error) return res.status(400).json({ error: "Files must be 60 MB or smaller." });
+    if (error) return res.status(400).json({ error: "Files must be 100 MB or smaller." });
     if (!req.file) return res.status(400).json({ error: "Choose a photo or video." });
     const reject = (code, message) => { fs.rm(req.file.path, { force: true }, () => {}); res.status(code).json({ error: message }); };
     const video = req.file.mimetype.startsWith("video/");

@@ -45,7 +45,8 @@ object ToolsApi {
         val id = job.getString("id")
         while (true) {
             kotlinx.coroutines.delay(3000)
-            val state = open(context, "/v1/tools/jobs/$id").json()
+            val state = try { open(context, "/v1/tools/jobs/$id").json() }
+                catch (e: java.io.IOException) { status("Reconnecting\u2026"); continue }
             when (state.getString("status")) {
                 "done" -> break
                 "failed" -> error(state.optString("error", "Processing failed."))
