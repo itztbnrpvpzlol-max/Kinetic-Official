@@ -77,7 +77,7 @@ fun CommunityScreen(token: String, username: String, projects: List<ProjectStore
         }.apply { name = "KineticCommunityFeed"; start() }
     }
     LaunchedEffect(Unit) { refresh() }
-    val mediaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val mediaPicker = rememberKineticPicker { uri ->
         if (uri != null && !mediaSending) {
             mediaSending = true
             Thread {

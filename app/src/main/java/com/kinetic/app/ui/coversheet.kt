@@ -41,7 +41,7 @@ fun coversheet(project: ProjectStore.ProjectInfo, onclose: () -> Unit) {
         current = withContext(Dispatchers.IO) { covers.load(context, project.id) }
             ?: ProjectThumbnailRenderer.render(context, project.id, edge = 640)
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val picker = rememberKineticPicker { uri ->
         if (uri != null) scope.launch {
             busy = true
             withContext(Dispatchers.IO) { covers.pick(context, project.id, uri) }

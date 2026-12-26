@@ -1,9 +1,6 @@
 package com.kinetic.app.ui
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -74,7 +71,7 @@ internal fun ToolsScreen(onClose: () -> Unit, onSection: (String) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val running = job?.isActive == true
     LaunchedEffect(running) { seconds = 0; while (running) { kotlinx.coroutines.delay(1000); seconds++ } }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+    val picker = rememberKineticPicker { uri: Uri? ->
         val current = tool
         if (uri != null && current != null) {
             error = null; result = null; stage = "Preparing\u2026"
@@ -151,9 +148,8 @@ internal fun ToolsScreen(onClose: () -> Unit, onSection: (String) -> Unit) {
                     }
                 }
                 Text("Videos up to 1 minute and 100 MB. Long videos can take hours.", color = ToolMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 16.dp))
-                WideButton(if (current.id == "slowmo") "Choose video" else "Choose photo or video", Color.White, Color.Black) {
-                    val kind = if (current.id == "slowmo") ActivityResultContracts.PickVisualMedia.VideoOnly else ActivityResultContracts.PickVisualMedia.ImageAndVideo
-                    picker.launch(PickVisualMediaRequest(kind))
+                WideButton("Choose photo or video", Color.White, Color.Black) {
+                    picker.launch("*/*")
                 }
             }
         }
@@ -312,7 +308,7 @@ internal fun TemplateBar(editor: com.kinetic.app.model.EditorState, layer: com.k
     var featured by remember { mutableStateOf(false) }
     var thumb by remember { mutableStateOf<Uri?>(null) }
     var isAdmin by remember { mutableStateOf(false) }
-    val pickThumb = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) thumb = it }
+    val pickThumb = rememberKineticPicker { if (it != null) thumb = it }
     LaunchedEffect(Unit) { isAdmin = isKineticAdmin(context) }
     LaunchedEffect(posting) {
         if (posting) runCatching { withContext(Dispatchers.IO) { ToolsApi.templates(context) } }.onSuccess { categories = it.categories }
@@ -341,7 +337,7 @@ internal fun TemplateBar(editor: com.kinetic.app.model.EditorState, layer: com.k
                     categories.forEach { c -> Pill(c, category == c) { category = c } }
                 }
                 Pill(if (thumb == null) "Choose thumbnail" else "Thumbnail chosen \u2713", false) {
-                    pickThumb.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    pickThumb.launch("image/*")
                 }
                 Pill(if (featured) "Featured \u2713" else "Feature it", featured) { featured = !featured }
             }

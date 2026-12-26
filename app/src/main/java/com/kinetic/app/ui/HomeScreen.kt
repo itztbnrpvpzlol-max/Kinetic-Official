@@ -515,7 +515,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
  var connectionTitle by remember { mutableStateOf<String?>(null) }
  var connections by remember { mutableStateOf<List<CommunityAccount>>(emptyList()) }
  val api = remember { KineticAuthApi() }
- val imagePicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+ val imagePicker = rememberKineticPicker { uri ->
   if (uri != null && !uploading) {
    uploading = true
    val kind = if (pickingBanner) "banner" else "avatar"
