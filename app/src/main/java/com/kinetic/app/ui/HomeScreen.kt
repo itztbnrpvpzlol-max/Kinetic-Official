@@ -128,7 +128,14 @@ fun HomeScreen(
     }
     if (infoDialog == "About") AboutPanel(onClose = { infoDialog = null })
     else if (infoDialog == "Performance") PerformancePanel(appSettings, onClose = { infoDialog = null })
-    else if (infoDialog == "Tools") ToolsScreen(onClose = { infoDialog = null })
+    else if (infoDialog == "Tools") ToolsScreen(onClose = { infoDialog = null }) { section ->
+        infoDialog = null
+        when (section) {
+            "Profile" -> { profileOpen = true; communityOpen = false }
+            "Community" -> { profileOpen = false; communityOpen = true }
+            else -> infoDialog = section
+        }
+    }
     else if (infoDialog == "Templates") TemplatesScreen(onClose = { infoDialog = null })
     else if (infoDialog != null) androidx.compose.material3.AlertDialog(
         onDismissRequest = { infoDialog = null },
@@ -336,7 +343,7 @@ private fun ProjectCardThumbnail(project: ProjectStore.ProjectInfo, modifier: Mo
 }
 
 @Composable
-private fun HomeDock(
+internal fun HomeDock(
     modifier: Modifier = Modifier,
     profileOpen: Boolean,
     onHome: () -> Unit,

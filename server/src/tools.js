@@ -32,7 +32,7 @@ module.exports = (app, pool, authenticate) => {
     if (busy || !queue.length) return;
     const job = queue.shift();
     busy = true; job.status = "working";
-    execFile("nice", ["-n", "19", python, script, job.tool, job.input, job.output], { timeout: 6 * 3600 * 1000, env: { ...process.env, TOOLS_DIR: root, HF_HOME: path.join(root, "hf") } }, (err, _out, stderr) => {
+    execFile("nice", ["-n", "19", python, script, job.tool, job.input, job.output, job.option], { timeout: 6 * 3600 * 1000, env: { ...process.env, TOOLS_DIR: root, HF_HOME: path.join(root, "hf") } }, (err, _out, stderr) => {
       job.status = err ? "failed" : "done";
       if (err) { job.error = String(stderr).trim().split("\n").pop() || "Processing failed."; console.error(stderr); }
       fs.rm(job.input, { force: true }, () => {});
@@ -50,7 +50,7 @@ module.exports = (app, pool, authenticate) => {
     if (!video && req.params.tool === "slowmo") return reject(400, "Slow motion needs a video.");
     if ([...jobs.values()].some((j) => j.user === req.user.id && (j.status === "queued" || j.status === "working"))) return reject(429, "You already have a job running.");
     const id = crypto.randomUUID(), ext = video ? "mp4" : "png";
-    const job = { id, user: req.user.id, tool: req.params.tool, input: req.file.path, output: path.join(jobsDir, id + "." + ext), ext, status: "queued" };
+    const job = { id, user: req.user.id, tool: req.params.tool, input: req.file.path, output: path.join(jobsDir, id + "." + ext), ext, option: ["2x", "4x", "green", "black", "white", "normal", "inverted"].includes(req.body.option) ? req.body.option : "", status: "queued" };
     jobs.set(id, job); queue.push(job); pump();
     res.status(202).json({ id, ext });
   }));

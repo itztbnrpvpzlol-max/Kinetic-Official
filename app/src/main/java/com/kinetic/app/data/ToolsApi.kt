@@ -28,7 +28,7 @@ object ToolsApi {
     }
 
     /** Uploads [uri], waits for the server to finish and returns the downloaded result. */
-    suspend fun run(context: Context, tool: String, uri: Uri, status: (String) -> Unit): File {
+    suspend fun run(context: Context, tool: String, uri: Uri, option: String, status: (String) -> Unit): File {
         val type = context.contentResolver.getType(uri) ?: "video/mp4"
         val boundary = "kinetic" + System.nanoTime()
         status("Uploading\u2026")
@@ -36,6 +36,7 @@ object ToolsApi {
             requestMethod = "POST"; doOutput = true; setChunkedStreamingMode(64 * 1024)
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
             outputStream.use { out ->
+                out.write("--$boundary\r\nContent-Disposition: form-data; name=\"option\"\r\n\r\n$option\r\n".toByteArray())
                 out.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"input\"\r\nContent-Type: $type\r\n\r\n".toByteArray())
                 context.contentResolver.openInputStream(uri)!!.use { it.copyTo(out) }
                 out.write("\r\n--$boundary--\r\n".toByteArray())

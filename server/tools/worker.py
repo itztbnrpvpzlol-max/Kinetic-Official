@@ -1,8 +1,11 @@
 """usage: worker.py TOOL INPUT OUTPUT  (.png output = photo, .mp4 output = video)"""
 import glob, os, subprocess, sys, tempfile
-from PIL import Image
+from PIL import Image, ImageOps
 
 tool, src, out = sys.argv[1:4]
+option = sys.argv[4] if len(sys.argv) > 4 else ""
+# pymatting (used by rembg) needs a writable numba cache; site-packages is read-only under systemd.
+os.environ.setdefault("NUMBA_CACHE_DIR", os.path.join(os.environ.get("TOOLS_DIR", "/var/lib/kinetic-tools"), "numba"))
 video = out.endswith(".mp4")
 MODELS = os.path.join(os.environ.get("TOOLS_DIR", "/var/lib/kinetic-tools"), "models")
 LIMIT = ["-t", "60"]                      # CPU server: first 60 seconds only
@@ -19,13 +22,17 @@ def processor():
             rgba = remove(im, session=session)
             if not video:
                 return rgba
-            green = Image.new("RGBA", rgba.size, (0, 255, 0, 255))  # MP4 has no transparency
+            color = {"black": (0, 0, 0, 255), "white": (255, 255, 255, 255)}.get(option, (0, 255, 0, 255))
+            green = Image.new("RGBA", rgba.size, color)  # MP4 has no transparency
             return Image.alpha_composite(green, rgba).convert("RGB")
         return cut
     if tool == "depth":
         from transformers import pipeline
         depth = pipeline("depth-estimation", model="depth-anything/Depth-Anything-V2-Small-hf")
-        return lambda im: depth(im)["depth"].convert("RGB")
+        def map_depth(im):
+            d = depth(im)["depth"].convert("RGB")
+            return ImageOps.invert(d) if option == "inverted" else d
+        return map_depth
     import numpy as np, torch
     from spandrel import ModelLoader
     name = "realesr-animevideov3.pth" if tool == "anime-upscale" else "realesr-general-x4v3.pth"
@@ -36,11 +43,13 @@ def processor():
         with torch.inference_mode():
             y = model(x)[0].clamp(0, 1).permute(1, 2, 0).numpy()
         big = Image.fromarray((y * 255).round().astype("uint8"))
-        return big.resize((im.width * 2 // 2 * 2, im.height * 2 // 2 * 2), Image.LANCZOS)
+        k = 4 if option == "4x" else 2
+        return big.resize((im.width * k // 2 * 2, im.height * k // 2 * 2), Image.LANCZOS)
     return upscale
 
 if tool == "slowmo":
-    ffmpeg(*LIMIT, "-i", src, "-vf", FIT + ",minterpolate=fps=120:mi_mode=mci:mc_mode=aobmc:vsbmc=1,setpts=4*PTS,fps=30",
+    k = 2 if option == "2x" else 4
+    ffmpeg(*LIMIT, "-i", src, "-vf", FIT + f",minterpolate=fps={30 * k}:mi_mode=mci:mc_mode=aobmc:vsbmc=1,setpts={k}*PTS,fps=30",
            "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", out)
 elif not video:
     processor()(Image.open(src).convert("RGB")).save(out)
