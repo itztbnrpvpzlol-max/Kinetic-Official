@@ -23,6 +23,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.kinetic.app.data.AppSettings
 import com.kinetic.app.data.PerfPrefs
 import com.kinetic.app.data.SmartFrameCache
+import kotlinx.coroutines.launch
 
 private val CardColor = Color(0xFF141414)
 private val Chip = Color(0xFF242424)
@@ -33,6 +34,7 @@ internal fun PerformancePanel(settings: AppSettings, onClose: () -> Unit) {
     val context = LocalContext.current
     remember { PerfPrefs.load(context); true }
     var cleared by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -51,7 +53,10 @@ internal fun PerformancePanel(settings: AppSettings, onClose: () -> Unit) {
                 Card("Video frame cache", "Larger scrubs more smoothly and uses more memory.") {
                     Choices(listOf("Small", "Normal", "Large"), PerfPrefs.cache) { PerfPrefs.updateCache(it) }
                     Spacer(Modifier.height(8.dp))
-                    Choices(listOf(if (cleared) "Cache cleared \u2713" else "Clear cache"), -1) { SmartFrameCache.clear(); cleared = true }
+                    Choices(listOf(if (cleared) "Cache cleared \u2713" else "Clear cache"), -1) {
+                        SmartFrameCache.clear()
+                        scope.launch { com.kinetic.app.data.MediaLoader.clearPersistentPreviewCache(context); cleared = true }
+                    }
                 }
                 Card("Preview diagnostics", "Show rendering details over the preview.") {
                     Switch(checked = settings.showPreviewDiagnostics, onCheckedChange = { settings.updateShowPreviewDiagnostics(it) })

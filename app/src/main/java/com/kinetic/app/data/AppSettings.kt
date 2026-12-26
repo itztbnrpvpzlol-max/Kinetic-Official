@@ -11,6 +11,8 @@ import kotlin.math.roundToInt
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("kinetic_prefs", Context.MODE_PRIVATE)
     companion object {
+        val ACCENTS = listOf("Kinetic" to 0xFF347FF0, "Purple" to 0xFF8B5CF6, "Red" to 0xFFE5484D,
+            "Orange" to 0xFFF76B15, "Green" to 0xFF2EAD6B, "Pink" to 0xFFE93D82)
         val PREVIEW_QUALITIES = listOf("Auto", "Full", "Half", "Quarter")
         val INTERFACE_SIZES = listOf(
             "Smaller (70%)" to 0.70f,
@@ -26,6 +28,10 @@ class AppSettings(context: Context) {
     var previewQualityIndex by mutableIntStateOf(prefs.getInt("previewQualityIndex", 0).coerceIn(0, 3)); private set
     var showPreviewDiagnostics by mutableStateOf(prefs.getBoolean("showPreviewDiagnostics", false)); private set
     var interfaceScale by mutableStateOf(prefs.getFloat("interfaceScale", 1f).coerceIn(0.70f, 1.30f)); private set
+    var accentIndex by mutableIntStateOf(prefs.getInt("accent", 0).coerceIn(0, ACCENTS.lastIndex)); private set
+    init { applyAccent() }
+    private fun applyAccent() { com.kinetic.app.ui.KColors.Accent = androidx.compose.ui.graphics.Color(ACCENTS[accentIndex].second) }
+    fun updateAccent(i: Int) { accentIndex = i.coerceIn(0, ACCENTS.lastIndex); prefs.edit().putInt("accent", accentIndex).apply(); applyAccent() }
     private fun loadComp(): CompSettings {
         val oldFps = listOf(24, 30, 60).getOrElse(prefs.getInt("frameRate", 1)) { 30 }
         val oldLength = listOf(5, 10, 30, 60).getOrElse(prefs.getInt("compLength", 0)) { 5 }

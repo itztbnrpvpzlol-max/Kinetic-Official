@@ -1,5 +1,7 @@
 package com.kinetic.app.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import com.kinetic.app.R
 
 import androidx.compose.material3.LocalTextStyle
@@ -25,10 +27,10 @@ object KColors {
     val Dim = Color(0xFF7A808B)
     val Clip = Color(0xFF2F7F82)
     val ClipText = Color(0xFFE9F6F6)
-    val Accent = Color(0xFF347FF0)
+    var Accent by androidx.compose.runtime.mutableStateOf(Color(0xFF347FF0))
     val Row = Color(0xFF141414)
     val RowSel = Color(0xFF1C2D4E)
-    val Fab = Color(0xFF347FF0)
+    val Fab: Color get() = Accent
     val Danger = Color(0xFFD98A8A)
 }
 
