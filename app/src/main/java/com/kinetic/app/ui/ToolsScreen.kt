@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -182,28 +183,120 @@ private fun saveResult(context: android.content.Context, file: java.io.File, too
     }
 }
 
-/** Template list. With [onApply] it applies to a layer; without, it's the home browser. */
+/** Loops between the plain thumbnail and frames with the template's effects applied. */
 @Composable
-internal fun TemplatesScreen(onClose: () -> Unit, onApply: ((ToolsApi.Template) -> Unit)? = null) {
-    val context = LocalContext.current
-    var items by remember { mutableStateOf<List<ToolsApi.Template>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) {
-        runCatching { withContext(Dispatchers.IO) { ToolsApi.templates(context) } }
-            .onSuccess { items = it }.onFailure { error = it.message ?: "Could not load templates." }
-    }
-    HomePage("Templates", onClose) {
-        val list = items
-        if (list == null || list.isEmpty()) Text(error ?: if (list == null) "Loading\u2026" else "No templates yet.", color = ToolMuted, fontSize = 13.sp)
-        else list.forEach { t ->
-            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).background(ToolCard)
-                .clickable(enabled = onApply != null) { onApply?.invoke(t); onClose() }.padding(14.dp)) {
-                Text(t.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text(t.effects.joinToString(" \u00B7 ") { it.name }, color = ToolMuted, fontSize = 12.sp)
+private fun TemplatePreview(t: ToolsApi.Template, modifier: Modifier) {
+    val source = t.thumb
+    val frames by produceState(emptyList<android.graphics.Bitmap>(), t) {
+        if (source != null) value = withContext(Dispatchers.Default) {
+            (0 until 8).mapNotNull { i ->
+                runCatching {
+                    com.kinetic.app.engine.EffectStackRunner.processBitmap(source.copy(android.graphics.Bitmap.Config.ARGB_8888, false), t.effects,
+                        i * .25f, i * .25f, 30f, source.width.toFloat(), source.height.toFloat(), cacheResult = false)
+                }.getOrNull()
             }
         }
-        if (onApply == null) Text("To use one, select a layer, open Effects and tap Templates.", color = ToolMuted, fontSize = 12.sp)
     }
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(125); tick++ } }
+    // Effects fade in, run, then fade out, so static effects visibly do something too.
+    val phase = tick % 24
+    val strength by androidx.compose.animation.core.animateFloatAsState(if (phase < 18) 1f else 0f, androidx.compose.animation.core.tween(400), label = "fx")
+    Box(modifier.background(Color(0xFF1E1E1E))) {
+        if (source != null) androidx.compose.foundation.Image(source.asImageBitmap(), t.title, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        if (frames.isNotEmpty()) androidx.compose.foundation.Image(frames[tick % frames.size].asImageBitmap(), null, Modifier.fillMaxSize(),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop, alpha = strength)
+    }
+}
+
+/** Template browser. With [onApply] it applies to a layer; from home it shows the dock. */
+@Composable
+internal fun TemplatesScreen(onClose: () -> Unit, onApply: ((ToolsApi.Template) -> Unit)? = null, onSection: ((String) -> Unit)? = null) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var catalog by remember { mutableStateOf<ToolsApi.Catalog?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var category by remember { mutableStateOf("") }
+    var admin by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(reload) {
+        runCatching { withContext(Dispatchers.IO) { ToolsApi.templates(context) } }
+            .onSuccess { catalog = it }.onFailure { error = it.message ?: "Could not load templates." }
+    }
+    LaunchedEffect(Unit) { admin = isKineticAdmin(context) }
+    HomePage("Templates", onClose, dock = {
+        if (onSection != null) HomeDock(profileOpen = true, onHome = onClose, onNewComposition = onClose, onSection = { if (it != "Templates") onSection(it) })
+    }) {
+        val data = catalog
+        if (data == null) { Text(error ?: "Loading\u2026", color = ToolMuted, fontSize = 13.sp); return@HomePage }
+        val featured = data.templates.filter { it.featured }.ifEmpty { data.templates.take(5) }
+        if (featured.isNotEmpty()) {
+            val pager = androidx.compose.foundation.pager.rememberPagerState { featured.size }
+            LaunchedEffect(pager.settledPage, featured.size) {
+                kotlinx.coroutines.delay(4000)
+                if (featured.size > 1) pager.animateScrollToPage((pager.settledPage + 1) % featured.size)
+            }
+            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(20.dp))) { page ->
+                val t = featured[page]
+                Box(Modifier.fillMaxSize().clickable(enabled = onApply != null) { onApply?.invoke(t); onClose() }) {
+                    TemplatePreview(t, Modifier.fillMaxSize())
+                    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = .55f)).padding(14.dp)) {
+                        Text("FEATURED", color = KColors.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(t.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (listOf("") + data.categories).forEach { c -> Pill(c.ifEmpty { "All" }, category == c) { category = c } }
+            if (admin) Pill("+ Category", false) { adding = true }
+        }
+        val shown = data.templates.filter { category.isEmpty() || it.category == category }
+        if (shown.isEmpty()) Text("No templates yet.", color = ToolMuted, fontSize = 13.sp)
+        shown.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { t ->
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(ToolCard)
+                        .clickable(enabled = onApply != null) { onApply?.invoke(t); onClose() }) {
+                        TemplatePreview(t, Modifier.fillMaxWidth().height(120.dp))
+                        Text(t.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 10.dp, top = 8.dp))
+                        Text(t.effects.joinToString(" \u00B7 ") { it.name }, color = ToolMuted, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp))
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+        if (onApply == null) Text("To use one, select a layer, open Effects and tap Templates.", color = ToolMuted, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+    }
+    if (adding) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { adding = false },
+        title = { Text("New category") },
+        text = { androidx.compose.material3.OutlinedTextField(newName, { newName = it.take(24) }, singleLine = true) },
+        confirmButton = {
+            androidx.compose.material3.TextButton(enabled = newName.isNotBlank(), onClick = {
+                adding = false
+                scope.launch {
+                    runCatching { withContext(Dispatchers.IO) { ToolsApi.addCategory(context, newName) } }
+                        .onSuccess { newName = ""; reload++ }
+                        .onFailure { android.widget.Toast.makeText(context, it.message, android.widget.Toast.LENGTH_LONG).show() }
+                }
+            }) { Text("Add") }
+        }
+    )
+}
+
+@Composable
+private fun Pill(label: String, on: Boolean, onClick: () -> Unit) {
+    Box(Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(if (on) Color.White else ToolCard).clickable(onClick = onClick).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        Text(label, color = if (on) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+private suspend fun isKineticAdmin(context: android.content.Context): Boolean {
+    val token = com.kinetic.app.data.AuthSessionStore(context).read() ?: return false
+    return withContext(Dispatchers.IO) { runCatching { com.kinetic.app.data.AdminApi().isAdmin(token) }.getOrDefault(false) }
 }
 
 /** Buttons above the effect controls. Posting is checked again on the server. */
@@ -212,12 +305,17 @@ internal fun TemplateBar(editor: com.kinetic.app.model.EditorState, layer: com.k
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var browsing by remember { mutableStateOf(false) }
-    var naming by remember { mutableStateOf(false) }
+    var posting by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("") }
+    var categories by remember { mutableStateOf(emptyList<String>()) }
+    var featured by remember { mutableStateOf(false) }
+    var thumb by remember { mutableStateOf<Uri?>(null) }
     var isAdmin by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        val token = com.kinetic.app.data.AuthSessionStore(context).read() ?: return@LaunchedEffect
-        isAdmin = withContext(Dispatchers.IO) { runCatching { com.kinetic.app.data.AdminApi().isAdmin(token) }.getOrDefault(false) }
+    val pickThumb = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { if (it != null) thumb = it }
+    LaunchedEffect(Unit) { isAdmin = isKineticAdmin(context) }
+    LaunchedEffect(posting) {
+        if (posting) runCatching { withContext(Dispatchers.IO) { ToolsApi.templates(context) } }.onSuccess { categories = it.categories }
     }
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable fun Button(label: String, onClick: () -> Unit) {
@@ -226,22 +324,34 @@ internal fun TemplateBar(editor: com.kinetic.app.model.EditorState, layer: com.k
             }
         }
         Button("Templates") { browsing = true }
-        if (isAdmin && layer.effectStack.isNotEmpty()) Button("Save as template") { naming = true }
+        if (isAdmin && layer.effectStack.isNotEmpty()) Button("Save as template") { posting = true }
     }
-    if (browsing) TemplatesScreen(onClose = { browsing = false }) { t ->
+    if (browsing) TemplatesScreen(onClose = { browsing = false }, onApply = { t ->
         editor.effectClipboard = t.effects
         editor.beginEdit()
         editor.pasteEffects(layer.id)
-    }
-    if (naming) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { naming = false },
-        title = { Text("Template name") },
-        text = { androidx.compose.material3.OutlinedTextField(name, { name = it.take(60) }, singleLine = true) },
+    })
+    if (posting) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { posting = false },
+        title = { Text("Post template") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.material3.OutlinedTextField(name, { name = it.take(60) }, label = { Text("Name") }, singleLine = true)
+                if (categories.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    categories.forEach { c -> Pill(c, category == c) { category = c } }
+                }
+                Pill(if (thumb == null) "Choose thumbnail" else "Thumbnail chosen \u2713", false) {
+                    pickThumb.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+                Pill(if (featured) "Featured \u2713" else "Feature it", featured) { featured = !featured }
+            }
+        },
         confirmButton = {
-            androidx.compose.material3.TextButton(enabled = name.isNotBlank(), onClick = {
-                naming = false
+            androidx.compose.material3.TextButton(enabled = name.isNotBlank() && thumb != null, onClick = {
+                val image = thumb ?: return@TextButton
+                posting = false
                 scope.launch {
-                    val message = runCatching { withContext(Dispatchers.IO) { ToolsApi.postTemplate(context, name, layer.effectStack) } }
+                    val message = runCatching { withContext(Dispatchers.IO) { ToolsApi.postTemplate(context, name, layer.effectStack, category, featured, image) } }
                         .fold({ "Template posted" }, { it.message ?: "Could not post the template" })
                     android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
                 }

@@ -18,6 +18,6 @@ chown -R kinetic:kinetic "$DATA"
 mkdir -p /etc/systemd/system/kinetic-api.service.d
 printf '[Service]\nReadWritePaths=%s\nEnvironment=TOOLS_DIR=%s\nEnvironment=U2NET_HOME=%s/models\n' "$DATA" "$DATA" "$DATA" > /etc/systemd/system/kinetic-api.service.d/tools.conf
 DB="$(grep '^DATABASE_URL=' "$APP/.env" | cut -d= -f2-)"
-psql "$DB" -v ON_ERROR_STOP=1 -f "$APP/sql/006_templates.sql"
+psql "$DB" -v ON_ERROR_STOP=1 -f "$APP/sql/006_templates.sql" -f "$APP/sql/007_template_categories.sql"
 systemctl daemon-reload && systemctl restart kinetic-api
 sleep 3; curl -fsS http://127.0.0.1:8080/health && echo && echo "Tools are installed."

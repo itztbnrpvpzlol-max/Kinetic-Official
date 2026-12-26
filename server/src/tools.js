@@ -5,14 +5,30 @@ module.exports = (app, pool, authenticate) => {
   // ---- Effect templates: anyone signed in can read, only staff can post ----
   const isStaff = async (id) => (await pool.query("SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id WHERE ur.user_id=$1 LIMIT 1", [id])).rowCount > 0;
   app.get("/v1/templates", authenticate, async (req, res, next) => {
-    try { res.json({ templates: (await pool.query("SELECT id, title, effects FROM effect_templates ORDER BY id DESC LIMIT 100")).rows }); } catch (e) { next(e); }
+    try {
+      const templates = (await pool.query("SELECT id, title, effects, category, thumb, featured FROM effect_templates ORDER BY id DESC LIMIT 100")).rows;
+      const categories = (await pool.query("SELECT name FROM template_categories ORDER BY name")).rows.map((r) => r.name);
+      res.json({ templates, categories });
+    } catch (e) { next(e); }
   });
-  app.post("/v1/templates", authenticate, express.json({ type: "application/vnd.kinetic+json", limit: "200kb" }), async (req, res, next) => {
+  const body = express.json({ type: "application/vnd.kinetic+json", limit: "600kb" });
+  app.post("/v1/templates/categories", authenticate, body, async (req, res, next) => {
+    try {
+      if (!(await isStaff(req.user.id))) return res.status(403).json({ error: "Only admins can add categories." });
+      const name = String(req.body.name || "").trim().slice(0, 24);
+      if (!name) return res.status(400).json({ error: "Enter a category name." });
+      await pool.query("INSERT INTO template_categories(name) VALUES($1) ON CONFLICT DO NOTHING", [name]);
+      res.status(201).json({ ok: true });
+    } catch (e) { next(e); }
+  });
+  app.post("/v1/templates", authenticate, body, async (req, res, next) => {
     try {
       if (!(await isStaff(req.user.id))) return res.status(403).json({ error: "Only admins can post templates." });
-      const title = String(req.body.title || "").trim().slice(0, 60), effects = req.body.effects;
+      const title = String(req.body.title || "").trim().slice(0, 60), effects = req.body.effects, thumb = String(req.body.thumb || "");
       if (!title || !Array.isArray(effects) || !effects.length) return res.status(400).json({ error: "A title and at least one effect are required." });
-      await pool.query("INSERT INTO effect_templates(title, effects) VALUES($1, $2::jsonb)", [title, JSON.stringify(effects)]);
+      if (!/^[A-Za-z0-9+/=]{100,400000}$/.test(thumb)) return res.status(400).json({ error: "Choose a thumbnail." });
+      await pool.query("INSERT INTO effect_templates(title, effects, category, thumb, featured) VALUES($1, $2::jsonb, $3, $4, $5)",
+        [title, JSON.stringify(effects), String(req.body.category || "").slice(0, 24), thumb, req.body.featured === true]);
       res.status(201).json({ ok: true });
     } catch (e) { next(e); }
   });

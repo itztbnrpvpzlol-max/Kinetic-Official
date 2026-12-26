@@ -136,7 +136,14 @@ fun HomeScreen(
             else -> infoDialog = section
         }
     }
-    else if (infoDialog == "Templates") TemplatesScreen(onClose = { infoDialog = null })
+    else if (infoDialog == "Templates") TemplatesScreen(onClose = { infoDialog = null }, onSection = { section ->
+        infoDialog = null
+        when (section) {
+            "Profile" -> { profileOpen = true; communityOpen = false }
+            "Community" -> { profileOpen = false; communityOpen = true }
+            else -> infoDialog = section
+        }
+    })
     else if (infoDialog != null) androidx.compose.material3.AlertDialog(
         onDismissRequest = { infoDialog = null },
         title = { Text(infoDialog!!, color = HomeWhite) },
