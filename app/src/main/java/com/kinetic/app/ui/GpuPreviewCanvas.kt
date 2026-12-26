@@ -216,8 +216,13 @@ fun PreviewCanvas(
     }
     val directVideo = videoLayers.singleOrNull()
         ?.takeIf {
-            !it.reverse && visibleVideoCount <= 1 &&
-            activeVisualLayers.lastOrNull()?.id == it.id && !it.maskClips &&
+            // TextureView is composited by Android outside the layer renderer, so
+            // it cannot apply layer opacity. Route opacity-edited clips through
+            // the GLES/Canvas compositor, which applies the animated alpha.
+            val opacity = it.p(PropId.OPACITY)
+            opacity.base >= 99.99f && opacity.keys.isEmpty() &&
+                !it.reverse && visibleVideoCount <= 1 &&
+                activeVisualLayers.lastOrNull()?.id == it.id && !it.maskClips &&
                 !hasEffects && !hasMotionBlur && canUseDirectSurfaceVideo(it)
         }
 
