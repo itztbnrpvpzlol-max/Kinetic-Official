@@ -474,6 +474,9 @@ private fun GpuCompositionPreviewCanvas(
         }
     }
 
+    // Fixed for the whole timeline: a rate that followed the playhead restarted decoders at every cut.
+    val decodeFps = minOf(editor.fps, if (MediaWorkers.isConstrainedDevice) 12 else 24).coerceAtLeast(1)
+
     for (layer in editor.previewLayers) {
         val uri = layer.uri
         val needsBitmap = layer.visible && (
@@ -513,7 +516,7 @@ private fun GpuCompositionPreviewCanvas(
             key(layer.id) {
                 LaunchedEffect(
                     uri, layer.type, layer.start, layer.duration, layer.visible,
-                    layer.srcOffset, layer.p(PropId.SPEED), layer.reverse, qualityScale, compositionFps
+                    layer.srcOffset, layer.p(PropId.SPEED), layer.reverse, decodeFps
                 ) {
                     val source = Uri.parse(uri)
                     if (layer.type == LayerType.IMAGE) {
@@ -524,7 +527,7 @@ private fun GpuCompositionPreviewCanvas(
                             if (layer.visible && layer.activeAt(latestTimelineTime.value)) {
                                 val bitmap = MediaLoader.bitmapFor(
                                     context, source, LayerType.IMAGE, 0f,
-                                    sampleFps = compositionFps,
+                                    sampleFps = decodeFps,
                                     maxEdge = if (MediaWorkers.isConstrainedDevice) 320 else 448
                                 )
                                 if (bitmap != null && layer.visible &&
@@ -554,12 +557,12 @@ private fun GpuCompositionPreviewCanvas(
                                 kotlinx.coroutines.delay(16L)
                                 continue
                             }
-                            val sourceTime = layer.sourceTimeAt(timelineTime, 1f / compositionFps)
-                            val requestedBucket = (sourceTime * compositionFps).toInt()
+                            val sourceTime = layer.sourceTimeAt(timelineTime, 1f / decodeFps)
+                            val requestedBucket = (sourceTime * decodeFps).toInt()
                             if (requestedBucket != lastBucket) {
                                 val frame = MediaLoader.bitmapFor(
                                     context, source, LayerType.VIDEO, sourceTime,
-                                    sampleFps = compositionFps,
+                                    sampleFps = decodeFps,
                                     maxEdge = if (MediaWorkers.isConstrainedDevice) 320 else 448,
                                     persistToDisk = true
                                 )
@@ -571,11 +574,11 @@ private fun GpuCompositionPreviewCanvas(
                                     kotlinx.coroutines.delay(60L)
                                 }
                             }
-                            kotlinx.coroutines.delay(maxOf(1L, 1000L / compositionFps))
+                            kotlinx.coroutines.delay(maxOf(1L, 1000L / decodeFps))
                         }
                     } else {
                         SmartFrameCache.startPrefetch(
-                            this, context, source, compositionFps,
+                            this, context, source, decodeFps,
                             edgeOf = { playing -> SmartFrameCache.edgeFor(playing, if (playing) 320 else 448) }
                         ) {
                             val now = latestTimelineTime.value
@@ -583,11 +586,11 @@ private fun GpuCompositionPreviewCanvas(
                                 !layer.visible -> null
                                 layer.activeAt(now) -> PrefetchTarget(
                                     (((layer.sourceElapsedAt(now) + layer.srcOffset).coerceAtLeast(0f))
-                                        * compositionFps).toInt(),
+                                        * decodeFps).toInt(),
                                     latestPlaying.value, layer.speedAt(now), false
                                 )
                                 layer.start > now && layer.start - now < 1.5f -> PrefetchTarget(
-                                    (layer.srcOffset.coerceAtLeast(0f) * compositionFps).toInt(),
+                                    (layer.srcOffset.coerceAtLeast(0f) * decodeFps).toInt(),
                                     latestPlaying.value, layer.speedAt(layer.start), true
                                 )
                                 else -> null
@@ -595,6 +598,7 @@ private fun GpuCompositionPreviewCanvas(
                         }
                         var lastBucket = Int.MIN_VALUE
                         var wasActive = false
+                        var warmed = false
                         while (true) {
                             val timelineTime = latestTimelineTime.value
                             if (!layer.activeAt(timelineTime)) {
@@ -603,6 +607,14 @@ private fun GpuCompositionPreviewCanvas(
                                 // handoff while the decoder catches up.
                                 wasActive = false
                                 lastBucket = Int.MIN_VALUE
+                                // Have the first frame ready before the playhead reaches the clip.
+                                val lead = layer.start - timelineTime
+                                if (latestPlaying.value && lead > 0f && lead < 1.5f) {
+                                    if (!warmed) SmartFrameCache.fetch(
+                                        context, source, layer.srcOffset.coerceAtLeast(0f), decodeFps,
+                                        SmartFrameCache.edgeFor(true, 320), true, false
+                                    )?.let { frames[layer.id] = it; warmed = true }
+                                } else warmed = false
                                 kotlinx.coroutines.delay(16L)
                                 continue
                             }
@@ -617,11 +629,11 @@ private fun GpuCompositionPreviewCanvas(
                                     trimPreviewFrameCache(layer.id)
                                 }
                             }
-                            val requestedBucket = (sourceTime * compositionFps).toInt()
+                            val requestedBucket = (sourceTime * decodeFps).toInt()
                             if (requestedBucket != lastBucket) {
                                 val playingNow = latestPlaying.value
                                 val frame = SmartFrameCache.fetch(
-                                    context, source, sourceTime, compositionFps,
+                                    context, source, sourceTime, decodeFps,
                                     SmartFrameCache.edgeFor(playingNow, if (playingNow) 320 else 448),
                                     playingNow, !playingNow
                                 )
@@ -629,8 +641,8 @@ private fun GpuCompositionPreviewCanvas(
                                 val currentSourceTime = (
                                     layer.sourceElapsedAt(currentTime) + layer.srcOffset
                                 ).coerceAtLeast(0f)
-                                val currentBucket = (currentSourceTime * compositionFps).toInt()
-                                val acceptableLag = maxOf(3, compositionFps / 4)
+                                val currentBucket = (currentSourceTime * decodeFps).toInt()
+                                val acceptableLag = maxOf(3, decodeFps / 4)
                                 // While playing, a late frame is still better than a black preview.
                                 if (frame != null &&
                                     (playingNow || kotlin.math.abs(currentBucket - requestedBucket) <= acceptableLag)
@@ -652,7 +664,7 @@ private fun GpuCompositionPreviewCanvas(
                                     kotlinx.coroutines.delay(120L)
                                 }
                             }
-                            kotlinx.coroutines.delay(maxOf(1L, 1000L / compositionFps))
+                            kotlinx.coroutines.delay(maxOf(1L, 1000L / decodeFps))
                         }
                     }
                 }
@@ -667,7 +679,9 @@ private fun GpuCompositionPreviewCanvas(
             val now = latestTimelineTime.value
             val playing = latestPlaying.value
             for (layer in editor.previewLayers) {
-                if (!layer.visible || !layer.activeAt(now) || layer.type == LayerType.AUDIO) {
+                // Clips about to start are processed at their first frame, so the effect is there on time.
+                val soon = playing && layer.start > now && layer.start - now < 1.5f
+                if (!layer.visible || (!layer.activeAt(now) && !soon) || layer.type == LayerType.AUDIO) {
                     effectMargins.remove(layer.id)
                     continue
                 }
@@ -684,18 +698,19 @@ private fun GpuCompositionPreviewCanvas(
                     continue
                 }
                 val timeDependent = EffectStackRunner.isTimeDependent(activeEffects)
-                val timeBucket = if (timeDependent) (now * effectSampleFps).toInt() else 0
+                val at = if (soon) layer.start else now
+                val timeBucket = if (timeDependent) (at * effectSampleFps).toInt() else 0
                 var keyValue = System.identityHashCode(source).toLong()
                 keyValue = keyValue * 31L + activeEffects.hashCode().toLong()
                 keyValue = keyValue * 31L + timeBucket.toLong()
-                if (effectFrameKeys[layer.id] == keyValue) { effectedTimes[layer.id] = now; continue }
+                if (effectFrameKeys[layer.id] == keyValue) { effectedTimes[layer.id] = at; continue }
 
                 val maxPixels = (com.kinetic.app.data.PerfPrefs.effectScale * if (latestPlaying.value) {
                     if (MediaWorkers.isConstrainedDevice) 500_000 else 1_200_000
                 } else if (MediaWorkers.isConstrainedDevice) 1_500_000 else 4_000_000).toInt()
                 val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     EffectStackRunner.processBitmapGrown(
-                        source, activeEffects, now, now - layer.start, compositionFps.toFloat(),
+                        source, activeEffects, at, at - layer.start, compositionFps.toFloat(),
                         layer.width, layer.height, maxPixels, historyScope = layer.id
                     )
                 }
@@ -710,7 +725,7 @@ private fun GpuCompositionPreviewCanvas(
                             (!timeDependent || (latestTimelineTime.value * effectSampleFps).toInt() == timeBucket)
                         ))
                 if (stillCurrent) {
-                    effectedTimes[layer.id] = now
+                    effectedTimes[layer.id] = at
                     val next = result?.bitmap ?: source
                     val previous = effectedFrames.put(layer.id, next)
                     if (previous != null && previous !== source && previous !== next && !previous.isRecycled) {

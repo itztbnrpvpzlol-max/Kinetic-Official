@@ -780,23 +780,25 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         val actualDelta = nextStart - original.start
         if (abs(actualDelta) < 0.0001f) return
 
-        updateLayer(id, push = false) { layer ->
-            val shiftedProps = layer.props.mapValues { (_, prop) ->
-                if (prop.keys.isEmpty()) prop else prop.copy(
-                    keys = prop.keys.map { key -> key.copy(t = (key.t + actualDelta).coerceAtLeast(0f)) }
-                        .sortedBy { it.t }
-                )
-            }
-            val shiftedEffects = layer.effectStack.map { effect ->
-                if (effect.parameterKeys.isEmpty()) effect else effect.copy(
-                    parameterKeys = effect.parameterKeys.mapValues { (_, keys) ->
-                        keys.map { key -> key.copy(t = (key.t + actualDelta).coerceAtLeast(0f)) }
-                            .sortedBy { it.t }
-                    }
-                )
-            }
-            layer.copy(start = nextStart, props = shiftedProps, effectStack = shiftedEffects)
-        }
+        updateLayer(id, push = false) { it.movedBy(actualDelta) }
+    }
+
+    /**
+     * The layer shifted in time with everything that belongs to it: property and effect
+     * keyframes and pre-comp contents all use composition time.
+     */
+    private fun Layer.movedBy(delta: Float): Layer {
+        if (delta == 0f) return this
+        fun List<Keyframe>.shifted() = map { it.copy(t = it.t + delta) }
+        return copy(
+            start = start + delta,
+            props = props.mapValues { (_, prop) -> if (prop.keys.isEmpty()) prop else prop.copy(keys = prop.keys.shifted()) },
+            effectStack = effectStack.map { effect ->
+                if (effect.parameterKeys.isEmpty()) effect
+                else effect.copy(parameterKeys = effect.parameterKeys.mapValues { (_, keys) -> keys.shifted() })
+            },
+            precompLayers = precompLayers.map { it.movedBy(delta) }
+        )
     }
 
     fun trimRight(id: String, dt: Float) = updateLayer(id, push = false) { l ->
@@ -838,8 +840,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         val nextStart = if (alignEnd) target - nextDuration else target
         val sourceDelta = (nextDuration - l.duration) * l.speedAt(l.end)
         updateLayer(id) {
-            it.copy(
-                start = nextStart.coerceAtLeast(0f),
+            it.movedBy(nextStart.coerceAtLeast(0f) - it.start).copy(
                 duration = nextDuration,
                 srcOffset = if (it.reverse) (it.srcOffset - sourceDelta).coerceAtLeast(0f) else it.srcOffset
             )

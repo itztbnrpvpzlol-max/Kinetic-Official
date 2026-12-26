@@ -343,12 +343,12 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
             // phones; video output is scheduled directly from the native clock.
             val uiFps = editor.fps.coerceIn(1, 30)
             var publishedFrame = (editor.time * uiFps).toInt()
-            var publishedGeneration = playback.clockSnapshot().generation
             var lastAudioSyncMs = 0L
             var lastResyncMs = 0L
 
             while (editor.playing) {
                 delay(16L)
+                if (!editor.playing) break
                 // Sample frame position and transport time from one clock snapshot.
                 val clock = playback.clockSnapshot()
                 val elapsedSinceSnapshot = if (clock.playing) {
@@ -359,15 +359,12 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                     .coerceIn(0f, editor.duration.coerceAtLeast(0f))
                 val nextFrame = (transportTime * uiFps).toInt().coerceIn(0, Int.MAX_VALUE)
 
-                // Ignore small backwards samples inside one clock generation.
-                // A generation change represents an intentional seek or loop wrap.
-                if (nextFrame != publishedFrame &&
-                    (nextFrame > publishedFrame || clock.generation != publishedGeneration)
-                ) {
+                // The playhead only moves forward; after an audio resync it holds until
+                // the clock catches up. A large jump back is the loop wrapping.
+                if (nextFrame > publishedFrame || publishedFrame - nextFrame > editor.duration * uiFps / 2f) {
                     editor.time = (nextFrame / uiFps.toFloat()).coerceAtMost(editor.duration)
                     publishedFrame = nextFrame
                 }
-                publishedGeneration = clock.generation
 
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastAudioSyncMs >= 33L) {

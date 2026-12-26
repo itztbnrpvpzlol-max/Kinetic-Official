@@ -189,6 +189,13 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
             }
     }
 
+    // A finger drag on the timeline takes over from playback. Auto-follow scrolling is not a drag.
+    LaunchedEffect(hScroll) {
+        hScroll.interactionSource.interactions.collect {
+            if (it is androidx.compose.foundation.interaction.DragInteraction.Start) editor.playing = false
+        }
+    }
+
     LaunchedEffect(hScroll, paneW, leftPx, leadingPadPx, pps, dens) {
         snapshotFlow { hScroll.isScrollInProgress to hScroll.value }
             .collect { (scrolling, scrollX) ->
@@ -392,6 +399,7 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp)
             .pointerInput(pps, leadingPad) {
                 detectTapGestures { o ->
                     val t = ((o.x / dens - leadingPad.value) / pps).coerceAtLeast(0f)
+                    editor.playing = false
                     editor.seek(t)
                 }
             }

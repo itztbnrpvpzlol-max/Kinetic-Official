@@ -96,7 +96,12 @@ class AudioEngine(context: Context) {
                 if (out.track.getTimestamp(timestamp) && timestamp.framePosition > 0) {
                     val since = (System.nanoTime() - timestamp.nanoTime).coerceAtLeast(0L)
                     timestamp.framePosition + since * RATE / 1_000_000_000L
-                } else out.track.playbackHeadPosition.toLong() and 0xffffffffL
+                } else {
+                    // The raw head ignores output latency, so it reads ahead of the real timestamp.
+                    // Only fall back to it on devices that never provide one.
+                    val head = out.track.playbackHeadPosition.toLong() and 0xffffffffL
+                    if (head >= RATE / 2) head else 0L
+                }
             }
         }.getOrDefault(0L)
         if (frames <= 0L) return null
