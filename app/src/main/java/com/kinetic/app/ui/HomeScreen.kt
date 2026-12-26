@@ -125,7 +125,8 @@ fun HomeScreen(
             userpage(name, authToken, username, { social.pages = emptyList(); onOpenCloudProject(it) }) { social.back() }
         }
     }
-    if (infoDialog != null) androidx.compose.material3.AlertDialog(
+    if (infoDialog == "About") AboutPanel(onClose = { infoDialog = null })
+    else if (infoDialog != null) androidx.compose.material3.AlertDialog(
         onDismissRequest = { infoDialog = null },
         title = { Text(infoDialog!!, color = HomeWhite) },
         text = { Text("This section is coming soon.", color = HomeMuted) },

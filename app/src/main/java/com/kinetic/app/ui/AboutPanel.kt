@@ -1,0 +1,76 @@
+package com.kinetic.app.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.kinetic.app.BuildConfig
+import com.kinetic.app.R
+
+private val CardColor = Color(0xFF141414)
+private val Muted = Color(0xFF8C8C8C)
+
+@Composable
+internal fun AboutPanel(onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(CardColor).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+                    KIcon(IconKind.BACK, Color.White, Modifier.size(20.dp))
+                }
+                Text("About", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp))
+            }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(28.dp))
+                Image(painterResource(R.drawable.kinetic_wordmark), "Kinetic", Modifier.width(220.dp).height(62.dp))
+                Spacer(Modifier.height(10.dp))
+                Text("Version ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(32.dp))
+                Section("Developer") { Person("SevenZero", "Lead developer") }
+                Section("Assisting developers") {
+                    listOf("Rex", "Robert Scianatico", "Ali").forEach { Person(it, "Assisting developer") }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Made by Axeon Team", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Text(title, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 8.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardColor).padding(vertical = 4.dp), content = content)
+    Spacer(Modifier.height(16.dp))
+}
+
+@Composable
+private fun Person(name: String, role: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+            Text(name.take(1), color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(role, color = Muted, fontSize = 11.sp)
+        }
+    }
+}
