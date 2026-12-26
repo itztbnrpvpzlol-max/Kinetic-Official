@@ -42,6 +42,14 @@ internal fun AboutPanel(onClose: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 Text("Version ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(32.dp))
+                Section("Build info") {
+                    Info("Version", BuildConfig.VERSION_NAME)
+                    Info("Build number", BuildConfig.VERSION_CODE.toString())
+                    Info("Build type", BuildConfig.BUILD_TYPE.replaceFirstChar { it.uppercase() })
+                    Info("Package", BuildConfig.APPLICATION_ID)
+                    Info("Android", "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+                    Info("Device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+                }
                 Section("Developer") { Person("SevenZero", "Lead developer") }
                 Section("Assisting developers") {
                     listOf("Rex", "Robert Scianatico", "Ali").forEach { Person(it, "Assisting developer") }
@@ -72,5 +80,13 @@ private fun Person(name: String, role: String) {
             Text(name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             Text(role, color = Muted, fontSize = 11.sp)
         }
+    }
+}
+
+@Composable
+private fun Info(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = Muted, fontSize = 13.sp)
+        Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
