@@ -110,6 +110,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+          # Only the default branch saves the cache unless told to, so this branch rebuilt everything each time.
+          cache-read-only: false
 
       - name: Install Android NDK and CMake
         shell: bash
