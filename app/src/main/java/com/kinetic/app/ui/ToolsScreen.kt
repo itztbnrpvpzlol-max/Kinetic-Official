@@ -2,6 +2,13 @@ package com.kinetic.app.ui
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -93,13 +100,20 @@ internal fun ToolsScreen(onClose: () -> Unit, onSection: (String) -> Unit) {
     }) {
         val done = result
         when {
-            current == null -> toolList.chunked(2).forEach { row ->
+            current == null -> listOf("Upscale" to toolList.take(2), "Cutout and depth" to toolList.drop(2)).forEach { (group, tools) ->
+                Text(group, color = ToolMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 10.dp))
+                tools.chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { t ->
                         Column(Modifier.weight(1f).height(150.dp).clip(RoundedCornerShape(18.dp)).background(ToolCard)
                             .clickable { tool = t; option = t.options.first().second }.padding(14.dp)) {
                             Box(Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(Color.White), contentAlignment = Alignment.Center) {
-                                Text(t.badge, color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                androidx.compose.material3.Icon(when (t.id) {
+                                    "anime-upscale" -> androidx.compose.material.icons.Icons.Filled.Face
+                                    "real-upscale" -> androidx.compose.material.icons.Icons.Filled.Star
+                                    "remove-bg" -> androidx.compose.material.icons.Icons.Filled.Person
+                                    else -> androidx.compose.material.icons.Icons.Filled.Place
+                                }, null, tint = Color.Black, modifier = Modifier.size(26.dp))
                             }
                             Spacer(Modifier.weight(1f))
                             Text(t.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
@@ -107,6 +121,7 @@ internal fun ToolsScreen(onClose: () -> Unit, onSection: (String) -> Unit) {
                         }
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
                 }
             }
             running -> Column(Modifier.fillMaxWidth().padding(top = 70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -198,7 +213,17 @@ private fun TemplatePreview(t: ToolsApi.Template, modifier: Modifier) {
     // Effects fade in, run, then fade out, so static effects visibly do something too.
     val phase = tick % 24
     val strength by androidx.compose.animation.core.animateFloatAsState(if (phase < 18) 1f else 0f, androidx.compose.animation.core.tween(400), label = "fx")
-    Box(modifier.background(Color(0xFF1E1E1E))) {
+    val moves = t.effects.any { e -> listOf("oscillate", "shake", "wiggle", "jitter").any { e.name.contains(it, true) } }
+    val clock by androidx.compose.animation.core.rememberInfiniteTransition(label = "shake").animateFloat(0f, 6.2832f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(600, easing = androidx.compose.animation.core.LinearEasing)), label = "clock")
+    Box(modifier.clipToBounds().background(Color(0xFF1E1E1E)).graphicsLayer {
+        if (moves) {
+            scaleX = 1.14f; scaleY = 1.14f
+            translationX = kotlin.math.sin(clock * 2) * size.width * .045f
+            translationY = kotlin.math.cos(clock * 3) * size.height * .035f
+            rotationZ = kotlin.math.sin(clock) * 1.5f
+        }
+    }) {
         if (source != null) androidx.compose.foundation.Image(source.asImageBitmap(), t.title, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         if (frames.isNotEmpty()) androidx.compose.foundation.Image(frames[tick % frames.size].asImageBitmap(), null, Modifier.fillMaxSize(),
             contentScale = androidx.compose.ui.layout.ContentScale.Crop, alpha = strength)
@@ -234,14 +259,24 @@ internal fun TemplatesScreen(onClose: () -> Unit, onApply: ((ToolsApi.Template) 
                 kotlinx.coroutines.delay(4000)
                 if (featured.size > 1) pager.animateScrollToPage((pager.settledPage + 1) % featured.size)
             }
-            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(20.dp))) { page ->
+            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth().height(230.dp), pageSpacing = 10.dp) { page ->
                 val t = featured[page]
-                Box(Modifier.fillMaxSize().clickable(enabled = onApply != null) { onApply?.invoke(t); onClose() }) {
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(26.dp)).clickable(enabled = onApply != null) { onApply?.invoke(t); onClose() }) {
                     TemplatePreview(t, Modifier.fillMaxSize())
-                    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = .55f)).padding(14.dp)) {
-                        Text("FEATURED", color = KColors.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(t.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                        0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = .92f))))
+                    Text("\u2605 Featured", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(14.dp).clip(RoundedCornerShape(20.dp)).background(Color.White).padding(horizontal = 11.dp, vertical = 5.dp))
+                    Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
+                        Text(t.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(t.effects.joinToString(" \u00B7 ") { it.name }, color = Color(0xFFBDBDBD), fontSize = 12.sp, maxLines = 1)
                     }
+                }
+            }
+            if (featured.size > 1) Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Center) {
+                repeat(featured.size) { i ->
+                    Box(Modifier.padding(horizontal = 3.dp).size(width = if (i == pager.currentPage) 18.dp else 6.dp, height = 6.dp)
+                        .clip(CircleShape).background(if (i == pager.currentPage) Color.White else Color(0xFF444444)))
                 }
             }
         }
