@@ -328,6 +328,12 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
             if (editor.time >= editor.duration - 0.01f) editor.time = 0f
             playback.configure(editor.duration, editor.settings.loop, 1f)
             playback.seek(editor.time)
+            // Start the sound first and hold the picture until it is actually audible.
+            if (audio.start(editor.projectPreviewLayers, editor.time, editor.duration, editor.settings.loop)) {
+                var waited = 0
+                while (audio.positionSeconds() == null && waited < 1000) { delay(5); waited += 5 }
+                audio.positionSeconds()?.let { playback.seek(it) }
+            }
             playback.play()
             PreviewDiagnostics.resetSession()
 
@@ -339,7 +345,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
             var publishedFrame = (editor.time * uiFps).toInt()
             var publishedGeneration = playback.clockSnapshot().generation
             var lastAudioSyncMs = 0L
-            audio.sync(editor.projectPreviewLayers, editor.time, true, editor.fps)
+            var lastResyncMs = 0L
 
             while (editor.playing) {
                 delay(16L)
@@ -365,7 +371,15 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
 
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastAudioSyncMs >= 33L) {
-                    audio.sync(editor.projectPreviewLayers, transportTime, playback.isPlaying(), editor.fps)
+                    audio.update(editor.projectPreviewLayers)
+                    // The picture follows the sound, never the other way round.
+                    audio.positionSeconds()?.let { heard ->
+                        val drift = kotlin.math.abs(heard - transportTime)
+                        if (drift > 0.08f && drift < editor.duration / 2f && now - lastResyncMs >= 500L && playback.isPlaying()) {
+                            playback.seek(heard)
+                            lastResyncMs = now
+                        }
+                    }
                     lastAudioSyncMs = now
                 }
             }
@@ -375,10 +389,10 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 editor.time = editor.duration
                 editor.playing = false
             }
-            audio.sync(editor.projectPreviewLayers, editor.time, false, editor.fps)
+            audio.stop()
         } else {
             playback.pause()
-            audio.pauseAll()
+            audio.stop()
         }
     }
 

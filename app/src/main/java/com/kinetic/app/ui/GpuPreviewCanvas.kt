@@ -631,8 +631,9 @@ private fun GpuCompositionPreviewCanvas(
                                 ).coerceAtLeast(0f)
                                 val currentBucket = (currentSourceTime * compositionFps).toInt()
                                 val acceptableLag = maxOf(3, compositionFps / 4)
+                                // While playing, a late frame is still better than a black preview.
                                 if (frame != null &&
-                                    kotlin.math.abs(currentBucket - requestedBucket) <= acceptableLag
+                                    (playingNow || kotlin.math.abs(currentBucket - requestedBucket) <= acceptableLag)
                                 ) {
                                     frames[layer.id] = frame
                                     trimPreviewFrameCache(layer.id)
@@ -732,7 +733,9 @@ private fun GpuCompositionPreviewCanvas(
     fun freshEffected(id: String): Bitmap? {
         val bmp = effectedFrames[id]?.takeIf { !it.isRecycled } ?: return null
         val madeAt = effectedTimes[id] ?: return null
-        val tolerance = if (editor.playing) 0.4f else 0.05f
+        // Hold the last effected frame while the next one renders. Falling back to the raw
+        // frame after a short delay made the effects flicker on and off.
+        val tolerance = 2f
         return if (kotlin.math.abs(editor.time - madeAt) <= tolerance) bmp else null
     }
     fun motionBlurSampleTimes(layer: com.kinetic.app.model.Layer): FloatArray =

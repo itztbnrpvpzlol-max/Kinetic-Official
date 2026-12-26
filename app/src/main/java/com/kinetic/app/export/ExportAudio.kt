@@ -333,7 +333,7 @@ internal object ExportAudio {
     }
 
     /** Runs the layer's audio effects over [block], feeding the preceding input back in as pre-roll. */
-    private fun applyEffects(layer: Layer, block: FloatArray, frames: Int, time: Float, history: MutableMap<String, FloatArray>) {
+    fun applyEffects(layer: Layer, block: FloatArray, frames: Int, time: Float, history: MutableMap<String, FloatArray>) {
         val stack = EffectStackRunner.audioEffects(layer.effectStack)
         if (stack.isEmpty()) return
         val wanted = (EffectStackRunner.audioPreroll(stack, time).coerceIn(0.0, PREROLL_CAP_SECONDS) * SAMPLE_RATE).toInt()
