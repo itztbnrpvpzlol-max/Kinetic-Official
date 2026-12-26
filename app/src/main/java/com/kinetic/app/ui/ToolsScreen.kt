@@ -56,7 +56,6 @@ private class Tool(val id: String, val badge: String, val title: String, val not
 private val toolList = listOf(
     Tool("anime-upscale", "2D", "Anime upscaler", "Sharper anime", "Output size", listOf("2x" to "2x", "4x" to "4x")),
     Tool("real-upscale", "HD", "Real-life upscaler", "Sharper footage", "Output size", listOf("2x" to "2x", "4x" to "4x")),
-    Tool("slowmo", "SLO", "Slow motion", "Video only", "Slow down", listOf("2x" to "2x", "4x" to "4x")),
     Tool("remove-bg", "BG", "Background remover", "Cut out subjects", "Video background", listOf("Green" to "green", "Black" to "black", "White" to "white")),
     Tool("depth", "3D", "Depth map", "For depth effects", "Style", listOf("Near is white" to "normal", "Near is black" to "inverted"))
 )

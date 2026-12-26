@@ -1144,6 +1144,20 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         if (fromStart) bringLayerToPlayhead(id, alignEnd = false)
     }
 
+    /** Swaps in footage that is [factor] times longer, stretching the clip and its keyframes to match. */
+    fun applySlowMotion(id: String, uri: String, factor: Int) {
+        val before = layers.firstOrNull { it.id == id } ?: return
+        val k = factor.toFloat()
+        beginEdit()
+        // Retime as a slow-down, then give the speed back: the new file already carries the slow motion.
+        setLayerSpeed(id, before.speedAt(before.start) / k)
+        updateLayer(id, false) { l ->
+            val speed = l.p(PropId.SPEED)
+            l.copy(uri = uri, speed = before.speed, srcOffset = before.srcOffset * k, srcLength = before.srcLength * k,
+                props = l.props + (PropId.SPEED to speed.copy(base = speed.base * k, keys = speed.keys.map { it.copy(v = it.v * k) })))
+        }
+    }
+
     private fun setLayerSpeed(layerId: String, requestedSpeed: Float) {
         val selectedLayer = layers.firstOrNull { it.id == layerId } ?: return
         // Extracted audio is explicitly linked to its video source, so either

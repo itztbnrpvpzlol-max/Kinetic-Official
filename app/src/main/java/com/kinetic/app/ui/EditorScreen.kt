@@ -1391,6 +1391,7 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
                     speed) { editor.beginEdit(); editor.setPropValue(layer.id, PropId.SPEED, it) }
                 // One compact row, so it's on screen without scrolling.
                 if (layer.type == LayerType.VIDEO) {
+                    SmoothSlowMoRow(editor, layer)
                     Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Reverse", color = KColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         Switch(
