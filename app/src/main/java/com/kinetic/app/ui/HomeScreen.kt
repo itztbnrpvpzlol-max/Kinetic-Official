@@ -251,7 +251,7 @@ private fun HomeHeader(
 }
 
 @Composable
-private fun RemoteAccountAvatar(url: String?, modifier: Modifier = Modifier) {
+internal fun RemoteAccountAvatar(url: String?, modifier: Modifier = Modifier) {
     val bitmap = rememberimage(url)
     Box(modifier.clip(CircleShape).background(Color(0xFF347FF0)), contentAlignment = Alignment.Center) {
         val image = bitmap
