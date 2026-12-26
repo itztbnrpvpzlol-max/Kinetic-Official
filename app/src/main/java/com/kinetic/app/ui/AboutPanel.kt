@@ -50,9 +50,10 @@ internal fun AboutPanel(onClose: () -> Unit) {
                     Info("Android", "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
                     Info("Device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
                 }
-                Section("Developer") { Person("SevenZero", "Lead developer") }
+                Section("Developer") { Person("SevenZero", "Lead developer", R.drawable.dev_sevenzero) }
                 Section("Assisting developers") {
-                    listOf("Rex", "Robert Scianatico", "Ali").forEach { Person(it, "Assisting developer") }
+                    listOf("Rex" to R.drawable.dev_rex, "Robert Scianatico" to R.drawable.dev_robert, "Ali" to R.drawable.dev_ali)
+                        .forEach { (name, photo) -> Person(name, "Assisting developer", photo) }
                 }
                 Spacer(Modifier.height(12.dp))
                 Text("Made by Axeon Team", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -71,11 +72,9 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 }
 
 @Composable
-private fun Person(name: String, role: String) {
+private fun Person(name: String, role: String, photo: Int) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Color.White), contentAlignment = Alignment.Center) {
-            Text(name.take(1), color = Color.Black, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        }
+        Image(painterResource(photo), null, Modifier.size(44.dp).clip(CircleShape))
         Column(Modifier.padding(start = 12.dp)) {
             Text(name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             Text(role, color = Muted, fontSize = 11.sp)
