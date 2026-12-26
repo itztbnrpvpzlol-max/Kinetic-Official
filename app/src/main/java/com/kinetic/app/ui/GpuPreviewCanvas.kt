@@ -689,9 +689,9 @@ private fun GpuCompositionPreviewCanvas(
                 keyValue = keyValue * 31L + timeBucket.toLong()
                 if (effectFrameKeys[layer.id] == keyValue) { effectedTimes[layer.id] = now; continue }
 
-                val maxPixels = if (latestPlaying.value) {
+                val maxPixels = (com.kinetic.app.data.PerfPrefs.effectScale * if (latestPlaying.value) {
                     if (MediaWorkers.isConstrainedDevice) 500_000 else 1_200_000
-                } else if (MediaWorkers.isConstrainedDevice) 1_500_000 else 4_000_000
+                } else if (MediaWorkers.isConstrainedDevice) 1_500_000 else 4_000_000).toInt()
                 val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     EffectStackRunner.processBitmapGrown(
                         source, activeEffects, now, now - layer.start, compositionFps.toFloat(),

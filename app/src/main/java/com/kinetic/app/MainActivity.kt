@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.rgb(20, 20, 20))
         )
         val settings = AppSettings(applicationContext)
+        com.kinetic.app.data.PerfPrefs.load(applicationContext)
         val store = ProjectStore(applicationContext)
         val sessionStore = AuthSessionStore(applicationContext)
         val authApi = KineticAuthApi()
@@ -252,6 +253,7 @@ class MainActivity : ComponentActivity() {
                                     val fileName = info.name.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifBlank { "Kinetic-Project" }
                                     projectExport.launch("$fileName.kinetic")
                                 },
+                                appSettings = settings,
                                 onOpenSettings = { settingsFrom = Screen.HOME; screen = Screen.SETTINGS },
                                 projects = projects,
                                 onOpenProject = { info ->

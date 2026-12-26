@@ -60,7 +60,7 @@ object SmartFrameCache {
         share.coerceIn(8L * 1024L * 1024L, 64L * 1024L * 1024L)
     }
 
-    private fun budget(): Long = (baseBudget * budgetScale).toLong()
+    private fun budget(): Long = (baseBudget * budgetScale * PerfPrefs.cacheScale).toLong()
 
     /** Preview edge to request. Steps down only while playing and decode is slower than real time. */
     fun edgeFor(playing: Boolean, preferred: Int): Int {

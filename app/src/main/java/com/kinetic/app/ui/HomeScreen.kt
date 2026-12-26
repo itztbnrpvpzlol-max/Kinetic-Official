@@ -71,6 +71,7 @@ fun HomeScreen(
     onNewComposition: (CompSettings) -> Unit,
     onImportProject: () -> Unit,
     onExportProject: (ProjectStore.ProjectInfo) -> Unit,
+    appSettings: com.kinetic.app.data.AppSettings,
     onOpenSettings: () -> Unit,
     projects: List<ProjectStore.ProjectInfo>,
     onOpenProject: (ProjectStore.ProjectInfo) -> Unit,
@@ -126,6 +127,7 @@ fun HomeScreen(
         }
     }
     if (infoDialog == "About") AboutPanel(onClose = { infoDialog = null })
+    else if (infoDialog == "Performance") PerformancePanel(appSettings, onClose = { infoDialog = null })
     else if (infoDialog != null) androidx.compose.material3.AlertDialog(
         onDismissRequest = { infoDialog = null },
         title = { Text(infoDialog!!, color = HomeWhite) },
