@@ -20,7 +20,7 @@ internal object LayerRaster {
         layer: Layer, time: Float, maxEdge: Int, allowUpscale: Boolean = false,
         byId: Map<String, Layer>? = null
     ): Bitmap? {
-        if (layer.type != LayerType.TEXT && layer.type != LayerType.SHAPE) return null
+        if (layer.type != LayerType.TEXT && layer.type != LayerType.SHAPE && layer.type != LayerType.PARTICULAR) return null
         val logicalWidth = layer.width.toInt().coerceIn(1, 4096)
         val logicalHeight = layer.height.toInt().coerceIn(1, 4096)
         val fit = maxEdge.toFloat() / maxOf(logicalWidth, logicalHeight)
@@ -48,6 +48,7 @@ internal object LayerRaster {
                     canvas.drawPath(path, paint)
                 }
             }
+            LayerType.PARTICULAR -> ParticleRenderer.draw(canvas, layer, time, byId ?: mapOf(layer.id to layer))
             else -> Unit
         }
         return bitmap

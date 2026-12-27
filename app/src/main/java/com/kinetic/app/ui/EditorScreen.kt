@@ -195,6 +195,11 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
             if (dockTool == "Masking") dockTool = "Select"
         }
     }
+    LaunchedEffect(editor.particlePanelRequest) {
+        if (editor.particlePanelRequest > 0 && editor.selected?.type == LayerType.PARTICULAR) {
+            dockTool = "Particles"; showPropertiesPanel = false; showToolPanel = true
+        }
+    }
     LaunchedEffect(editor.selectedId) {
         if (editVectorId != null && editor.selectedId != editVectorId) closeVector()
         showToolPanel = false
@@ -211,6 +216,11 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                     dockTool = t
                     showToolPanel = true
                 }
+            }
+            if (editor.selected?.type == LayerType.PARTICULAR) {
+                dockTool = "Particles"
+                showPropertiesPanel = false
+                showToolPanel = true
             }
             if (openCameraPanelOnSelect && editor.selected?.type == LayerType.CAMERA) {
                 openCameraPanelOnSelect = false
@@ -506,6 +516,9 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                         EditPanel(editor, activeLayer, panelTab, { panelTab = it }, { showPropertiesPanel = false },
                             onRename = { renameTarget = activeLayer }, onParent = { parentPicker = true },
                             modifier = Modifier.fillMaxWidth().height(adaptivePanelHeight.dp))
+                    } else if (activeLayer.type == LayerType.PARTICULAR && dockTool in listOf("Particles", "Edit", "Animate")) {
+                        ParticlePanel(editor, activeLayer, onClose = { showToolPanel = false },
+                            modifier = Modifier.fillMaxWidth().height((adaptivePanelHeight + 90f).dp))
                     } else {
                         ToolEditPanel(dockTool, editor, activeLayer,
                             onClose = { showToolPanel = false },
@@ -712,6 +725,11 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                             Modifier.align(Alignment.CenterStart).offset(x = 25.dp)) {
                             show3DMenu = false
                             showCameraDialog = true
+                        }
+                        AddLayerWheelButton("Particles", IconKind.LAYERS,
+                            Modifier.align(Alignment.CenterEnd).offset(x = (-25).dp)) {
+                            show3DMenu = false
+                            editor.addParticles()
                         }
                         Box(
                             Modifier.size(58.dp).clip(CircleShape)
@@ -1898,6 +1916,14 @@ private fun LayerOverflowMenu(editor: EditorState, layer: Layer) {
                     LABEL_COLORS.forEach { value ->
                         LabelSwatch(Color(value), layer.label == value) { editor.setLayerLabel(layer.id, value) }
                     }
+                }
+            }
+            if (layer.type == com.kinetic.app.model.LayerType.PARTICULAR) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(KColors.Line))
+                // Selecting again reopens the particle panel.
+                LayerMenuRow(IconKind.EDIT, "Particle settings") {
+                    open = false
+                    editor.particlePanelRequest++
                 }
             }
             if (layer.type == com.kinetic.app.model.LayerType.PRECOMP) {

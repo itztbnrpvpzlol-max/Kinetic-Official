@@ -273,6 +273,9 @@ internal class ExportFrameRenderer(
             } else {
                 paint.alpha = opacityOf(layer, time)
                 paint.applyBlend(layer.blendMode)
+                if (layer.type == LayerType.PARTICULAR && layer.particles.additive && layer.blendMode == "Normal") {
+                    paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+                }
             }
             paint.colorFilter = if ("Grayscale" in layer.effects) grayscale else null
             canvas.drawBitmap(piece.bitmap, null, piece.dest, paint)

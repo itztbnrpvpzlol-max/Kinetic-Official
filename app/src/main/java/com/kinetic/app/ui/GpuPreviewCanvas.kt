@@ -228,7 +228,8 @@ fun PreviewCanvas(
 
     val hasCanvasBlend = activeVisualLayers.any { it.blendMode !in GlBlendModes }
 
-    if (hasAdjustmentFx || hasRasterEffects || hasCanvasBlend) {
+    val hasParticles = activeVisualLayers.any { it.type == LayerType.PARTICULAR }
+    if (hasAdjustmentFx || hasRasterEffects || hasCanvasBlend || hasParticles) {
         CpuPreviewCanvas(editor, modifier)
     } else if (directVideo != null) {
         Box(modifier.fillMaxSize()) {

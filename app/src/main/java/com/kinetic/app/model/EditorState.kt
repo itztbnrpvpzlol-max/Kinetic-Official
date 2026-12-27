@@ -385,6 +385,9 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         path.forEach { id -> if (!enterPrecomp(id)) return }
     }
 
+    /** Bumped to reopen the particle panel for the selected layer. */
+    var particlePanelRequest by mutableStateOf(0)
+
     // ---------- multi selection ----------
     var multiSelected by mutableStateOf<Set<String>>(emptySet())
         private set
@@ -581,6 +584,11 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     fun setCameraLens(layerId: String, zoom: Float) {
         beginEdit()
         setPropValue(layerId, PropId.CAM_ZOOM, zoom)
+    }
+    fun addParticles(preset: String = "Dust"): String {
+        val layer = newParticular(nextName("Particles"), time, remaining()).withParticlePreset(preset)
+        addLayer(layer)
+        return layer.id
     }
     fun addAdjustment() =
         addLayer(newLayer(LayerType.ADJUSTMENT, nextName("Adjustment Layer"), time, remaining(), COMP_W, COMP_H))
