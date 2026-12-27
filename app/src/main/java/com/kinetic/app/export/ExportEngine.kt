@@ -105,9 +105,18 @@ object ExportEngine {
         output.parentFile?.mkdirs()
         output.delete()
 
+        // (elapsed, frame) over roughly the last 15 s, so slow sections show up in the time left.
+        val recent = ArrayDeque<Pair<Long, Int>>()
         fun report(phase: ExportPhase, fraction: Float, frame: Int) {
             val elapsed = SystemClock.elapsedRealtime() - started
-            val eta = if (fraction > 0.04f) (elapsed / fraction * (1f - fraction)).toLong() else null
+            var eta = if (fraction > 0.04f) (elapsed / fraction * (1f - fraction)).toLong() else null
+            if (phase == ExportPhase.VIDEO) {
+                recent.addLast(elapsed to frame)
+                while (recent.size > 2 && elapsed - recent.first().first > 15_000L) recent.removeFirst()
+                val (since, firstFrame) = recent.first()
+                eta = if (frame > firstFrame && elapsed - since >= 2_000L)
+                    (settings.frameCount - frame) * (elapsed - since) / (frame - firstFrame) else null
+            }
             val fps = if (phase == ExportPhase.VIDEO && elapsed > 0) frame * 1000f / elapsed else 0f
             onProgress(ExportProgress(phase, fraction.coerceIn(0f, 1f), frame, settings.frameCount, elapsed, eta, fps))
         }

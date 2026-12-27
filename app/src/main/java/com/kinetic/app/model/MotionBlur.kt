@@ -30,11 +30,31 @@ object MotionBlur {
     const val EFFECT_STEPS = 8
     private const val SUBDIVISIONS = 6
 
-    fun effectBucket(index: Int, count: Int): Int =
-        (index * EFFECT_STEPS / count.coerceAtLeast(1)).coerceIn(0, EFFECT_STEPS - 1)
+    fun effectBucket(index: Int, count: Int, steps: Int = EFFECT_STEPS): Int =
+        (index * steps / count.coerceAtLeast(1)).coerceIn(0, steps - 1)
 
-    fun effectSampleIndex(bucket: Int, count: Int): Int =
-        (((bucket * 2 + 1) * count) / (2 * EFFECT_STEPS)).coerceIn(0, (count - 1).coerceAtLeast(0))
+    fun effectSampleIndex(bucket: Int, count: Int, steps: Int = EFFECT_STEPS): Int =
+        (((bucket * 2 + 1) * count) / (2 * steps)).coerceIn(0, (count - 1).coerceAtLeast(0))
+
+    /**
+     * How many times animated effects must be re-run across one exposure. A parameter that holds
+     * still needs one run; one that sweeps its range inside a single frame needs all of them.
+     */
+    fun effectSteps(layer: Layer, from: Float, to: Float): Int {
+        var change = 0f
+        for (effect in EffectStackRunner.pictureEffects(layer.effectStack)) {
+            for ((key, keys) in effect.parameterKeys) {
+                if (keys.size < 2) continue
+                val range = keys.maxOf { it.v } - keys.minOf { it.v }
+                if (range <= 0f) continue
+                val values = floatArrayOf(
+                    effect.parameterAt(key, from), effect.parameterAt(key, (from + to) / 2f), effect.parameterAt(key, to)
+                )
+                change = max(change, (values.max() - values.min()) / range)
+            }
+        }
+        return if (change <= 0.001f) 1 else ceil(change * 16f).toInt().coerceIn(2, EFFECT_STEPS)
+    }
 
     private fun peakStep(layer: Layer, t0: Float, t1: Float, byId: Map<String, Layer>): Float {
         var prev = FloatArray(8)

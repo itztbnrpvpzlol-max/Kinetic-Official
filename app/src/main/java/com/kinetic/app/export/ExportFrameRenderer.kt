@@ -187,15 +187,16 @@ internal class ExportFrameRenderer(
         var bucket = -1
         var curRaw: Piece? = null
         var curPiece: Piece? = null
+        val steps = MotionBlur.effectSteps(layer, times.first(), times.last())
         try {
             for (index in times.indices) {
-                val b = MotionBlur.effectBucket(index, times.size)
+                val b = MotionBlur.effectBucket(index, times.size, steps)
                 if (b != bucket) {
                     curPiece?.let { if (it !== curRaw) release(it) }
                     if (curRaw !== fixedRaw) curRaw?.let { release(it) }
                     curPiece = null
                     curRaw = null
-                    val et = times[MotionBlur.effectSampleIndex(b, times.size)]
+                    val et = times[MotionBlur.effectSampleIndex(b, times.size, steps)]
                     curRaw = fixedRaw ?: rasterFor(layer, et)
                     curPiece = curRaw?.let { applyEffects(layer, it, et) }
                     bucket = b
