@@ -174,7 +174,8 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     private fun fixSelection() {
-        if (layers.none { it.id == selectedId }) clearSelection()
+        if (selectedId != null && layers.none { it.id == selectedId }) clearSelection()
+        multiSelected = multiSelected.filterTo(HashSet()) { id -> layers.any { it.id == id } }
         val effectStillExists = selectedEffectId?.let { effectId ->
             layers.any { layer -> layer.effectStack.any { it.id == effectId } }
         } ?: true
@@ -186,6 +187,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     private fun clearSelection() {
+        multiSelected = emptySet()
         selectedId = null; selectedProp = null; selectedKey = -1
         selectedEffectId = null; selectedEffectParameter = null; selectedEffectKey = -1
     }
@@ -383,8 +385,116 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         path.forEach { id -> if (!enterPrecomp(id)) return }
     }
 
+    // ---------- multi selection ----------
+    var multiSelected by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    fun selectMany(ids: Set<String>) {
+        if (ids.isNotEmpty()) select(null)
+        multiSelected = ids
+    }
+
+    /** Runs several edits that undo as a single step. */
+    private fun asOneEdit(edit: () -> Unit) {
+        val before = layers
+        edit()
+        val first = undoStack.indexOfFirst { it === before }
+        if (first >= 0) while (undoStack.size > first + 1) undoStack.removeLast()
+        sync()
+    }
+
+    fun deleteSelected() {
+        val ids = multiSelected
+        asOneEdit { ids.forEach { deleteLayer(it) } }
+        multiSelected = emptySet()
+    }
+
+    fun duplicateSelected() {
+        val ids = layers.map { it.id }.filter { it in multiSelected }
+        val before = layers.map { it.id }.toSet()
+        asOneEdit { ids.forEach { duplicate(it) } }
+        selectMany(layers.map { it.id }.filterNot { it in before }.toSet())
+    }
+
+    /** Wraps every selected layer in one pre-comp, keeping their order and timing. */
+    fun precomposeMany(): Boolean {
+        val ids = multiSelected
+        if (layers.none { it.id in ids }) return false
+        asOneEdit {
+            // Links that would cross the new pre-comp boundary are baked into the layer first.
+            layers.filter { layer ->
+                val parent = layer.parentId
+                parent != null && (layer.id in ids) != (parent in ids)
+            }.forEach { setParent(it.id, null) }
+            val chosen = layers.filter { it.id in ids }
+            val start = chosen.minOf { it.start }
+            val length = chosen.maxOf { it.end } - start
+            val base = newLayer(LayerType.PRECOMP, "Pre-comp", start, length, COMP_W, COMP_H)
+            val precomp = base.copy(
+                props = base.props + mapOf(PropId.ANCHOR_X to Prop(0f), PropId.ANCHOR_Y to Prop(0f),
+                    PropId.POS_X to Prop(0f), PropId.POS_Y to Prop(0f)),
+                precompLayers = chosen
+            )
+            commit { current ->
+                val at = current.indexOfFirst { it.id in ids }
+                current.filterNot { it.id in ids }.toMutableList().apply { add(at.coerceIn(0, size), precomp) }
+            }
+            select(precomp.id)
+        }
+        multiSelected = emptySet()
+        return true
+    }
+
+    /** Puts a pre-comp's layers back into this timeline, looking the same as before. */
+    fun unprecompose(id: String): Boolean {
+        val comp = layers.firstOrNull { it.id == id && it.type == LayerType.PRECOMP } ?: return false
+        val plain = newLayer(LayerType.PRECOMP, comp.name, comp.start, comp.duration, COMP_W, COMP_H)
+        val defaults = plain.copy(props = plain.props + mapOf(PropId.ANCHOR_X to Prop(0f),
+            PropId.ANCHOR_Y to Prop(0f), PropId.POS_X to Prop(0f), PropId.POS_Y to Prop(0f)))
+        val merged = setOf(PropId.OPACITY, PropId.SPEED, PropId.VOLUME)
+        // A moved, scaled or animated pre-comp stays behind as a null that carries the transform.
+        val keepTransform = comp.parentId != null || comp.is3D || PropId.values().any { prop ->
+            prop !in merged && (comp.p(prop).keys.isNotEmpty() || comp.p(prop).base != defaults.p(prop).base)
+        }
+        val container = if (keepTransform) comp.id else null
+        val opacity = multiplyOpacity(Prop(100f), comp.p(PropId.OPACITY))
+        val speed = multiplySpeed(Prop(1f), comp.p(PropId.SPEED))
+        val blend = comp.blendMode.takeIf { it != "Normal" }
+        val children = comp.precompLayers.flatMap { child ->
+            if (child.type != LayerType.PRECOMP) {
+                flattenPrecomps(listOf(child), comp.visible, comp.start, comp.end, container, opacity,
+                    comp.motionBlur, comp.effectStack, blend, speed)
+            } else {
+                val start = maxOf(child.start, comp.start)
+                val end = minOf(child.end, comp.end)
+                if (end <= start) emptyList() else listOf(child.copy(
+                    start = start, duration = end - start, visible = child.visible && comp.visible,
+                    parentId = child.parentId ?: container,
+                    motionBlur = child.motionBlur || comp.motionBlur,
+                    blendMode = child.blendMode.takeIf { it != "Normal" } ?: blend ?: child.blendMode,
+                    effectStack = comp.effectStack + child.effectStack,
+                    props = child.props + mapOf(
+                        PropId.OPACITY to multiplyOpacity(opacity, child.p(PropId.OPACITY)),
+                        PropId.SPEED to multiplySpeed(speed, child.p(PropId.SPEED))
+                    )
+                ))
+            }
+        }
+        asOneEdit {
+            if (!keepTransform) layers.filter { it.parentId == id }.forEach { setParent(it.id, null) }
+            val carrier = if (!keepTransform) emptyList() else listOf(
+                layers.first { it.id == id }.copy(type = LayerType.NULL, name = comp.name + " transform",
+                    precompLayers = emptyList(), effectStack = emptyList())
+            )
+            commit { current -> current.flatMap { if (it.id == id) carrier + children else listOf(it) } }
+        }
+        selectMany(children.map { it.id }.toSet())
+        return true
+    }
+
     // ---------- selection / time ----------
     fun select(id: String?) {
+        multiSelected = emptySet()
         selectedId = id; selectedProp = null; selectedKey = -1
         selectedEffectId = null; selectedEffectParameter = null; selectedEffectKey = -1
     }

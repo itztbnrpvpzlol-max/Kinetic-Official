@@ -853,6 +853,20 @@ private fun TopBar(
     onDeselect: () -> Unit
 ) {
     val comp = editor.compSettings
+    if (editor.multiSelected.isNotEmpty()) {
+        androidx.activity.compose.BackHandler { editor.selectMany(emptySet()) }
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { editor.selectMany(emptySet()) }) {
+                KIcon(IconKind.CLOSE, KColors.Text, Modifier.size(22.dp))
+            }
+            Text("${editor.multiSelected.size} selected", color = KColors.Text, fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 6.dp))
+            IconButton(onClick = { editor.precomposeMany() }) { KIcon(IconKind.LAYERS, KColors.Text, Modifier.size(23.dp)) }
+            IconButton(onClick = { editor.duplicateSelected() }) { KIcon(IconKind.DUPLICATE, KColors.Text, Modifier.size(23.dp)) }
+            IconButton(onClick = { editor.deleteSelected() }) { KIcon(IconKind.DELETE, KColors.Text, Modifier.size(23.dp)) }
+        }
+        return
+    }
     if (editor.selectedId != null) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onDeselect, modifier = Modifier.size(width = 56.dp, height = 56.dp)) {
@@ -1887,6 +1901,10 @@ private fun LayerOverflowMenu(editor: EditorState, layer: Layer) {
                         LabelSwatch(Color(value), layer.label == value) { editor.setLayerLabel(layer.id, value) }
                     }
                 }
+            }
+            if (layer.type == com.kinetic.app.model.LayerType.PRECOMP) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(KColors.Line))
+                LayerMenuRow(IconKind.LAYERS, "Uncomp") { open = false; editor.unprecompose(layer.id) }
             }
             if (visual) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(KColors.Line))

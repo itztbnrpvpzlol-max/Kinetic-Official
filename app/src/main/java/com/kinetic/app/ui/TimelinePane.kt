@@ -1,5 +1,10 @@
 package com.kinetic.app.ui
 
+import androidx.compose.runtime.State
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import android.graphics.Bitmap
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.collectLatest
@@ -270,8 +275,10 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                     }
                     Ruler(editor, pps, contentW, leadingPad)
                 }
+                val railWidth = rememberUpdatedState(leftW)
                 LazyColumn(
-                Modifier.weight(1f).fillMaxWidth(),
+                Modifier.weight(1f).fillMaxWidth()
+                    .railSelection(editor, layerListState, hScroll, railWidth),
                 state = layerListState,
                 contentPadding = PaddingValues(bottom = 84.dp),
                 // Stable item keys let Compose retain only the visible layer rows.
@@ -457,6 +464,78 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp)
     }
 }
 private val RailMinW = 140.dp
+
+/**
+ * Hold a layer's rail to select it, then keep sliding to select a range. Once anything is
+ * selected, tapping a rail adds or removes that layer.
+ */
+@Composable
+private fun Modifier.railSelection(
+    editor: EditorState,
+    list: androidx.compose.foundation.lazy.LazyListState,
+    hScroll: androidx.compose.foundation.ScrollState,
+    railWidth: State<Dp>
+): Modifier {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    return pointerInput(editor) {
+        fun layerAt(y: Float): String? {
+            val item = list.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }
+            return (item?.key as? String)?.takeIf { key -> editor.layers.any { it.id == key } }
+        }
+        awaitEachGesture {
+            // Initial pass: once a hold is recognised, the buttons under the finger are cancelled.
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val x = down.position.x - hScroll.value
+            val rail = railWidth.value.toPx()
+            // The parent connector has its own hold-and-drag gesture.
+            val onConnector = railWidth.value >= RailMinW && x >= 56.dp.toPx() && x < 88.dp.toPx()
+            if (x < 0f || x > rail || onConnector) return@awaitEachGesture
+            val anchor = layerAt(down.position.y) ?: return@awaitEachGesture
+            var released: PointerInputChange? = null
+            val moved = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes
+                        .firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) { released = change; break }
+                    if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                }
+                true
+            }
+            if (moved != null) {
+                val tap = released ?: return@awaitEachGesture
+                if (editor.multiSelected.isNotEmpty()) {
+                    tap.consume()
+                    val now = editor.multiSelected
+                    editor.selectMany(if (anchor in now) now - anchor else now + anchor)
+                }
+                return@awaitEachGesture
+            }
+            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+            val before = editor.multiSelected
+            // Starting on a selected layer makes the swipe remove instead of add.
+            val removing = anchor in before
+            fun apply(to: String) {
+                val ids = editor.layers.map { it.id }
+                val a = ids.indexOf(anchor)
+                val b = ids.indexOf(to)
+                if (a < 0 || b < 0) return
+                val range = ids.subList(minOf(a, b), maxOf(a, b) + 1).toSet()
+                editor.selectMany(if (removing) before - range else before + range)
+            }
+            apply(anchor)
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                event.changes.forEach { it.consume() }
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                val edge = 44.dp.toPx()
+                if (change.position.y < edge) list.dispatchRawDelta(-14.dp.toPx())
+                else if (change.position.y > size.height - edge) list.dispatchRawDelta(14.dp.toPx())
+                layerAt(change.position.y.coerceIn(0f, size.height - 1f))?.let { apply(it) }
+            }
+        }
+    }
+}
 private val BeatYellow = Color(0xFFFFC83D)
 private val PlayheadBlue = Color(0xFF1E4FC2)
 
@@ -467,6 +546,7 @@ private fun LayerRow(
     listState: androidx.compose.foundation.lazy.LazyListState, modifier: Modifier = Modifier
 ) {
     val selected = editor.selectedId == layer.id
+    val highlighted = selected || layer.id in editor.multiSelected
     val positionPropId = when {
         layer.p(PropId.POS_X).keys.isNotEmpty() -> PropId.POS_X
         layer.p(PropId.POS_Y).keys.isNotEmpty() -> PropId.POS_Y
@@ -507,12 +587,12 @@ private fun LayerRow(
                 .fillMaxWidth()
                 .height(ROW_H)
                 .padding(vertical = 1.dp)
-                .background(if (selected) KColors.RowSel else KColors.Row)
+                .background(if (highlighted) KColors.RowSel else KColors.Row)
         ) {
             Row(
                 Modifier.width(leftW).fillMaxHeight()
                     .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f).clipToBounds()
-                    .background(if (selected) KColors.RowSel else KColors.Row),
+                    .background(if (highlighted) KColors.RowSel else KColors.Row),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (leftW >= RailMinW) {
