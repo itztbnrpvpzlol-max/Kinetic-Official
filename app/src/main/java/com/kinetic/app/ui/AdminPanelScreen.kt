@@ -24,7 +24,7 @@ import org.json.JSONObject
 private val card = Color(0xFF141414)
 private val inset = Color(0xFF1E1E1E)
 private val muted = Color(0xFF8A909B)
-private val accent = Color(0xFF347FF0)
+private val accent: Color get() = KColors.Accent
 private val danger = Color(0xFFFF5D6C)
 private val good = Color(0xFF4CD687)
 

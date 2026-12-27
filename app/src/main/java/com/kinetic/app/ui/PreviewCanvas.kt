@@ -1,5 +1,6 @@
 package com.kinetic.app.ui
 
+import androidx.compose.ui.graphics.toArgb
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Matrix
@@ -392,7 +393,7 @@ fun CpuPreviewCanvas(
         }
     }
     val outline = remember {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFF347FF0.toInt() }
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = KColors.Accent.toArgb() }
     }
 
     // Adjustment layers apply their effects to the whole composition beneath them: flatten those

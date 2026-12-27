@@ -1,5 +1,10 @@
 package com.kinetic.app
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import com.kinetic.app.data.imagecache
 import com.kinetic.app.data.social
 import android.content.ComponentCallbacks2
@@ -239,8 +244,20 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     } else {
-                        when (screen) {
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = screen to editor,
+                            contentKey = { it.first },
+                            transitionSpec = {
+                                val time = if (settings.reduceMotion) 0 else 240
+                                val forward = targetState.first != Screen.HOME
+                                (slideInHorizontally(tween(time)) { if (forward) it / 6 else -it / 6 } + fadeIn(tween(time)))
+                                    .togetherWith(fadeOut(tween(time / 2)))
+                            },
+                            label = "screen"
+                        ) { (shown, shownEditor) ->
+                        when (shown) {
                             Screen.HOME -> HomeScreen(
+                                onUsernameChanged = { accountUsername = it },
                                 newCompDefaults = settings.lastComp,
                                 onNewComposition = { cs ->
                                     settings.rememberComp(cs)
@@ -298,7 +315,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                             Screen.EDITOR -> {
-                                val e = editor
+                                val e = shownEditor
                                 if (e != null) EditorScreen(
                                     editor = e,
                                     onExit = {
@@ -323,6 +340,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
                             }
+                        }
                         }
                     }
                     }

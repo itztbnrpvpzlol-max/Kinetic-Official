@@ -46,17 +46,18 @@ fun SettingsScreen(
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Section("Appearance") {
-                Label(Tr("Accent color"), AppSettings.ACCENTS[settings.accentIndex].first)
+                Label(Tr("Accent color"), if (settings.customAccent != 0L) "Custom" else AppSettings.ACCENTS[settings.accentIndex].first)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     AppSettings.ACCENTS.forEachIndexed { i, (name, argb) ->
                         Box(Modifier.size(40.dp).clip(CircleShape)
-                            .background(if (i == settings.accentIndex) Color.White else Color.Transparent)
+                            .background(if (i == settings.accentIndex && settings.customAccent == 0L) Color.White else Color.Transparent)
                             .clickable(onClickLabel = name) { settings.updateAccent(i) }, contentAlignment = Alignment.Center) {
                             Box(Modifier.size(32.dp).clip(CircleShape).background(Color(argb)))
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                CustomAccent(settings)
+                Toggle("Reduce motion", settings.reduceMotion) { settings.updateReduceMotion(it) }
                 Dropdown(Tr("Interface size"), "${(settings.interfaceScale * 100).toInt()}%",
                     AppSettings.INTERFACE_SIZES.map { it.first }) { settings.updateInterfaceScale(AppSettings.INTERFACE_SIZES[it].second) }
                 Dropdown(Tr("Language"), Tr.name(), Tr.languages.map { it.second }) { settings.updateLanguage(Tr.languages[it].first) }
@@ -67,6 +68,13 @@ fun SettingsScreen(
                     Switch(checked = settings.loop, onCheckedChange = { settings.updateLoop(it) },
                         colors = SwitchDefaults.colors(checkedTrackColor = KColors.Accent, checkedThumbColor = Color.White))
                 }
+            }
+            Section("Export") {
+                val choices = listOf("Full" to 1f, "Balanced" to 0.67f, "Fast" to 0.5f)
+                Dropdown("Effect quality", choices.firstOrNull { it.second == settings.exportEffectScale }?.first ?: "Balanced",
+                    choices.map { it.first }) { settings.updateExportEffectScale(choices[it].second) }
+                Text("Lower settings render effects at a smaller size: faster, slightly softer.",
+                    color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp))
             }
             Section("Backup") {
                 Action("Back up projects", "Save all projects and media to a ZIP file", onBackupProjects)
@@ -81,6 +89,36 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
     Text(Tr(title), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(CardColor), content = content)
     Spacer(Modifier.height(18.dp))
+}
+
+@Composable
+private fun CustomAccent(settings: AppSettings) {
+    var hex by remember {
+        mutableStateOf(if (settings.customAccent == 0L) "" else "%06X".format(settings.customAccent and 0xFFFFFF))
+    }
+    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Custom colour  #", color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        androidx.compose.foundation.text.BasicTextField(
+            value = hex,
+            onValueChange = { typed ->
+                hex = typed.uppercase().filter { it in "0123456789ABCDEF" }.take(6)
+                if (hex.length == 6) settings.updateCustomAccent(0xFF000000L or hex.toLong(16))
+            },
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 15.sp),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(KColors.Accent),
+            modifier = Modifier.width(96.dp).clip(RoundedCornerShape(10.dp)).background(ChipColor).padding(10.dp)
+        )
+    }
+}
+
+@Composable
+private fun Toggle(title: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = Color.White, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Switch(checked = on, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = KColors.Accent, checkedThumbColor = Color.White))
+    }
 }
 
 @Composable

@@ -43,7 +43,7 @@ import java.time.Instant
 private val cardcolor = Color(0xFF141414)
 private val insetcolor = Color(0xFF1E1E1E)
 private val dim = Color(0xFF8A909B)
-private val blue = Color(0xFF347FF0)
+private val blue: Color get() = KColors.Accent
 private val red = Color(0xFFFF4D6D)
 
 private fun full(url: String?) = url?.takeIf { it.isNotBlank() }?.let { if (it.startsWith("http")) it else KineticApiConfig.BASE_URL.trimEnd('/') + it }

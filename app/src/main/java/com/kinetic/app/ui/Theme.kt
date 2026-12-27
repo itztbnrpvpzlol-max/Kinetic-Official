@@ -78,6 +78,8 @@ private val KineticTypography = Typography(
 fun KineticTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
+            surfaceContainer = KColors.Surface,
+            surfaceContainerHigh = KColors.Surface,
             background = KColors.Bg,
             surface = KColors.Surface,
             onBackground = KColors.Text,

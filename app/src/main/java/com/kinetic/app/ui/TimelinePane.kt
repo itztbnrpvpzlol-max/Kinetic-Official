@@ -1088,7 +1088,7 @@ private fun Waveform(seed: String, uri: String?, playing: Boolean) {
             val x = (index + 0.5f) * step
             val hh = size.height * peaks[index]
             drawLine(
-                Color(0xFF347FF0),
+                KColors.Accent,
                 Offset(x, (size.height - hh) / 2f),
                 Offset(x, (size.height + hh) / 2f),
                 strokeWidth = stroke

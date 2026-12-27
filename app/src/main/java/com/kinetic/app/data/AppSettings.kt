@@ -8,6 +8,9 @@ import androidx.compose.runtime.setValue
 import com.kinetic.app.model.CompSettings
 import kotlin.math.roundToInt
 
+/** Resolution that effects run at during export, as a fraction of full. */
+object ExportQuality { @Volatile var effectScale = 0.67f }
+
 class AppSettings(context: Context) {
     private val prefs = context.getSharedPreferences("kinetic_prefs", Context.MODE_PRIVATE)
     companion object {
@@ -29,9 +32,28 @@ class AppSettings(context: Context) {
     var showPreviewDiagnostics by mutableStateOf(prefs.getBoolean("showPreviewDiagnostics", false)); private set
     var interfaceScale by mutableStateOf(prefs.getFloat("interfaceScale", 1f).coerceIn(0.70f, 1.30f)); private set
     var accentIndex by mutableIntStateOf(prefs.getInt("accent", 0).coerceIn(0, ACCENTS.lastIndex)); private set
+    /** 0 means one of the presets is in use. */
+    var customAccent by mutableStateOf(prefs.getLong("customAccent", 0L)); private set
     init { applyAccent() }
-    private fun applyAccent() { com.kinetic.app.ui.KColors.Accent = androidx.compose.ui.graphics.Color(ACCENTS[accentIndex].second) }
-    fun updateAccent(i: Int) { accentIndex = i.coerceIn(0, ACCENTS.lastIndex); prefs.edit().putInt("accent", accentIndex).apply(); applyAccent() }
+    private fun applyAccent() {
+        val argb = customAccent.takeIf { it != 0L } ?: ACCENTS[accentIndex].second
+        com.kinetic.app.ui.KColors.Accent = androidx.compose.ui.graphics.Color(argb)
+    }
+    fun updateAccent(i: Int) {
+        accentIndex = i.coerceIn(0, ACCENTS.lastIndex); customAccent = 0L
+        prefs.edit().putInt("accent", accentIndex).putLong("customAccent", 0L).apply(); applyAccent()
+    }
+    fun updateCustomAccent(argb: Long) {
+        customAccent = argb; prefs.edit().putLong("customAccent", argb).apply(); applyAccent()
+    }
+    var exportEffectScale by mutableStateOf(prefs.getFloat("exportEffectScale", 0.67f)); private set
+    init { ExportQuality.effectScale = exportEffectScale }
+    fun updateExportEffectScale(v: Float) {
+        exportEffectScale = v; ExportQuality.effectScale = v
+        prefs.edit().putFloat("exportEffectScale", v).apply()
+    }
+    var reduceMotion by mutableStateOf(prefs.getBoolean("reduceMotion", false)); private set
+    fun updateReduceMotion(v: Boolean) { reduceMotion = v; prefs.edit().putBoolean("reduceMotion", v).apply() }
     var language by mutableStateOf(prefs.getString("language", "en") ?: "en"); private set
     init { com.kinetic.app.ui.Tr.code = language }
     fun updateLanguage(code: String) { language = code; prefs.edit().putString("language", code).apply(); com.kinetic.app.ui.Tr.code = code }

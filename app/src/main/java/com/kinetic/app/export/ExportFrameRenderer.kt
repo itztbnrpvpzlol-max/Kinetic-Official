@@ -105,13 +105,25 @@ internal class ExportFrameRenderer(
         if (piece.recycle && !piece.bitmap.isRecycled) piece.bitmap.recycle()
     }
 
+    private fun reduced(source: Bitmap): Bitmap {
+        val scale = com.kinetic.app.data.ExportQuality.effectScale
+        // Small layers are cheap already and would visibly soften.
+        if (scale >= 1f || source.width.toLong() * source.height < 640L * 360L) return source
+        return Bitmap.createScaledBitmap(
+            source, (source.width * scale).toInt().coerceAtLeast(1), (source.height * scale).toInt().coerceAtLeast(1), true
+        )
+    }
+
     private fun applyEffects(layer: Layer, piece: Piece, time: Float): Piece {
         val stack = EffectStackRunner.visualEffects(layer.effectStack).take(12)
         if (stack.isEmpty()) return piece
+        val input = reduced(piece.bitmap)
         val effected = EffectStackRunner.processBitmapGrown(
-            piece.bitmap, stack, time, time - layer.start, fps.toFloat(),
+            input, stack, time, time - layer.start, fps.toFloat(),
             layer.width, layer.height, MAX_EFFECT_PIXELS, cacheResult = false, historyScope = layer.id
-        ) ?: return piece
+        )
+        if (input !== piece.bitmap && input !== effected?.bitmap) input.recycle()
+        if (effected == null) return piece
         val d = piece.dest
         return Piece(
             effected.bitmap,

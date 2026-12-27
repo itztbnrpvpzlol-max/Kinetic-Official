@@ -63,7 +63,7 @@ private val HomeChrome = Color(0xFF141414)
 private val HomeBlack = Color(0xFF000000)
 private val HomeWhite = Color(0xFFF7F7F8)
 private val HomeMuted = Color(0xFFCBD0D8)
-private val HomeBlue = Color(0xFF347FF0)
+private val HomeBlue: Color get() = KColors.Accent
 
 @Composable
 fun HomeScreen(
@@ -71,6 +71,7 @@ fun HomeScreen(
     onNewComposition: (CompSettings) -> Unit,
     onImportProject: () -> Unit,
     onExportProject: (ProjectStore.ProjectInfo) -> Unit,
+    onUsernameChanged: (String) -> Unit = {},
     appSettings: com.kinetic.app.data.AppSettings,
     onOpenSettings: () -> Unit,
     projects: List<ProjectStore.ProjectInfo>,
@@ -85,6 +86,7 @@ fun HomeScreen(
     var profileOpen by remember { mutableStateOf(false) }
     var communityOpen by remember { mutableStateOf(false) }
     var adminOpen by remember { mutableStateOf(false) }
+    var accountOpen by remember { mutableStateOf(false) }
     var toolsOpen by remember { mutableStateOf(false) }
     var toolDetail by remember { mutableStateOf(false) }
     var isAdmin by remember { mutableStateOf(false) }
@@ -130,13 +132,6 @@ fun HomeScreen(
     }
     if (infoDialog == "About") AboutPanel(onClose = { infoDialog = null })
     else if (infoDialog == "Performance") PerformancePanel(appSettings, onClose = { infoDialog = null })
-    else if (infoDialog != null) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { infoDialog = null },
-        title = { Text(infoDialog!!, color = HomeWhite) },
-        text = { Text("This section is coming soon.", color = HomeMuted) },
-        confirmButton = { androidx.compose.material3.TextButton(onClick = { infoDialog = null }) { Text("OK") } },
-        containerColor = HomeNavy
-    )
 
     Box(Modifier.fillMaxSize().background(HomeBlack)) {
         Column(Modifier.fillMaxSize()) {
@@ -195,7 +190,7 @@ fun HomeScreen(
             AdminPanelScreen(authToken, onClose = { adminOpen = false })
         }
 
-        if (!(toolsOpen && toolDetail)) HomeDock(
+        if (!(toolsOpen && toolDetail) && !accountOpen) HomeDock(
             modifier = Modifier.align(Alignment.BottomCenter),
             profileOpen = profileOpen || communityOpen || toolsOpen || adminOpen,
             onHome = { profileOpen = false; communityOpen = false; toolsOpen = false; adminOpen = false },
@@ -208,10 +203,14 @@ fun HomeScreen(
             }
         )
 
+        AnimatedVisibility(visible = accountOpen, enter = slideInVertically(initialOffsetY = { it }), exit = slideOutVertically(targetOffsetY = { it })) {
+            AccountScreen(authToken, onUsernameChanged, onClose = { accountOpen = false })
+        }
+
         if (showMenu) {
             HomeMenu(username, accountAvatarUrl, isAdmin, onDismiss = { showMenu = false }) { item ->
                 showMenu = false
-                if (item == "Settings") onOpenSettings() else if (item == "Admin panel") adminOpen = true else infoDialog = item
+                if (item == "Settings") onOpenSettings() else if (item == "Admin panel") adminOpen = true else if (item == "Account") accountOpen = true else infoDialog = item
             }
         }
     }
@@ -267,7 +266,7 @@ private fun HomeHeader(
 @Composable
 internal fun RemoteAccountAvatar(url: String?, modifier: Modifier = Modifier) {
     val bitmap = rememberimage(url)
-    Box(modifier.clip(CircleShape).background(Color(0xFF347FF0)), contentAlignment = Alignment.Center) {
+    Box(modifier.clip(CircleShape).background(KColors.Accent), contentAlignment = Alignment.Center) {
         val image = bitmap
         if (image != null && !image.isRecycled) Image(image.asImageBitmap(), contentDescription = "Account profile picture",
             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().clip(CircleShape))

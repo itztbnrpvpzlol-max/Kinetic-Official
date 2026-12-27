@@ -151,7 +151,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     val vecState = remember(editVectorId) { VectorEditState() }
     var showLayers by remember { mutableStateOf(false) }
     var customizingDock by remember { mutableStateOf(false) }
-    var showLeave by remember { mutableStateOf(false) }
     var panelTab by remember { mutableIntStateOf(0) }
     var showPropertiesPanel by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Layer?>(null) }
@@ -223,7 +222,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
         }
     }
 
-    fun leave() { if (editor.layers.isEmpty()) onExit() else showLeave = true }
+    fun leave() { if (editor.layers.isEmpty()) onExit() else onExit() }
 
     // Full-clip disk prewarming is intentionally disabled. Timeline rows
     // request only their visible representative thumbnails; scanning hundreds
@@ -840,16 +839,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 usePlatformDefaultWidth = false, decorFitsSystemWindows = false
             )
         ) { ExportScreen(editor = editor, onClose = { showExport = false }, backTick = exportBackTick) }
-    }
-    if (showLeave) {
-        AlertDialog(
-            onDismissRequest = { showLeave = false },
-            containerColor = KColors.Surface,
-            title = { Text("Leave composition?", color = KColors.Text) },
-            text = { Text("Compositions aren't saved yet, so this one will be discarded.", color = KColors.Muted) },
-            confirmButton = { TextButton(onClick = { showLeave = false; onExit() }) { Text("Leave", color = KColors.Danger) } },
-            dismissButton = { TextButton(onClick = { showLeave = false }) { Text("Stay", color = KColors.Muted) } }
-        )
     }
 }
 
