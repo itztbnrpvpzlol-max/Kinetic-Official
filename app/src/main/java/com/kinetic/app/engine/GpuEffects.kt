@@ -25,24 +25,51 @@ object GpuEffects {
     private class Glow(val thr: Float, val sigma: Float, val kx: Float, val ky: Float,
                        val intensity: Float, val mode: Int, val alphaBased: Boolean, pad: Float) : Pass(pad)
 
+    /** kind: 0 spin, 1 zoom for Radial Blur; the effect's type or mode for the other two. */
+    private class Radial(val effect: Int, val cx: Float, val cy: Float, val amount: Float,
+                         val kind: Int, val quality: Float) : Pass(0f)
+
     fun process(source: Bitmap, effects: List<EffectInstance>, time: Float, layerWidth: Float,
                 layerHeight: Float, maxPixels: Int, adjustment: Boolean): EffectStackRunner.Effected? {
         if (effects.isEmpty() || adjustment || ready == false || layerWidth <= 0f ||
             source.config != Bitmap.Config.ARGB_8888 || !source.isPremultiplied) return null
         val scale = source.width / layerWidth
-        val passes = effects.map { parse(it, time, scale) ?: return null }
+        val passes = effects.map { parse(it, time, scale, layerWidth, layerHeight) ?: return null }
         return runCatching {
             thread.submit(Callable { if (init()) render(source, passes, maxPixels, layerWidth, layerHeight) else null }).get()
         }.getOrNull()
     }
 
-    private fun parse(effect: EffectInstance, time: Float, scale: Float): Pass? {
+    private fun parse(effect: EffectInstance, time: Float, scale: Float, layerWidth: Float, layerHeight: Float): Pass? {
         val spec = EffectCatalog.find(effect.effectId) ?: return null
         val id = spec.renderId ?: effect.effectId
         fun v(name: String): Float? = spec.params.firstOrNull { it.id == name }?.components?.firstOrNull()
             ?.let { effect.parameterAt(it.key, time, it.default) }
         fun dims(name: String) = when (v(name)?.roundToInt()) { 1 -> 1f to 0f; 2 -> 0f to 1f; else -> 1f to 1f }
+        /** A point parameter in source-bitmap pixels; stored as a fraction of the layer. */
+        fun point(name: String): Pair<Float, Float>? {
+            val parts = spec.params.firstOrNull { it.id == name }?.components ?: return null
+            if (parts.size < 2) return null
+            return effect.parameterAt(parts[0].key, time, parts[0].default) * layerWidth * scale to
+                effect.parameterAt(parts[1].key, time, parts[1].default) * layerHeight * scale
+        }
         return when (id) {
+            "ec.blur.radial" -> {
+                val (cx, cy) = point("center") ?: return null
+                val zoom = (v("type") ?: 0f).roundToInt() == 1
+                val amount = v("amount") ?: return null
+                Radial(6, cx, cy, if (zoom) amount / 100f else amount, if (zoom) 1 else 0, 0f)
+            }
+            "ec.blur.ccradial" -> {
+                val (cx, cy) = point("center") ?: return null
+                Radial(7, cx, cy, v("amount") ?: return null, (v("type") ?: 1f).roundToInt(),
+                    (v("quality") ?: 50f).coerceIn(1f, 100f))
+            }
+            "ec.blur.ccradialfast" -> {
+                val (cx, cy) = point("center") ?: return null
+                val s = ((v("amount") ?: return null) / 100f).coerceIn(0f, 1f) * 0.5f
+                Radial(8, cx, cy, s, (v("zoom") ?: 0f).roundToInt(), 0f)
+            }
             "ec.blur.gaussian" -> {
                 val s = max(0f, v("blurriness") ?: return null) * 0.5f * scale
                 val (kx, ky) = dims("dimensions")
@@ -161,6 +188,37 @@ object GpuEffects {
             draw(inputId[0], current, 0)
             var margin = 0
             for (pass in passes) {
+                if (pass is Radial) {
+                    if (abs(pass.amount) < 1e-6f) continue
+                    // The centre is relative to the layer, which sits `margin` pixels inside the buffer.
+                    val cx = pass.cx + margin
+                    val cy = pass.cy + margin
+                    var pad = 0
+                    if (pass.effect == 8) {
+                        // Fast Radial Blur streaks past the edge; same growth as the CPU kernel.
+                        val far = maxOf(
+                            hypot(cx, cy), hypot(current.w - cx, cy),
+                            hypot(cx, current.h - cy), hypot(current.w - cx, current.h - cy)
+                        )
+                        val want = min(ceil(far * pass.amount / (1f - pass.amount)) + 1f, 4096f).toInt()
+                        val w = current.w + want * 2
+                        val h = current.h + want * 2
+                        if (w <= limit && h <= limit &&
+                            w.toLong() * h <= max(maxPixels.toLong(), source.width.toLong() * source.height)) pad = want
+                    }
+                    val input = current
+                    val out = target(input.w + pad * 2, input.h + pad * 2)
+                    draw(input.id, out, pass.effect, pad) {
+                        G.glUniform2f(uniform("center"), cx, cy)
+                        G.glUniform2f(uniform("inSize"), input.w.toFloat(), input.h.toFloat())
+                        G.glUniform1f(uniform("amount"), pass.amount)
+                        G.glUniform1f(uniform("quality"), pass.quality)
+                        G.glUniform1i(uniform("kind"), pass.kind)
+                    }
+                    current = out
+                    margin += pad
+                    continue
+                }
                 // As much margin as the pixel budget allows, so a big glow is never cut to the layer box.
                 var pad = pass.pad.toInt()
                 while (pad > 0 && (current.w + pad * 2 > limit || current.h + pad * 2 > limit ||
@@ -227,8 +285,11 @@ object GpuEffects {
             void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }"""
         val fragment = """#version 300 es
             precision highp float;
+            const int SAMPLES = 32;
             uniform sampler2D tex, other;
-            uniform int mode, clampEdge, alphaBased, composite;
+            uniform int mode, clampEdge, alphaBased, composite, kind;
+            uniform vec2 center, inSize;
+            uniform float amount, quality;
             uniform vec2 size, step_;
             uniform float pad, sigma, thr, intensity;
             out vec4 color;
@@ -236,7 +297,67 @@ object GpuEffects {
                 if (clampEdge == 0 && (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0)) return vec4(0.0);
                 return texture(tex, uv);
             }
+            // Bilinear sample at a pixel position. Outside the image is transparent.
+            vec4 px(vec2 q) {
+                vec2 cover = clamp(q + 0.5, 0.0, 1.0) * clamp(inSize + 0.5 - q, 0.0, 1.0);
+                return textureLod(tex, clamp(q, vec2(0.5), inSize - 0.5) / inSize, 0.0) * (cover.x * cover.y);
+            }
+            // The three radial blurs, sample for sample as in the CPU engine.
+            vec4 radial(vec2 at_) {
+                vec2 d = at_ - center;
+                if (mode == 6) {
+                    vec4 sum = vec4(0.0);
+                    for (int i = 0; i < SAMPLES; i++) {
+                        float t = float(i) / float(SAMPLES - 1) - 0.5;
+                        vec2 q;
+                        if (kind == 1) {
+                            float k = abs(amount) <= 2.0 ? 1.0 + t * amount : (t + 0.5) * (1.0 + abs(amount) / 2.0);
+                            q = center + d * k;
+                        } else {
+                            float a = radians(t * amount);
+                            q = center + vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a));
+                        }
+                        // Radial Blur repeats the edge pixels.
+                        sum += textureLod(tex, clamp(q, vec2(0.5), inSize - 0.5) / inSize, 0.0);
+                    }
+                    return sum / float(SAMPLES);
+                }
+                if (mode == 7) {
+                    float zoom = clamp(amount / 100.0, -1.0, 1.0) * 0.5;
+                    float arc = radians(amount) * 0.25;
+                    float span = length(d) * (kind >= 3 ? abs(arc) : abs(zoom));
+                    int n = int(clamp(ceil(span * quality / 50.0), 1.0, 256.0));
+                    if (n <= 1) return px(at_);
+                    vec4 sum = vec4(0.0); float total = 0.0;
+                    for (int i = 0; i < n; i++) {
+                        float t = float(i) / float(n - 1);
+                        vec2 q; float w = 1.0;
+                        if (kind == 0) q = center + d * (1.0 - zoom * t);
+                        else if (kind == 1) { q = center + d * (1.0 - zoom * t); w = 1.0 - t + 0.05; }
+                        else if (kind == 2) q = center + d * (1.0 + zoom * (t - 0.5));
+                        else {
+                            float a = arc * (t - 0.5);
+                            q = center + vec2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a));
+                            if (kind == 4) w = 1.0 - abs(2.0 * t - 1.0) + 0.05;
+                        }
+                        sum += px(q) * w; total += w;
+                    }
+                    return sum / total;
+                }
+                int n = int(clamp(ceil(length(d) * amount), 2.0, 64.0));
+                vec4 acc = vec4(kind == 1 ? -1.0e9 : (kind == 2 ? 1.0e9 : 0.0));
+                for (int i = 0; i < n; i++) {
+                    vec4 s = px(center + d * (1.0 - amount * float(i) / float(n - 1)));
+                    if (kind == 1) acc = max(acc, s);
+                    else if (kind == 2) acc = min(acc, s);
+                    else acc += s / float(n);
+                }
+                acc.rgb = max(min(acc.rgb, vec3(acc.a)), vec3(0.0));
+                acc.a = clamp(acc.a, 0.0, 1.0);
+                return acc;
+            }
             void main() {
+                if (mode >= 6) { color = radial(gl_FragCoord.xy - pad); return; }
                 vec2 uv = gl_FragCoord.xy / size;
                 if (mode == 0) {
                     vec2 s = (gl_FragCoord.xy - pad) / (size - 2.0 * pad);
