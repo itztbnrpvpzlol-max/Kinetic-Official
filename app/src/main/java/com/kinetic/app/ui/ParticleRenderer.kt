@@ -30,6 +30,7 @@ import kotlin.math.*
 internal object ParticleRenderer {
     private const val MAX_ALIVE = 6000
     private const val SPRITE = 96
+    private const val VOLLEY = .9f
 
     private val add = PorterDuffXfermode(PorterDuff.Mode.ADD)
     private val cores = ConcurrentHashMap<Int, Bitmap>()
@@ -100,7 +101,17 @@ internal object ParticleRenderer {
         fun born(index: Int, at: Float) {
             if (count < MAX_ALIVE && at >= oldest && at <= time) { ids[count] = index; births[count] = at; count++ }
         }
-        if (layer.p(PropId.PARTICLE_RATE).keys.isEmpty()) {
+        // Fireworks leave in volleys: a whole group launches at once from one place in one colour.
+        val volleySize = (rate * VOLLEY).roundToInt().coerceAtLeast(1)
+        if (burst) {
+            if (rate > 0f) {
+                var volley = floor((time - begin) / VOLLEY).toInt()
+                while (volley >= 0 && count < MAX_ALIVE && begin + volley * VOLLEY >= oldest) {
+                    for (j in 0 until volleySize) born(volley * volleySize + j, begin + volley * VOLLEY)
+                    volley--
+                }
+            }
+        } else if (layer.p(PropId.PARTICLE_RATE).keys.isEmpty()) {
             if (rate > 0f) {
                 var i = floor((time - begin) * rate).toInt()
                 while (i >= 0 && count < MAX_ALIVE) {
@@ -170,10 +181,8 @@ internal object ParticleRenderer {
 
         for (n in 0 until count) {
             val i = ids[n]
-            var at = births[n]
-            // Fireworks leave in volleys: everyone in a volley shares a launch time, place and colour.
-            val volley = if (burst) floor((at - begin) / .9f).toInt() else i
-            if (burst) at = begin + volley * .9f
+            val at = births[n]
+            val volley = if (burst) i / volleySize else i
             val span = life * (1f - lifeRandom * rand(seed, i, 1))
             val age = time - at
             if (age < 0f || age >= span) continue
