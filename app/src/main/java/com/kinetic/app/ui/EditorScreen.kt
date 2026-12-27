@@ -327,6 +327,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     val videoSources = editor.projectPreviewLayers
         .filter { it.type == com.kinetic.app.model.LayerType.VIDEO }.mapNotNull { it.uri }.distinct()
     LaunchedEffect(videoSources) {
+        MediaLoader.trimSavedFrames(proxyContext)
         videoSources.forEach { com.kinetic.app.data.PreviewProxyStore.getOrCreate(proxyContext, android.net.Uri.parse(it)) }
     }
     LaunchedEffect(editor.duration) { if (editor.time > editor.duration) editor.time = editor.duration }

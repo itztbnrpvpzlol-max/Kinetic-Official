@@ -52,12 +52,24 @@ object MediaLoader {
     // Bitmaps avoids shared-bitmap ownership/recycle races between Compose layers.
     // Compressed entries are much smaller than ARGB frames and survive split/seek revisits.
     private val compressedPreviewFrameCache = object : LruCache<String, ByteArray>(
-        if (MediaWorkers.isConstrainedDevice) 1024 * 1024 else 4 * 1024 * 1024
+        if (MediaWorkers.isConstrainedDevice) 8 * 1024 * 1024 else 32 * 1024 * 1024
     ) {
         override fun sizeOf(key: String, value: ByteArray): Int = value.size
     }
     private val waveformCache = object : LruCache<String, FloatArray>(if (MediaWorkers.isConstrainedDevice) 2 * 1024 * 1024 else 8 * 1024 * 1024) {
         override fun sizeOf(key: String, value: FloatArray): Int = value.size * 4
+    }
+
+    /** Keeps the saved video frames under 512 MB by dropping the oldest. */
+    suspend fun trimSavedFrames(ctx: Context) = withContext(Dispatchers.IO) {
+        val files = File(ctx.filesDir, "preview-frames").listFiles { file -> file.extension == "jpg" }
+            ?: return@withContext
+        var total = files.sumOf { it.length() }
+        for (file in files.sortedBy { it.lastModified() }) {
+            if (total <= 512L * 1024L * 1024L) break
+            val size = file.length()
+            if (file.delete()) total -= size
+        }
     }
 
     /** Called from Android memory callbacks. Keep only a small warm cache under pressure. */
@@ -270,7 +282,7 @@ object MediaLoader {
                 }
 
                 if (bmp != null) {
-                    if (persistToDisk && diskFile != null && diskBitmap == null) {
+                    if (persistToDisk && diskFile != null && diskBitmap == null && ramBitmap == null) {
                         writePreviewFrame(diskFile, bmp, type)
                         if (diskFile.isFile) {
                             runCatching { compressedPreviewFrameCache.put(key, diskFile.readBytes()) }

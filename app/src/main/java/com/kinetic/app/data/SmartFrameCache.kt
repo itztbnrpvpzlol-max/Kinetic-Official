@@ -42,6 +42,11 @@ object SmartFrameCache {
     private class Entry(val bitmap: Bitmap, val bytes: Int, val costMs: Float)
     private class Head(var bucket: Int, var fps: Int, var playing: Boolean, var touchedMs: Long)
 
+    // Every preview video frame is stored under one size and rate, whoever asks. Scrubbing,
+    // playing and both canvases then hit the same entry instead of decoding it again.
+    private const val STORE_EDGE = 320
+    private val storeFps: Int get() = if (MediaWorkers.isConstrainedDevice) 12 else 24
+
     private val lock = Any()
     private val frames = HashMap<Key, Entry>()
     private val heads = HashMap<String, Head>()
@@ -162,6 +167,8 @@ object SmartFrameCache {
         ctx: Context, uri: Uri, timeSec: Float, fps: Int, edge: Int, playing: Boolean, persistToDisk: Boolean
     ): Bitmap? {
         val media = MediaLoader.cacheIdentity(uri)
+        @Suppress("NAME_SHADOWING") val fps = storeFps
+        @Suppress("NAME_SHADOWING") val edge = STORE_EDGE
         val bucket = (timeSec * fps).toInt()
         val key = Key(media, fps, edge, bucket)
         val exact = synchronized(lock) { frames[key]?.bitmap }
@@ -190,7 +197,7 @@ object SmartFrameCache {
                 val ready = synchronized(lock) { frames[key]?.bitmap }
                 if (ready != null) return ready.takeUnless { it.isRecycled }
                 val startedNs = System.nanoTime()
-                val bitmap = MediaLoader.bitmapFor(ctx, uri, LayerType.VIDEO, timeSec, fps, edge, persistToDisk) ?: return null
+                val bitmap = MediaLoader.bitmapFor(ctx, uri, LayerType.VIDEO, timeSec, fps, edge, persistToDisk = true) ?: return null
                 val ms = (System.nanoTime() - startedNs) / 1_000_000f
                 recordDecode(ms, fps)
                 put(key, bitmap, ms)
@@ -214,7 +221,7 @@ object SmartFrameCache {
             // an interactive decode.
             val bitmap = MediaLoader.bitmapFor(
                 ctx, uri, LayerType.VIDEO, (key.bucket + 0.5f) / key.fps,
-                key.fps, key.edge, persistToDisk = false, lowPriorityRequest = true
+                key.fps, key.edge, persistToDisk = true, lowPriorityRequest = true
             ) ?: return false
             val ms = (System.nanoTime() - startedNs) / 1_000_000f
             recordDecode(ms, key.fps)
@@ -264,23 +271,25 @@ object SmartFrameCache {
     ): Job = scope.launch {
         val media = MediaLoader.cacheIdentity(uri)
         while (isActive) {
-            val t = target()
+            // The caller counts buckets at its own rate; translate to the stored one.
+            val asked = target()
+            val t = asked?.let { PrefetchTarget(it.bucket * storeFps / fps.coerceAtLeast(1), it.playing, it.speed, it.preroll) }
             if (t == null) {
                 delay(80L)
                 continue
             }
-            val edge = edgeOf(t.playing)
-            noteHead(media, t.bucket, fps, t.playing)
+            val edge = STORE_EDGE
+            noteHead(media, t.bucket, storeFps, t.playing)
             var worked = false
-            for (b in plan(media, fps, edge, t)) {
+            for (b in plan(media, storeFps, edge, t)) {
                 if (!isActive) break
                 if (demand.get() > 0) {
                     delay(4L)
                     break
                 }
                 val live = target() ?: break
-                if (abs(live.bucket - t.bucket) > maxOf(3, fps / 3)) break
-                if (decodeInto(ctx, uri, Key(media, fps, edge, b))) worked = true
+                if (abs(live.bucket - asked.bucket) > maxOf(3, fps / 3)) break
+                if (decodeInto(ctx, uri, Key(media, storeFps, edge, b))) worked = true
             }
             delay(if (worked) 1L else if (t.playing) 10L else 70L)
         }
