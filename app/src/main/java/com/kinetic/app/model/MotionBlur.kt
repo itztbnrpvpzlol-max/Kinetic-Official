@@ -7,9 +7,11 @@ import kotlin.math.sqrt
 
 object MotionBlur {
     const val PREVIEW_MAX_SAMPLES = 24
-    const val EXPORT_MAX_SAMPLES = 48
+    const val EXPORT_MAX_SAMPLES = 24
+    /** Export takes one sample per this many pixels of travel. */
+    const val EXPORT_PX_PER_STEP = 2f
     private const val STILL_TRAVEL_PX = 0.2f
-    private const val EFFECT_MIN_SAMPLES = 8
+    private const val EFFECT_MIN_SAMPLES = 4
 
     fun exposure(shutterAngle: Float, fps: Int): Float =
         shutterAngle.coerceIn(0f, 360f) / 360f / fps.coerceAtLeast(1)
@@ -27,7 +29,7 @@ object MotionBlur {
         layerMatrix(layer, t, byId).mapPoints(out)
     }
 
-    const val EFFECT_STEPS = 8
+    const val EFFECT_STEPS = 4
     private const val SUBDIVISIONS = 6
 
     fun effectBucket(index: Int, count: Int, steps: Int = EFFECT_STEPS): Int =

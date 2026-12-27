@@ -579,7 +579,7 @@ internal class GlFrameComposer(
     }
 
     private fun sampleTimes(layer: Layer, time: Float): FloatArray =
-        MotionBlur.sampleTimes(layer, time, comp.shutterAngle, fps, byId, MotionBlur.EXPORT_MAX_SAMPLES, 1.0f)
+        MotionBlur.sampleTimes(layer, time, comp.shutterAngle, fps, byId, MotionBlur.EXPORT_MAX_SAMPLES, MotionBlur.EXPORT_PX_PER_STEP)
 
     private fun effectStack(layer: Layer) = EffectStackRunner.pictureEffects(layer.effectStack).take(12)
 

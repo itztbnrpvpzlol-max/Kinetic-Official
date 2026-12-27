@@ -121,7 +121,7 @@ internal class ExportFrameRenderer(
     }
 
     private fun drawMotionBlurLayer(layer: Layer, frameTime: Float) {
-        val times = MotionBlur.sampleTimes(layer, frameTime, comp.shutterAngle, fps, byId, MotionBlur.EXPORT_MAX_SAMPLES)
+        val times = MotionBlur.sampleTimes(layer, frameTime, comp.shutterAngle, fps, byId, MotionBlur.EXPORT_MAX_SAMPLES, MotionBlur.EXPORT_PX_PER_STEP)
         if (times.size <= 1) {
             drawLayer(layer, frameTime)
             return
