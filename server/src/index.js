@@ -224,7 +224,7 @@ app.post("/v1/auth/google", authLimiter, async (req, res, next) => {
 app.get("/v1/auth/me", authenticate, async (req, res, next) => {
   try {
     const result = await pool.query("SELECT u.id,u.email,u.username,u.display_name,u.status_message,u.about_me,u.avatar_url,u.banner_url,(SELECT COUNT(*) FROM posts p WHERE p.user_id=u.id AND p.blocked_at IS NULL)::int AS posts,(SELECT COUNT(*) FROM follows f WHERE f.followed_id=u.id)::int AS followers,(SELECT COUNT(*) FROM follows f WHERE f.follower_id=u.id)::int AS following FROM users u WHERE u.id = $1", [req.user.id]);
-    const badges = await pool.query("SELECT b.id,b.name,b.asset_url AS \"assetUrl\" FROM user_badges ub JOIN badges b ON b.id=ub.badge_id WHERE ub.user_id=$1 AND NOT EXISTS (SELECT 1 FROM users h WHERE h.id=ub.user_id AND to_jsonb(h)->>'hide_badges'='true') ORDER BY b.sort_order", [req.user.id]);
+    const badges = await pool.query("SELECT b.id,b.name,b.asset_url AS \"assetUrl\" FROM user_badges ub JOIN badges b ON b.id=ub.badge_id WHERE ub.user_id=$1 AND NOT EXISTS (SELECT 1 FROM users h WHERE h.id=ub.user_id AND to_jsonb(h)->>$$hide_badges$$=$$true$$) ORDER BY b.sort_order", [req.user.id]);
     res.json({ user: { ...publicUser(result.rows[0]), posts: result.rows[0].posts, followers: result.rows[0].followers, following: result.rows[0].following, badges: badges.rows } });
   } catch (error) { next(error); }
 });
@@ -242,7 +242,7 @@ app.get("/v1/users/:username", async (req, res, next) => {
       [cleanText(req.params.username)]);
     if (!result.rowCount) return res.status(404).json({ error: "User not found." });
     const u=result.rows[0];
-    const badges=await pool.query('SELECT b.id,b.name,b.asset_url AS "assetUrl" FROM user_badges ub JOIN badges b ON b.id=ub.badge_id WHERE ub.user_id=$1 AND NOT EXISTS (SELECT 1 FROM users h WHERE h.id=ub.user_id AND to_jsonb(h)->>'hide_badges'='true') ORDER BY b.sort_order',[u.id]);
+    const badges=await pool.query('SELECT b.id,b.name,b.asset_url AS "assetUrl" FROM user_badges ub JOIN badges b ON b.id=ub.badge_id WHERE ub.user_id=$1 AND NOT EXISTS (SELECT 1 FROM users h WHERE h.id=ub.user_id AND to_jsonb(h)->>$$hide_badges$$=$$true$$) ORDER BY b.sort_order',[u.id]);
     res.json({ user: { id:u.id, username:u.username, displayName:u.display_name||"", statusMessage:u.status_message||"", aboutMe:u.about_me||"", avatarUrl:u.avatar_url||null, bannerUrl:u.banner_url||null, createdAt:u.created_at, posts:u.posts, followers:u.followers, following:u.following, badges:badges.rows } });
   } catch (error) { next(error); }
 });
