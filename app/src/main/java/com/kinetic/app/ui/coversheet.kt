@@ -48,7 +48,7 @@ fun coversheet(project: ProjectStore.ProjectInfo, onclose: () -> Unit) {
             busy = false
         }
     }
-    ModalBottomSheet(onDismissRequest = onclose, containerColor = Color(0xFF141414)) {
+    ModalBottomSheet(onDismissRequest = onclose, containerColor = KColors.Surface) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp)) {
             Text("Project thumbnail", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Box(Modifier.fillMaxWidth().padding(top = 14.dp).height(200.dp).clip(RoundedCornerShape(18.dp)).background(Color.Black), contentAlignment = Alignment.Center) {

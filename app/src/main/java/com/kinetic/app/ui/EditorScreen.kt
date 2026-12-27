@@ -70,7 +70,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -1397,7 +1396,7 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
     var speedGestureOpen by remember(layer.id) { mutableStateOf(false) }
     val textTool = tool == "Edit" || tool == "Animate"
     Column(
-        Modifier.fillMaxSize().background(KColors.Surface).then(
+        Modifier.entrance(tool).fillMaxSize().background(KColors.Surface).then(
             if (tool == "Speed" || tool == "Blending") Modifier.verticalScroll(rememberScrollState()) else Modifier
         ).then(
             if (tool == "Effects" || textTool) Modifier else Modifier.padding(horizontal = 12.dp, vertical = 7.dp)

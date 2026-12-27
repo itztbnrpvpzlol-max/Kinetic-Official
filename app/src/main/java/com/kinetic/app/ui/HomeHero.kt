@@ -9,7 +9,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -55,7 +54,7 @@ fun HomeHero(modifier: Modifier = Modifier) {
         }
     }
 
-    Box(modifier.clip(RoundedCornerShape(21.dp)).background(Color(0xFF141414))) {
+    Box(modifier.clip(RoundedCornerShape(21.dp)).background(KColors.Surface)) {
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
             if (page == 0) IntroSlide { scope.launch { pager.animateScrollToPage(1) } }
             else WhatsNewSlide(changes) { showAll = true }

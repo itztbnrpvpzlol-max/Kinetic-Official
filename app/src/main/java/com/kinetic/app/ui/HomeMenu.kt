@@ -13,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,7 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.kinetic.app.BuildConfig
 
 private val Panel = Color(0xFF000000)
-private val Card = Color(0xFF141414)
+private val Card: Color get() = KColors.Surface
 private val Muted = Color(0xFF8C96A8)
 
 private class Entry(val id: String, val subtitle: String, val icon: IconKind?)

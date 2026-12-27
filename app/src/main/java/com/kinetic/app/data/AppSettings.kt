@@ -16,6 +16,12 @@ class AppSettings(context: Context) {
     companion object {
         val ACCENTS = listOf("Kinetic" to 0xFF347FF0, "Purple" to 0xFF8B5CF6, "Red" to 0xFFE5484D,
             "Orange" to 0xFFF76B15, "Green" to 0xFF2EAD6B, "Pink" to 0xFFE93D82)
+        /** name, background, card, raised */
+        val THEMES = listOf(
+            listOf("Black", 0xFF000000, 0xFF141414, 0xFF1E1E1E),
+            listOf("Graphite", 0xFF121214, 0xFF1E1E22, 0xFF2A2A2F),
+            listOf("Midnight", 0xFF0A0F1C, 0xFF141B2D, 0xFF1D2740)
+        )
         val PREVIEW_QUALITIES = listOf("Auto", "Full", "Half", "Quarter")
         val INTERFACE_SIZES = listOf(
             "Smaller (70%)" to 0.70f,
@@ -53,7 +59,20 @@ class AppSettings(context: Context) {
         prefs.edit().putFloat("exportEffectScale", v).apply()
     }
     var reduceMotion by mutableStateOf(prefs.getBoolean("reduceMotion", false)); private set
-    fun updateReduceMotion(v: Boolean) { reduceMotion = v; prefs.edit().putBoolean("reduceMotion", v).apply() }
+    init { com.kinetic.app.ui.Motion.reduce = reduceMotion }
+    fun updateReduceMotion(v: Boolean) {
+        reduceMotion = v; com.kinetic.app.ui.Motion.reduce = v
+        prefs.edit().putBoolean("reduceMotion", v).apply()
+    }
+    var themeIndex by mutableIntStateOf(prefs.getInt("theme", 0).coerceIn(0, THEMES.lastIndex)); private set
+    init { applyTheme() }
+    private fun applyTheme() {
+        val theme = THEMES[themeIndex]
+        com.kinetic.app.ui.KColors.Bg = androidx.compose.ui.graphics.Color(theme[1] as Long)
+        com.kinetic.app.ui.KColors.Surface = androidx.compose.ui.graphics.Color(theme[2] as Long)
+        com.kinetic.app.ui.KColors.Surface2 = androidx.compose.ui.graphics.Color(theme[3] as Long)
+    }
+    fun updateTheme(i: Int) { themeIndex = i.coerceIn(0, THEMES.lastIndex); prefs.edit().putInt("theme", themeIndex).apply(); applyTheme() }
     var language by mutableStateOf(prefs.getString("language", "en") ?: "en"); private set
     init { com.kinetic.app.ui.Tr.code = language }
     fun updateLanguage(code: String) { language = code; prefs.edit().putString("language", code).apply(); com.kinetic.app.ui.Tr.code = code }

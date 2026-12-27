@@ -34,7 +34,7 @@ fun searchsheet(onclose: () -> Unit) {
             found = withContext(Dispatchers.IO) { socialapi.search(term.trim()) }
         }
     }
-    ModalBottomSheet(onDismissRequest = onclose, containerColor = Color(0xFF141414)) {
+    ModalBottomSheet(onDismissRequest = onclose, containerColor = KColors.Surface) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp).heightIn(min = 320.dp)) {
             OutlinedTextField(term, { term = it.take(40) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                 placeholder = { Text("Search people") }, shape = RoundedCornerShape(24.dp))
@@ -54,7 +54,7 @@ fun noticesheet(token: String, onclose: () -> Unit) {
         failed = result == null
         items = result.orEmpty()
     }
-    ModalBottomSheet(onDismissRequest = onclose, containerColor = Color(0xFF141414)) {
+    ModalBottomSheet(onDismissRequest = onclose, containerColor = KColors.Surface) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp).heightIn(min = 320.dp, max = 520.dp).verticalScroll(rememberScrollState())) {
             Text("Notifications", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             val list = items
@@ -80,7 +80,7 @@ fun noticesheet(token: String, onclose: () -> Unit) {
 
 @Composable
 fun tabrow(tabs: List<String>, selected: String, onpick: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF141414)).padding(4.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp).clip(RoundedCornerShape(14.dp)).background(KColors.Surface).padding(4.dp)) {
         tabs.forEach { tab ->
             Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (tab == selected) Color.White else Color.Transparent)
                 .clickable { onpick(tab) }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {

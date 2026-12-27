@@ -74,7 +74,7 @@ fun userpage(name: String, token: String, username: String, onopen: (ProjectStor
         return live ?: post
     }
     Dialog(onDismissRequest = onclose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(Modifier.fillMaxSize().background(KColors.Bg)) {
             val target = user
             if (target == null) {
                 if (error == null) CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center))
@@ -83,11 +83,11 @@ fun userpage(name: String, token: String, username: String, onopen: (ProjectStor
                 item {
                     Box(Modifier.fillMaxWidth().height(184.dp)) {
                         val banner = rememberimage(target.bannerUrl)
-                        Box(Modifier.fillMaxWidth().height(140.dp).background(Color(0xFF141414))) {
+                        Box(Modifier.fillMaxWidth().height(140.dp).background(KColors.Surface)) {
                             if (banner != null) Image(banner.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         }
                         val photo = rememberimage(target.avatarUrl)
-                        Box(Modifier.align(Alignment.BottomStart).padding(start = 18.dp).size(88.dp).clip(CircleShape).background(Color.Black).padding(4.dp).clip(CircleShape).background(Color(0xFF1E1E1E)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.align(Alignment.BottomStart).padding(start = 18.dp).size(88.dp).clip(CircleShape).background(KColors.Bg).padding(4.dp).clip(CircleShape).background(Color(0xFF1E1E1E)), contentAlignment = Alignment.Center) {
                             if (photo != null) Image(photo.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                             else Text(target.username.take(1).uppercase(), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                         }
@@ -151,7 +151,7 @@ fun userpage(name: String, token: String, username: String, onopen: (ProjectStor
     listkind?.let { kind ->
         AlertDialog(
             onDismissRequest = { listkind = null },
-            containerColor = Color(0xFF141414),
+            containerColor = KColors.Surface,
             title = { Text(kind.replaceFirstChar { it.uppercase() }, color = Color.White) },
             text = { accountlist(accounts) },
             confirmButton = { TextButton(onClick = { listkind = null }) { Text("Close") } }

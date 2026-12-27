@@ -40,7 +40,7 @@ import java.io.File
 import java.time.Duration
 import java.time.Instant
 
-private val cardcolor = Color(0xFF141414)
+private val cardcolor: Color get() = KColors.Surface
 private val insetcolor = Color(0xFF1E1E1E)
 private val dim = Color(0xFF8A909B)
 private val blue: Color get() = KColors.Accent

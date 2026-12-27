@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,7 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val ToolCard = Color(0xFF141414)
+private val ToolCard: Color get() = KColors.Surface
 private val ToolMuted = Color(0xFF8C8C8C)
 
 private class Tool(val id: String, val badge: String, val title: String, val note: String,
@@ -77,7 +76,7 @@ internal fun ToolsScreen(onDetail: (Boolean) -> Unit) {
     LaunchedEffect(current != null) { onDetail(current != null) }
     DisposableEffect(Unit) { onDispose { onDetail(false) } }
     androidx.activity.compose.BackHandler(enabled = current != null) { back() }
-    Column(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {}.statusBarsPadding().navigationBarsPadding()
+    Column(Modifier.fillMaxSize().background(KColors.Bg).pointerInput(Unit) {}.statusBarsPadding().navigationBarsPadding()
         .padding(bottom = if (current == null) 76.dp else 0.dp)) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             if (current != null) Box(Modifier.padding(end = 12.dp).size(42.dp).clip(CircleShape).background(ToolCard).clickable { back() }, contentAlignment = Alignment.Center) {

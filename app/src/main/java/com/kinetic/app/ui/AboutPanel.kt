@@ -8,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,13 +22,13 @@ import androidx.compose.ui.window.DialogProperties
 import com.kinetic.app.BuildConfig
 import com.kinetic.app.R
 
-private val CardColor = Color(0xFF141414)
+private val CardColor: Color get() = KColors.Surface
 private val Muted = Color(0xFF8C8C8C)
 
 @Composable
 internal fun AboutPanel(onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxSize().background(KColors.Bg).entrance().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(CardColor).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
                     KIcon(IconKind.BACK, Color.White, Modifier.size(20.dp))

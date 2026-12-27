@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,7 +99,7 @@ private fun PickerDialog(mime: String, onClose: () -> Unit, onPick: (Uri) -> Uni
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF141414)).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(40.dp).clip(CircleShape).background(KColors.Surface).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
                     KIcon(IconKind.CLOSE, Color.White, Modifier.size(18.dp))
                 }
                 Text("Select media", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp).weight(1f))
@@ -110,7 +109,7 @@ private fun PickerDialog(mime: String, onClose: () -> Unit, onPick: (Uri) -> Uni
             }
             if (mime == "*/*") Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("All" to "*/*", "Photos" to "image/*", "Videos" to "video/*").forEach { (label, value) ->
-                    Box(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (filter == value) Color.White else Color(0xFF141414))
+                    Box(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(18.dp)).background(if (filter == value) Color.White else KColors.Surface)
                         .clickable { filter = value }, contentAlignment = Alignment.Center) {
                         Text(label, color = if (filter == value) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     }
@@ -125,7 +124,7 @@ private fun PickerDialog(mime: String, onClose: () -> Unit, onPick: (Uri) -> Uni
                 horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(list, key = { it.id }) { item ->
                     val image by produceState<Bitmap?>(null, item.id) { value = withContext(Dispatchers.IO) { thumbnail(context, item) } }
-                    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Color(0xFF141414)).clickable { onPick(item.uri) }) {
+                    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(KColors.Surface).clickable { onPick(item.uri) }) {
                         image?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                         if (item.video) Text("%d:%02d".format(item.seconds / 60, item.seconds % 60), color = Color.White, fontSize = 10.sp,
                             modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = .6f)).padding(horizontal = 5.dp))

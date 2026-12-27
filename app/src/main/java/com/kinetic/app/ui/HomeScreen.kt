@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,8 +57,8 @@ import java.text.DateFormat
 import java.util.Date
 
 private val HomeNavy = Color(0xFF111827)
-private val HomeCard = Color(0xFF141414)
-private val HomeChrome = Color(0xFF141414)
+private val HomeCard: Color get() = KColors.Surface
+private val HomeChrome: Color get() = KColors.Surface
 private val HomeBlack = Color(0xFF000000)
 private val HomeWhite = Color(0xFFF7F7F8)
 private val HomeMuted = Color(0xFFCBD0D8)
@@ -534,7 +533,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
   }.apply { name = "KineticProfileLoad"; start() }
  }
  Column(Modifier.fillMaxSize().background(HomeBlack).statusBarsPadding().navigationBarsPadding().padding(bottom = 76.dp)) {
-  Row(Modifier.fillMaxWidth().height(54.dp).background(Color(0xFF141414)).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.fillMaxWidth().height(54.dp).background(KColors.Surface).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
    if (editing) {
     Text("‹", color = HomeWhite, fontSize = 34.sp, modifier = Modifier.clickable { editing = false; saveMessage = null })
     Spacer(Modifier.width(14.dp))
@@ -550,13 +549,13 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
      Box(Modifier.fillMaxWidth().height(128.dp).background(Color(0xFF172D50))) {
       if (bannerBitmap != null) Image(bannerBitmap!!.asImageBitmap(), contentDescription = "Profile banner", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
      }
-     Box(Modifier.fillMaxWidth().background(Color(0xFF141414)).height(48.dp), contentAlignment = Alignment.TopStart) {
+     Box(Modifier.fillMaxWidth().background(KColors.Surface).height(48.dp), contentAlignment = Alignment.TopStart) {
       Box(Modifier.padding(start = 24.dp).offset(y = (-39).dp).requiredSize(84.dp).clip(CircleShape).background(Color(0xFF292929)), contentAlignment = Alignment.Center) {
        if (avatarBitmap != null) Image(avatarBitmap!!.asImageBitmap(), contentDescription = "Profile picture", modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
        else Text(editedUsername.take(1).uppercase().ifBlank { "K" }, color = HomeWhite, fontSize = 34.sp, fontWeight = FontWeight.Bold)
       }
      }
-     Column(Modifier.fillMaxWidth().background(Color(0xFF141414)).padding(horizontal = 24.dp).padding(bottom = 18.dp)) {
+     Column(Modifier.fillMaxWidth().background(KColors.Surface).padding(horizontal = 24.dp).padding(bottom = 18.dp)) {
       Text(displayName.ifBlank { editedUsername }, color = HomeWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold)
       Text("@$editedUsername", color = Color(0xFF9A9A9A), fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))
       if (profileBadges.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { profileBadges.forEach { ProfileBadgeChip(it) } }

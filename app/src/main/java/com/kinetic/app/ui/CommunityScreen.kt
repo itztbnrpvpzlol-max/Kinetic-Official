@@ -194,7 +194,7 @@ private fun composerbutton(icon: Int, label: String, modifier: Modifier, selecte
 
 @Composable
 private fun headerbutton(icon: Int, label: String, onclick: () -> Unit) {
-    Box(Modifier.padding(end = 8.dp).size(42.dp).clip(CircleShape).background(Color(0xFF141414)).clickable(onClick = onclick), contentAlignment = Alignment.Center) {
+    Box(Modifier.padding(end = 8.dp).size(42.dp).clip(CircleShape).background(KColors.Surface).clickable(onClick = onclick), contentAlignment = Alignment.Center) {
         Icon(painterResource(icon), label, tint = Color.White, modifier = Modifier.size(21.dp))
     }
 }

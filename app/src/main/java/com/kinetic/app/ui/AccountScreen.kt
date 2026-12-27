@@ -12,7 +12,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,7 +71,7 @@ fun AccountScreen(token: String, onUsernameChanged: (String) -> Unit, onClose: (
     val sensitive = info != null && (email.trim().lowercase() != info.email.lowercase() || newPassword.isNotEmpty())
     val changed = info != null && (sensitive || username.trim() != info.username)
 
-    Column(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {}.statusBarsPadding().navigationBarsPadding()
+    Column(Modifier.fillMaxSize().background(KColors.Bg).pointerInput(Unit) {}.statusBarsPadding().navigationBarsPadding()
         .imePadding().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(KColors.Surface).clickable(onClick = onClose),

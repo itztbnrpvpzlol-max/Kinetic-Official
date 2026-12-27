@@ -18,9 +18,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 object KColors {
-    val Bg = Color(0xFF000000)
-    val Surface = Color(0xFF141414)
-    val Surface2 = Color(0xFF1E1E1E)
+    var Bg by androidx.compose.runtime.mutableStateOf(Color(0xFF000000))
+    var Surface by androidx.compose.runtime.mutableStateOf(Color(0xFF141414))
+    var Surface2 by androidx.compose.runtime.mutableStateOf(Color(0xFF1E1E1E))
     val Line = Color(0xFF0A0A0A)
     val Text = Color(0xFFF7F7F8)
     val Muted = Color(0xFFCBD0D8)

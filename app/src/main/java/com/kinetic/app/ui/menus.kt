@@ -28,7 +28,7 @@ fun kmenu(
         onDismissRequest = onDismissRequest,
         modifier = modifier.widthIn(min = 148.dp, max = 232.dp).heightIn(max = 264.dp),
         shape = RoundedCornerShape(16.dp),
-        containerColor = Color(0xFF141414),
+        containerColor = KColors.Surface,
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
         content = content
     )

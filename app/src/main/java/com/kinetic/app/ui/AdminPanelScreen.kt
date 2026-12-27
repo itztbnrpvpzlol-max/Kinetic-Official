@@ -21,7 +21,7 @@ import com.kinetic.app.data.AdminApi
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val card = Color(0xFF141414)
+private val card: Color get() = KColors.Surface
 private val inset = Color(0xFF1E1E1E)
 private val muted = Color(0xFF8A909B)
 private val accent: Color get() = KColors.Accent
@@ -138,7 +138,7 @@ fun AdminPanelScreen(token: String, onClose: () -> Unit) {
         add("Activity")
     }
 
-    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().padding(bottom = 76.dp)) {
+    Column(Modifier.fillMaxSize().background(KColors.Bg).statusBarsPadding().navigationBarsPadding().padding(bottom = 76.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             chip(if (detail != null) "Back" else "Close") { if (detail != null) detail = null else onClose() }
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
@@ -459,7 +459,7 @@ private fun toggle(text: String, on: Boolean, onclick: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onclick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
         Box(Modifier.size(22.dp).clip(CircleShape).background(if (on) Color.White else inset), contentAlignment = Alignment.Center) {
-            if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(Color.Black))
+            if (on) Box(Modifier.size(10.dp).clip(CircleShape).background(KColors.Bg))
         }
     }
 }

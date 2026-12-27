@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
@@ -26,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kinetic.app.data.AppSettings
 
-private val CardColor = Color(0xFF141414)
+private val CardColor: Color get() = KColors.Surface
 private val ChipColor = Color(0xFF242424)
 private val Muted = Color(0xFF8C8C8C)
 
@@ -37,7 +36,7 @@ fun SettingsScreen(
     onBackupProjects: () -> Unit,
     onRestoreBackup: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize().background(KColors.Bg).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(CardColor).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
                 KIcon(IconKind.BACK, Color.White, Modifier.size(20.dp))
@@ -57,6 +56,8 @@ fun SettingsScreen(
                     }
                 }
                 CustomAccent(settings)
+                Dropdown("Background", AppSettings.THEMES[settings.themeIndex][0] as String,
+                    AppSettings.THEMES.map { it[0] as String }) { settings.updateTheme(it) }
                 Toggle("Reduce motion", settings.reduceMotion) { settings.updateReduceMotion(it) }
                 Dropdown(Tr("Interface size"), "${(settings.interfaceScale * 100).toInt()}%",
                     AppSettings.INTERFACE_SIZES.map { it.first }) { settings.updateInterfaceScale(AppSettings.INTERFACE_SIZES[it].second) }
