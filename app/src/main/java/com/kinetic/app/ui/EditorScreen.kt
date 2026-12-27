@@ -322,6 +322,13 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     }
 
     // The comp shrinks when clips are trimmed or deleted; keep the playhead inside it.
+    // Build low-resolution preview copies in the background, one at a time. Nothing waits for them.
+    val proxyContext = androidx.compose.ui.platform.LocalContext.current
+    val videoSources = editor.projectPreviewLayers
+        .filter { it.type == com.kinetic.app.model.LayerType.VIDEO }.mapNotNull { it.uri }.distinct()
+    LaunchedEffect(videoSources) {
+        videoSources.forEach { com.kinetic.app.data.PreviewProxyStore.getOrCreate(proxyContext, android.net.Uri.parse(it)) }
+    }
     LaunchedEffect(editor.duration) { if (editor.time > editor.duration) editor.time = editor.duration }
     LaunchedEffect(editor.playing, editor.duration, editor.settings.loop, editor.fps) {
         if (editor.playing) {

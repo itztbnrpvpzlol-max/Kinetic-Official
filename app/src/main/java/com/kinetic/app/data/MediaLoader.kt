@@ -226,24 +226,28 @@ object MediaLoader {
                 val bmp = ramBitmap ?: diskBitmap ?: try {
                     if (type == LayerType.IMAGE) decodeImage(ctx, uri, maxEdge)
                     else {
+                        // Small preview frames come from the 360p proxy once it exists: seeking a
+                        // large source costs hundreds of milliseconds. Export never reads this.
+                        val media = (if (maxEdge <= 448) PreviewProxyStore.findExisting(ctx, uri) else null) ?: uri
+                        val decodeKey = if (media == uri) sourceKey else media.toString()
                         if (lowPriorityRequest) {
                             // Timeline thumbnails must never hold the shared
                             // sequential decoder lock. A retriever request may
                             // finish in the background, but cannot stall preview.
                             videoFrame(
-                                ctx, uri, bucket / sampleFps.toFloat(), maxEdge,
+                                ctx, media, bucket / sampleFps.toFloat(), maxEdge,
                                 MediaMetadataRetriever.OPTION_CLOSEST
                             )
                         } else {
                             val sequentialFrame = sequentialVideoDecoder.decodeFrame(
-                                ctx, uri, sourceKey,
+                                ctx, media, decodeKey,
                                 bucket.toLong() * 1_000_000L / sampleFps.coerceAtLeast(1),
                                 maxEdge
                             )
                             if (sequentialFrame != null) sequentialFrame
-                            else if (sequentialVideoDecoder.shouldUseRetrieverFallback(sourceKey)) {
+                            else if (sequentialVideoDecoder.shouldUseRetrieverFallback(decodeKey)) {
                                 videoFrame(
-                                    ctx, uri, bucket / sampleFps.toFloat(), maxEdge,
+                                    ctx, media, bucket / sampleFps.toFloat(), maxEdge,
                                     MediaMetadataRetriever.OPTION_CLOSEST
                                 )
                             } else null

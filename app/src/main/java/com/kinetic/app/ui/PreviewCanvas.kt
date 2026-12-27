@@ -487,8 +487,8 @@ fun CpuPreviewCanvas(
                     // The processed snapshot already contains everything beneath this layer.
                     val flat = adjustmentFrames[l.id]?.takeIf { !it.isRecycled }
                     if (flat != null) {
-                        paint.alpha = alpha
                         paint.color = android.graphics.Color.WHITE
+                        paint.alpha = alpha
                         paint.xfermode = null
                         paint.colorFilter = null
                         nc.drawBitmap(flat, null, RectF(0f, 0f, COMP_W, COMP_H), paint)
@@ -518,9 +518,9 @@ fun CpuPreviewCanvas(
                 when (l.type) {
                     LayerType.IMAGE, LayerType.VIDEO -> {
                         val bmp = effectedBitmaps[l.id] ?: bitmaps[l.id]
-                        paint.alpha = alpha
                         if (bmp != null) {
                             paint.color = android.graphics.Color.WHITE
+                            paint.alpha = alpha
                             val base = destinationRects[l.id] ?: RectF(0f, 0f, l.width, l.height)
                             val m = effectMargins[l.id]
                             val dest = if (m != null && effectedBitmaps[l.id] === bmp)
