@@ -74,8 +74,11 @@ class AppSettings(context: Context) {
     }
     fun updateTheme(i: Int) { themeIndex = i.coerceIn(0, THEMES.lastIndex); prefs.edit().putInt("theme", themeIndex).apply(); applyTheme() }
     var language by mutableStateOf(prefs.getString("language", "en") ?: "en"); private set
-    init { com.kinetic.app.ui.Tr.code = language }
-    fun updateLanguage(code: String) { language = code; prefs.edit().putString("language", code).apply(); com.kinetic.app.ui.Tr.code = code }
+    init {
+        com.kinetic.app.ui.AutoTranslate.init(context)
+        com.kinetic.app.ui.Tr.code = language
+    }
+    fun updateLanguage(code: String) { language = code; com.kinetic.app.ui.AutoTranslate.retry(); prefs.edit().putString("language", code).apply(); com.kinetic.app.ui.Tr.code = code }
     private fun loadComp(): CompSettings {
         val oldFps = listOf(24, 30, 60).getOrElse(prefs.getInt("frameRate", 1)) { 30 }
         val oldLength = listOf(5, 10, 30, 60).getOrElse(prefs.getInt("compLength", 0)) { 5 }

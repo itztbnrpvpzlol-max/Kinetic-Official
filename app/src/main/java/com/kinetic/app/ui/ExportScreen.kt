@@ -154,7 +154,7 @@ fun ExportScreen(editor: EditorState, onClose: () -> Unit, backTick: Int = 0) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(KColors.Bg).statusBarsPadding().navigationBarsPadding()) {
+    Box(Modifier.entrance().fillMaxSize().background(KColors.Bg).statusBarsPadding().navigationBarsPadding()) {
         when (stage) {
             ExportStage.SETTINGS -> SettingsStage(
                 editor = editor, settings = settings, range = range, previewTime = previewTime,

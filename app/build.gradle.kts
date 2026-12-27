@@ -144,6 +144,7 @@ tasks.named("preBuild").configure {
 }
 
 dependencies {
+    implementation("com.google.mlkit:translate:17.0.3")
     val bom = platform("androidx.compose:compose-bom:2024.09.00")
     implementation(bom)
     implementation("androidx.compose.material3:material3")

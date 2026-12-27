@@ -96,7 +96,7 @@ fun HomeScreen(
     var accountEmail by remember { mutableStateOf("") }
     LaunchedEffect(authToken) { if (authToken.isNotBlank()) { Thread { val user = KineticAuthApi().me(authToken).user; android.os.Handler(android.os.Looper.getMainLooper()).post { if (user != null) { accountAvatarUrl = user.avatarUrl; accountEmail = user.email; imagecache.keep("avatar", user.avatarUrl); imagecache.keep("banner", user.bannerUrl); Thread { imagecache.load(user.avatarUrl); imagecache.load(user.bannerUrl) }.start() } } }.apply { name = "KineticHeaderAccount"; start() } } }
     var infoDialog by remember { mutableStateOf<String?>(null) }
-    if (accountSettingsOpen) androidx.compose.material3.AlertDialog(
+    if (accountSettingsOpen) AlertDialog(
         onDismissRequest = { accountSettingsOpen = false },
         title = { Text("Account settings", color = HomeWhite) },
         text = {
@@ -624,7 +624,7 @@ private fun ProfileScreen(username: String, authToken: String, onMenu: () -> Uni
   }
  }
  (if (tab == "Posts") profilePosts else social.shelf).firstOrNull { it.id == viewing }?.let { post -> postviewer(post, authToken, username, onOpenProject) { viewing = null } }
- if (connectionTitle != null) androidx.compose.material3.AlertDialog(
+ if (connectionTitle != null) AlertDialog(
   onDismissRequest = { connectionTitle = null },
   title = { Text(connectionTitle!!, color = HomeWhite) },
   text = { accountlist(connections) },

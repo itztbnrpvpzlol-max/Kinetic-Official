@@ -255,6 +255,12 @@ class MainActivity : ComponentActivity() {
                             },
                             label = "screen"
                         ) { (shown, shownEditor) ->
+                        val rightToLeft = settings.language in listOf("ar", "he", "fa", "ur") && shown != Screen.EDITOR
+                        CompositionLocalProvider(
+                            androidx.compose.ui.platform.LocalLayoutDirection provides
+                                if (rightToLeft) androidx.compose.ui.unit.LayoutDirection.Rtl
+                                else androidx.compose.ui.unit.LayoutDirection.Ltr
+                        ) {
                         when (shown) {
                             Screen.HOME -> HomeScreen(
                                 onUsernameChanged = { accountUsername = it },
@@ -340,6 +346,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
                             }
+                        }
                         }
                         }
                     }

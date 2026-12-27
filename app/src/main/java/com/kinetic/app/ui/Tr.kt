@@ -69,8 +69,10 @@ hi|रद्द करें|बंद करें|ठीक है|वाप�
         val key = keys.indexOf(text)
         if (key < 0) {
             val label = labelKeys.indexOf(text)
-            return if (label < 0) text else labels[code]?.getOrNull(label) ?: text
+            val hand = if (label < 0) null else labels[code]?.getOrNull(label)
+            return hand ?: AutoTranslate.find(code, text) ?: text
         }
         return table.firstOrNull { it[0] == code }?.getOrNull(key + 2) ?: text
+
     }
 }
