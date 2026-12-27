@@ -227,6 +227,7 @@ object GpuEffects {
                 draw(current.id, base, 0, pad)
                 margin += pad
                 current = when (pass) {
+                    is Radial -> error("radial passes are handled above")
                     is Blur -> blur(base, pass.sx, pass.sy, pass.repeat)
                     is Glow -> {
                         val bright = target(base.w, base.h)
