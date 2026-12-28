@@ -36,8 +36,20 @@ internal object ParticleRenderer {
     private val cores = ConcurrentHashMap<Int, Bitmap>()
     private val tints = ConcurrentHashMap<Int, PorterDuffColorFilter>()
     private val halo: Bitmap by lazy {
-        // A tight bright centre with a long soft skirt reads as glow without blurring the core.
-        radial(intArrayOf(255, 150, 60, 20, 4, 0), floatArrayOf(0f, .12f, .28f, .50f, .75f, 1f))
+        // The same four-size falloff and exposure curve as the Glow effect, baked into one sprite.
+        val stops = FloatArray(24) { it / 23f }
+        val profile = IntArray(24) { n ->
+            val r = stops[n]
+            var sum = 0f
+            var weight = 1f
+            for (sigma in floatArrayOf(.07f, .14f, .24f, .40f)) {
+                sum += weight * kotlin.math.exp(-r * r / (2f * sigma * sigma))
+                weight *= .72f
+            }
+            val window = (1f - r * r)
+            ((1f - kotlin.math.exp(-1.6f * sum)) * window * 255f).toInt().coerceIn(0, 255)
+        }
+        radial(profile, stops)
     }
 
     private fun radial(alphas: IntArray, stops: FloatArray): Bitmap {
@@ -287,7 +299,7 @@ internal object ParticleRenderer {
                 val wide = radius * (1.5f + glowSize * 5f)
                 box.set(x - wide, y - wide, x + wide, y + wide)
                 paint.colorFilter = tint(color)
-                paint.alpha = (255f * fade * glow * .45f).toInt().coerceIn(0, 255)
+                paint.alpha = (255f * fade * glow * .8f).toInt().coerceIn(0, 255)
                 canvas.drawBitmap(halo, null, box, paint)
             }
             if (stretch > 0f && project((age - stretch).coerceAtLeast(0f))) {

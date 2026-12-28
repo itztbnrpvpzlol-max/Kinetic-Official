@@ -12,6 +12,8 @@ import java.util.LinkedHashMap
  * and handed to the stateless native library as plain values.
  */
 object EffectStackRunner {
+    private const val GLOW = "kinetic.glow"
+
     /** Effects that act on pictures (everything except the audio effects). */
     fun pictureEffects(stack: List<EffectInstance>): List<EffectInstance> =
         stack.filter {
@@ -195,6 +197,13 @@ object EffectStackRunner {
                     KineticCustomEffects.raster(current, listOf(effect), time, frameRate)
                 effect.effectId.startsWith("kinetic.temporal.") ->
                     KineticCustomEffects.temporal(current, listOf(effect), time, frameRate, historyScope)
+                effect.effectId == GLOW -> {
+                    val input = if (current.config == Bitmap.Config.ARGB_8888 && current.isPremultiplied) current
+                        else current.copy(Bitmap.Config.ARGB_8888, true)
+                    val result = GpuEffects.process(input, listOf(effect), time, layerWidth, layerHeight, 0, false)?.bitmap
+                    if (input !== current) input.recycle()
+                    result
+                }
                 EffectCraftNative.available -> {
                     val bytes = pixelBufferBytes(current.width, current.height)
                     if (bytes == null) null else {
@@ -252,7 +261,8 @@ object EffectStackRunner {
             // maxPixels 0 keeps the source size: these callers can't take grown margins.
             GpuEffects.process(source, nativeEffects, time, layerWidth, layerHeight, 0, adjustment)?.let { return it.bitmap }
         }
-        if ((nativeEffects.isNotEmpty() && (raster.isNotEmpty() || temporal.isNotEmpty())) ||
+        val mixedGlow = nativeEffects.size > 1 && nativeEffects.any { it.effectId == GLOW }
+        if (mixedGlow || (nativeEffects.isNotEmpty() && (raster.isNotEmpty() || temporal.isNotEmpty())) ||
             (raster.isNotEmpty() && temporal.isNotEmpty())) {
             return processOrderedMixed(source, effects, time, layerTime, frameRate, layerWidth, layerHeight, historyScope)
         }
@@ -338,6 +348,24 @@ object EffectStackRunner {
         if (source.isRecycled) return null
         if (raster.isEmpty() && temporal.isEmpty()) {
             GpuEffects.process(source, nativeEffects, time, layerWidth, layerHeight, maxPixels, adjustment)?.let { return it }
+        }
+        // Glow is ours and the rest may be native: run them in order, carrying the margins along.
+        if (raster.isEmpty() && temporal.isEmpty() && nativeEffects.size > 1 &&
+            nativeEffects.any { it.effectId == GLOW } && !nativeEffects.all { it.effectId == GLOW }) {
+            var image = source
+            var width = layerWidth
+            var height = layerHeight
+            val margin = FloatArray(4)
+            for (effect in nativeEffects) {
+                val step = processBitmapGrown(image, listOf(effect), time, layerTime, frameRate, width, height,
+                    maxPixels, adjustment, false, historyScope) ?: continue
+                if (image !== source) image.recycle()
+                image = step.bitmap
+                margin[0] += step.left; margin[1] += step.top; margin[2] += step.right; margin[3] += step.bottom
+                width += step.left + step.right
+                height += step.top + step.bottom
+            }
+            return if (image === source) null else Effected(image, margin[0], margin[1], margin[2], margin[3])
         }
         if ((nativeEffects.isNotEmpty() && (raster.isNotEmpty() || temporal.isNotEmpty())) ||
             (raster.isNotEmpty() && temporal.isNotEmpty())) {

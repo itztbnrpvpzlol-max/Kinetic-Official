@@ -94,12 +94,12 @@ object EffectCatalog {
     @Synchronized
     private fun load(): List<EcEffect> {
         loaded?.let { return it }
-        if (!EffectCraftNative.available) return (KineticMotionEffects.effects + KineticLooksEffects.effects).also { loaded = it }
+        if (!EffectCraftNative.available) return (KineticGlow.effects + KineticMotionEffects.effects + KineticLooksEffects.effects).also { loaded = it }
         val parsed = runCatching {
             val json = EffectCraftNative.nativeCatalogJson() ?: error("native catalog returned nothing")
             parse(JSONObject(json).getJSONArray("effects"))
         }.onFailure { failure = it.message ?: it.javaClass.simpleName }.getOrDefault(emptyList())
-        val combined = parsed + SapphireEffectAliases.build(parsed) +
+        val combined = KineticGlow.effects + parsed + SapphireEffectAliases.build(parsed) +
             KineticMotionEffects.effects + KineticLooksEffects.effects
         if (combined.isNotEmpty()) loaded = combined
         return combined
@@ -157,6 +157,22 @@ object EffectCatalog {
  * Kinetic-native motion effects. These operate on layer transform matrices instead of
  * EffectCraft's bitmap stack, so they remain lightweight and work in preview and export.
  */
+private object KineticGlow {
+    private fun slider(id: String, name: String, d: Float, max: Float) =
+        EcParam(id, name, EcKind.SLIDER, listOf(d), null, 0f, max, 0, emptyList())
+    private fun check(id: String, name: String) =
+        EcParam(id, name, EcKind.CHECKBOX, listOf(0f), null, 0f, 1f, 0, emptyList())
+    val effects = listOf(EcEffect("kinetic.glow", "Glow", "Stylize", EffectCategories.of("Stylize", "Glow"),
+        true, true, false, listOf(
+            slider("threshold", "Threshold", 40f, 100f), slider("smooth", "Smooth", 40f, 100f),
+            slider("radius", "Radius", 60f, 100f), slider("falloff", "Falloff", 15f, 100f),
+            slider("exposure", "Exposure", 140f, 800f), check("tint", "Tint"),
+            EcParam("tintColor", "Glow Tint", EcKind.COLOR, listOf(1f, 1f, 1f, 1f), null, 0f, 1f, 3, emptyList()),
+            slider("tintAmount", "Tint Amount", 100f, 100f), slider("chromatic", "Chromatic", 0f, 100f),
+            check("addMode", "Add Mode"), check("glowOnly", "Glow Only")
+        )))
+}
+
 private object KineticMotionEffects {
     private fun slider(id: String, name: String, default: Float, min: Float, max: Float, decimals: Int = 2) =
         EcParam(id, name, EcKind.SLIDER, listOf(default), null, min, max, decimals, emptyList())

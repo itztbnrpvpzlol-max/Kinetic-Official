@@ -8,10 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.*
@@ -20,8 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,39 +51,38 @@ private val SECTIONS = listOf(
     "Render" to listOf(Control(PARTICLE_RANDOM_SEED, "Random Seed", 0f, 100f))
 )
 
-private val SWATCHES = longArrayOf(0xFFFFFFFF, 0xFFC8DCFF, 0xFF96DCFF, 0xFF3C78FF, 0xFFB45CFF, 0xFFFF5CA8,
-    0xFFF02000, 0xFFFF7A18, 0xFFFFDC5A, 0xFF6EFF8C)
-
 @Composable
 fun ParticlePanel(editor: EditorState, layer: Layer, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val settings = layer.particles
+    var selected by remember(layer.id) { mutableStateOf<PropId?>(null) }
     fun change(edit: (ParticleSettings) -> ParticleSettings) =
         editor.updateLayer(layer.id) { it.copy(particleSettings = edit(it.particles)) }
 
-    Column(modifier.entrance().background(KColors.Surface).padding(horizontal = 12.dp)) {
-        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Particles", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Box(Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-                KIcon(IconKind.CLOSE, Color.White, Modifier.size(18.dp))
+    Column(modifier.entrance().background(KColors.Surface).padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Particles", color = KColors.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Box(Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+                KIcon(IconKind.CLOSE, KColors.Text, Modifier.size(15.dp))
             }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PARTICLE_PRESETS.forEach { name ->
-                    Box(Modifier.padding(end = 8.dp).clip(RoundedCornerShape(12.dp))
-                        .background(if (settings.preset == name) KColors.Accent else KColors.Surface2)
+                    Box(Modifier.height(28.dp).clip(RoundedCornerShape(6.dp))
+                        .background(if (settings.preset == name) KColors.Accent else KColors.Row)
                         .clickable { editor.updateLayer(layer.id) { it.withParticlePreset(name) } }
-                        .padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        Text(name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        Text(name, color = if (settings.preset == name) Color.White else KColors.Text,
+                            fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
             ColorRow("Particle Color", settings.color) { c -> change { it.copy(color = c) } }
             ColorRow("End Color", settings.endColor or (0xFF shl 24)) { c -> change { it.copy(endColor = c) } }
             SECTIONS.forEach { (title, controls) ->
-                Text(title, color = KColors.Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                controls.forEach { PropSlider(editor, layer, it) }
+                Text(title, color = KColors.Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 4.dp))
+                controls.forEach { control -> PropLine(editor, layer, control, selected == control.id) { selected = control.id } }
                 if (title == "Emitter") {
                     Toggle("Sphere Emitter", settings.sphereEmitter) { on -> change { it.copy(sphereEmitter = on) } }
                     Toggle("Leave Trail", settings.emitterMotion == "Leave Trail") { on ->
@@ -97,67 +91,53 @@ fun ParticlePanel(editor: EditorState, layer: Layer, onClose: () -> Unit, modifi
                 }
                 if (title == "Render") Toggle("Add Mode", settings.additive) { on -> change { it.copy(additive = on) } }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
 
+/** One scrubbable property with its keyframe diamond, the same control the Properties panel uses. */
 @Composable
-private fun PropSlider(editor: EditorState, layer: Layer, control: Control) {
+private fun PropLine(editor: EditorState, layer: Layer, control: Control, selected: Boolean, onSelect: () -> Unit) {
     val prop = layer.p(control.id)
     val value = prop.valueAt(editor.time)
     val keyed = prop.keys.any { abs(it.t - editor.time) <= editor.frame / 2f }
-    var dragging by remember(layer.id, control.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(control.label, color = if (prop.keys.isEmpty()) Color.White else KColors.Accent, fontSize = 12.sp,
-                modifier = Modifier.weight(1f))
-            Text(if (control.max <= 30f) "%.2f".format(value) else "%.0f".format(value), color = KColors.Muted, fontSize = 12.sp)
-            Box(Modifier.size(30.dp).clickable { editor.toggleKeyAtTime(layer.id, control.id) }, contentAlignment = Alignment.Center) {
-                Box(Modifier.size(9.dp).rotate(45f)
-                    .background(if (keyed) KColors.Accent else Color.Transparent)
-                    .border(1.dp, if (prop.keys.isEmpty()) KColors.Muted else KColors.Accent))
-            }
+    val fine = control.max <= 30f
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ScrubValueBar(control.label, value, Modifier.weight(1f), step = if (fine) .05f else (control.max - control.min) / 600f,
+            snapStep = if (fine) .05f else 1f, selected = selected, onSelect = onSelect,
+            minValue = control.min, maxValue = control.max, valueFormat = if (fine) "%.2f" else "%.0f",
+            onScrubStart = { onSelect(); editor.beginEdit() }) { editor.setPropValue(layer.id, control.id, it) }
+        Box(Modifier.size(30.dp).clickable { onSelect(); editor.toggleKeyAtTime(layer.id, control.id) },
+            contentAlignment = Alignment.Center) {
+            Box(Modifier.size(9.dp).rotate(45f)
+                .background(if (keyed) KColors.Accent else Color.Transparent)
+                .border(1.dp, if (prop.keys.isEmpty()) KColors.Muted else KColors.Accent))
         }
-        Slider(
-            value = value.coerceIn(control.min, control.max), valueRange = control.min..control.max,
-            onValueChange = {
-                // One undo step per drag, however many updates it produces.
-                if (!dragging) { dragging = true; editor.beginEdit() }
-                editor.setPropValue(layer.id, control.id, it)
-            },
-            onValueChangeFinished = { dragging = false },
-            colors = SliderDefaults.colors(thumbColor = KColors.Accent, activeTrackColor = KColors.Accent,
-                inactiveTrackColor = KColors.Surface2),
-            modifier = Modifier.height(26.dp)
-        )
     }
 }
 
 @Composable
 private fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = onChange,
+    Row(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(6.dp)).background(KColors.Row)
+        .clickable { onChange(!on) }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = KColors.Text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Switch(checked = on, onCheckedChange = onChange, modifier = Modifier.size(width = 42.dp, height = 28.dp),
             colors = SwitchDefaults.colors(checkedTrackColor = KColors.Accent, checkedThumbColor = Color.White))
     }
 }
 
 @Composable
 private fun ColorRow(label: String, color: Int, onPick: (Int) -> Unit) {
-    var hex by remember(color) { mutableStateOf("%06X".format(color and 0xFFFFFF)) }
-    Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
-    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-        BasicTextField(hex, { typed ->
-            hex = typed.uppercase().filter { it in "0123456789ABCDEF" }.take(6)
-            if (hex.length == 6) onPick((0xFF000000L or hex.toLong(16)).toInt())
-        }, singleLine = true, textStyle = TextStyle(color = Color.White, fontSize = 12.sp),
-            cursorBrush = SolidColor(KColors.Accent),
-            modifier = Modifier.padding(end = 8.dp).width(70.dp).clip(RoundedCornerShape(8.dp)).background(KColors.Surface2).padding(7.dp))
-        SWATCHES.forEach { swatch ->
-            Box(Modifier.padding(end = 8.dp).size(28.dp).clip(CircleShape).background(Color(swatch))
-                .border(2.dp, if (swatch.toInt() == color) KColors.Accent else Color.Transparent, CircleShape)
-                .clickable { onPick(swatch.toInt()) })
-        }
+    var picking by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(6.dp)).background(KColors.Row)
+        .clickable { picking = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = KColors.Text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(Color(color))
+            .border(1.dp, KColors.Dim, RoundedCornerShape(6.dp)))
+        Spacer(Modifier.width(8.dp))
+        Text("#%06X".format(color and 0xFFFFFF), color = KColors.Muted, fontSize = 10.sp)
     }
+    if (picking) ColorPickerDialog(color, onDismiss = { picking = false }) { onPick(it); picking = false }
 }

@@ -217,11 +217,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                     showToolPanel = true
                 }
             }
-            if (editor.selected?.type == LayerType.PARTICULAR) {
-                dockTool = "Particles"
-                showPropertiesPanel = false
-                showToolPanel = true
-            }
             if (openCameraPanelOnSelect && editor.selected?.type == LayerType.CAMERA) {
                 openCameraPanelOnSelect = false
                 dockTool = "Camera"
@@ -516,9 +511,9 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                         EditPanel(editor, activeLayer, panelTab, { panelTab = it }, { showPropertiesPanel = false },
                             onRename = { renameTarget = activeLayer }, onParent = { parentPicker = true },
                             modifier = Modifier.fillMaxWidth().height(adaptivePanelHeight.dp))
-                    } else if (activeLayer.type == LayerType.PARTICULAR && dockTool in listOf("Particles", "Edit", "Animate")) {
+                    } else if (activeLayer.type == LayerType.PARTICULAR && dockTool == "Particles") {
                         ParticlePanel(editor, activeLayer, onClose = { showToolPanel = false },
-                            modifier = Modifier.fillMaxWidth().height((adaptivePanelHeight + 90f).dp))
+                            modifier = Modifier.fillMaxWidth().height(adaptivePanelHeight.dp))
                     } else {
                         ToolEditPanel(dockTool, editor, activeLayer,
                             onClose = { showToolPanel = false },
@@ -556,6 +551,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 activeLayer?.type == LayerType.CAMERA,
                 activeLayer?.type == LayerType.TEXT,
                 showAddWheel,
+                particlesSelected = activeLayer?.type == LayerType.PARTICULAR,
                 customItems = customDockItems,
                 onCustomize = { customizingDock = true; showLayers = true },
                 onReorderCustom = { from, to ->
@@ -574,6 +570,9 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 dockTool = tool
                 when (tool) {
                     "Select" -> { editor.select(null); showShapePanel = false; showToolPanel = false }
+                    "Particles" -> if (activeLayer?.type == LayerType.PARTICULAR) {
+                        showPropertiesPanel = false; showShapePanel = false; showToolPanel = true
+                    }
                     "Properties" -> if (activeLayer != null) { showToolPanel = false; showShapePanel = false; panelTab = 0; showPropertiesPanel = true }
                     "Extract audio" -> {
                         if (activeLayer?.type == LayerType.VIDEO) {
@@ -930,6 +929,7 @@ private fun FloatingEditingDock(
     onReorderCustom: (Int, Int) -> Unit,
     onRemoveCustom: (Int) -> Unit,
     onDockBounds: (Float, Float, Float, Float) -> Unit,
+    particlesSelected: Boolean = false,
     onSelect: (String) -> Unit
 ) {
     // Creation shortcuts move into the radial + wheel. Contextual controls for
@@ -941,6 +941,12 @@ private fun FloatingEditingDock(
             "Edit" to IconKind.EDIT,
             "Animate" to IconKind.MOTION,
             "Effects" to IconKind.EFFECTS
+        )
+        particlesSelected -> listOf(
+            "Particles" to IconKind.LAYERS,
+            "Properties" to IconKind.SLIDERS,
+            "Effects" to IconKind.EFFECTS,
+            "Blending" to IconKind.BLEND
         )
         cameraSelected -> listOf(
             "Camera" to IconKind.CAMERA,

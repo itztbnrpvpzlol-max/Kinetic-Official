@@ -25,13 +25,20 @@ object GpuEffects {
     private class Glow(val thr: Float, val sigma: Float, val kx: Float, val ky: Float,
                        val intensity: Float, val mode: Int, val alphaBased: Boolean, pad: Float) : Pass(pad)
 
+    /** Kinetic's own Glow: a hot core and a wide soft skirt from four blur sizes. */
+    private class Bloom(val threshold: Float, val smooth: Float, val sigma: Float, val falloff: Float,
+                        val gain: Float, val tint: FloatArray, val tintAmount: Float, val chroma: Float,
+                        val add: Boolean, val glowOnly: Boolean) : Pass(if (sigma > 0f) sigma * 3f + 2f else 0f)
+
     /** kind: 0 spin, 1 zoom for Radial Blur; the effect's type or mode for the other two. */
     private class Radial(val effect: Int, val cx: Float, val cy: Float, val amount: Float,
                          val kind: Int, val quality: Float) : Pass(0f)
 
+    private const val GLOW_GAIN = 8f
+
     fun process(source: Bitmap, effects: List<EffectInstance>, time: Float, layerWidth: Float,
                 layerHeight: Float, maxPixels: Int, adjustment: Boolean): EffectStackRunner.Effected? {
-        if (effects.isEmpty() || adjustment || ready == false || layerWidth <= 0f ||
+        if (effects.isEmpty() || (adjustment && effects.any { it.effectId != "kinetic.glow" }) || ready == false || layerWidth <= 0f ||
             source.config != Bitmap.Config.ARGB_8888 || !source.isPremultiplied) return null
         val scale = source.width / layerWidth
         val passes = effects.map { parse(it, time, scale, layerWidth, layerHeight) ?: return null }
@@ -54,6 +61,22 @@ object GpuEffects {
                 effect.parameterAt(parts[1].key, time, parts[1].default) * layerHeight * scale
         }
         return when (id) {
+            "kinetic.glow" -> {
+                fun channel(suffix: String) = effect.parameterAt("tintColor.$suffix", time, 1f).coerceIn(0f, 1f)
+                Bloom(
+                    threshold = (v("threshold") ?: 40f) / 100f,
+                    smooth = (v("smooth") ?: 40f) / 100f,
+                    sigma = (v("radius") ?: 60f).coerceIn(0f, 100f) * 1.1f * scale,
+                    falloff = (v("falloff") ?: 15f).coerceIn(0f, 100f) / 100f,
+                    // Curved so that high exposure brightens without turning letters into a blob.
+                    gain = ((v("exposure") ?: 140f).coerceAtLeast(0f) / 140f).pow(0.4f) * GLOW_GAIN,
+                    tint = floatArrayOf(channel("r"), channel("g"), channel("b")),
+                    tintAmount = if ((v("tint") ?: 0f) >= 0.5f) (v("tintAmount") ?: 100f) / 100f else 0f,
+                    chroma = (v("chromatic") ?: 0f) / 100f * 14f * scale,
+                    add = (v("addMode") ?: 0f) >= 0.5f,
+                    glowOnly = (v("glowOnly") ?: 0f) >= 0.5f
+                )
+            }
             "ec.blur.radial" -> {
                 val (cx, cy) = point("center") ?: return null
                 val zoom = (v("type") ?: 0f).roundToInt() == 1
@@ -228,6 +251,43 @@ object GpuEffects {
                 margin += pad
                 current = when (pass) {
                     is Radial -> error("radial passes are handled above")
+                    is Bloom -> {
+                        val bright = target(base.w, base.h)
+                        draw(base.id, bright, 9) {
+                            G.glUniform1f(uniform("thr"), pass.threshold)
+                            G.glUniform1f(uniform("amount"), pass.smooth)
+                        }
+                        // Tightest to widest. Falloff takes weight away from the wide layers.
+                        var sum = target(base.w, base.h)
+                        var weight = 1f
+                        var total = 0f
+                        for (spread in floatArrayOf(0.07f, 0.18f, 0.42f, 1f)) {
+                            val soft = blur(bright, pass.sigma * spread, pass.sigma * spread, false)
+                            val next = target(base.w, base.h)
+                            val below = sum
+                            val share = weight
+                            draw(soft.id, next, 10) {
+                                G.glActiveTexture(G.GL_TEXTURE1)
+                                G.glBindTexture(G.GL_TEXTURE_2D, below.id)
+                                G.glUniform1f(uniform("amount"), share)
+                            }
+                            sum = next
+                            total += weight
+                            weight *= 1f - pass.falloff * 0.8f
+                        }
+                        val out = target(base.w, base.h)
+                        val light = sum
+                        draw(base.id, out, 11) {
+                            G.glActiveTexture(G.GL_TEXTURE1)
+                            G.glBindTexture(G.GL_TEXTURE_2D, light.id)
+                            G.glUniform1f(uniform("intensity"), pass.gain / total)
+                            G.glUniform1f(uniform("amount"), pass.tintAmount)
+                            G.glUniform1f(uniform("quality"), pass.chroma)
+                            G.glUniform3f(uniform("tintColor"), pass.tint[0], pass.tint[1], pass.tint[2])
+                            G.glUniform1i(uniform("kind"), if (pass.glowOnly) 2 else if (pass.add) 1 else 0)
+                        }
+                        out
+                    }
                     is Blur -> blur(base, pass.sx, pass.sy, pass.repeat)
                     is Glow -> {
                         val bright = target(base.w, base.h)
@@ -291,6 +351,7 @@ object GpuEffects {
             uniform int mode, clampEdge, alphaBased, composite, kind;
             uniform vec2 center, inSize;
             uniform float amount, quality;
+            uniform vec3 tintColor;
             uniform vec2 size, step_;
             uniform float pad, sigma, thr, intensity;
             out vec4 color;
@@ -358,7 +419,34 @@ object GpuEffects {
                 return acc;
             }
             void main() {
-                if (mode >= 6) { color = radial(gl_FragCoord.xy - pad); return; }
+                if (mode >= 6 && mode <= 8) { color = radial(gl_FragCoord.xy - pad); return; }
+                if (mode >= 9) {
+                    vec2 p = gl_FragCoord.xy / size;
+                    if (mode == 9) {
+                        // Keep what is brighter than the threshold, with a soft knee.
+                        vec4 c = texture(tex, p);
+                        float level = max(c.r, max(c.g, c.b));
+                        color = c * smoothstep(thr - amount * 0.5 - 0.001, thr + amount * 0.5 + 0.001, level);
+                    } else if (mode == 10) {
+                        color = texture(other, p) + texture(tex, p) * amount;
+                    } else {
+                        vec4 s = texture(tex, p);
+                        vec2 split = vec2(quality / size.x, 0.0);
+                        vec3 g = vec3(texture(other, p + split).r, texture(other, p).g, texture(other, p - split).b);
+                        // Exponential exposure: the core goes white-hot without hard clipping.
+                        vec3 light = 1.0 - exp(-g * intensity);
+                        float level = max(light.r, max(light.g, light.b));
+                        light = mix(light, level * tintColor, amount);
+                        float strength = max(light.r, max(light.g, light.b));
+                        if (kind == 2) color = vec4(light, strength);
+                        else {
+                            vec3 rgb = kind == 1 ? min(s.rgb + light, vec3(1.0)) : s.rgb + light * (1.0 - s.rgb);
+                            float a = s.a + strength * (1.0 - s.a);
+                            color = vec4(min(rgb, vec3(a)), a);
+                        }
+                    }
+                    return;
+                }
                 vec2 uv = gl_FragCoord.xy / size;
                 if (mode == 0) {
                     vec2 s = (gl_FragCoord.xy - pad) / (size - 2.0 * pad);

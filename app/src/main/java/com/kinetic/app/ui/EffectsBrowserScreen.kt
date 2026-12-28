@@ -94,7 +94,8 @@ fun EffectsBrowserScreen(layerType: LayerType?, onClose: () -> Unit, onAddEffect
         mutableStateOf<EffectCategory?>(if (layerType == LayerType.AUDIO) effectCategories.firstOrNull { it.title == "AUDIO" } else null)
     }
     var query by remember { mutableStateOf("") }
-    val allEffects = EffectCatalog.effects
+    // The engine's own Glow stays loadable for old projects; new ones get Kinetic's.
+    val allEffects = EffectCatalog.effects.filter { it.id != "ec.stylize.glow" }
     // Text effects were retired from the browser (text now has its own Edit / Animate panels).
     val catalogEffects = remember(layerType, allEffects) {
         allEffects.filter { it.category != EffectCategories.TEXT && effectFitsLayer(it, layerType) }
