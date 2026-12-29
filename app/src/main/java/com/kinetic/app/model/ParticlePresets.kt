@@ -76,7 +76,9 @@ fun Layer.withParticlePreset(name: String): Layer {
     val chosen = preset(name)
     return copy(
         particleSettings = particles.copy(preset = name, color = chosen.color.toInt(), endColor = chosen.end.toInt(),
-            additive = true, sphereEmitter = false, emitterMotion = "Leave Trail"),
+            additive = true, sphereEmitter = false,
+            // Only the trail styles keep particles where they were born; fields move with the emitter.
+            emitterMotion = if (name == "Trail" || name == "Comet") "Leave Trail" else "Follow"),
         props = props + (particleBase + chosen.values).mapValues { Prop(it.value) }
     )
 }

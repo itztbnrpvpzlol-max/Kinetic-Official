@@ -165,7 +165,6 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     val expandedLeftW = leftWidth.coerceIn(152f, maxLeftWidth).dp
     val leftW by animateDpAsState(if (railCollapsed) 40.dp else expandedLeftW, tween(200), label = "rail")
     val leftPx = with(density) { leftW.toPx() }
-    val contentSec = max(editor.duration, editor.layers.maxOfOrNull { it.end } ?: 0f)
     // The track viewport starts immediately after the resizable layer-controls column.
     // Time zero is anchored at that edge; the playhead follows the actual timeline time.
     val viewportW = ((paneW - leftPx).coerceAtLeast(0f) / dens).dp
@@ -173,8 +172,9 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     // The trailing margin provides the same centered view at the end of the composition.
     val leadingPadPx = (paneW / 2f - leftPx).coerceAtLeast(0f)
     val leadingPad = (leadingPadPx / dens).dp
-    val trailingPad = (viewportW.value / 2f).dp
-    val contentW = viewportW + leadingPad + (contentSec * pps).dp + trailingPad
+    // Scrolling stops exactly where the playhead reaches the end of the timeline.
+    val endScrollPx = (leftPx + leadingPadPx + editor.duration * pps * dens - paneW / 2f).coerceAtLeast(0f)
+    val contentW = viewportW + (endScrollPx / dens).dp
 
     // Center the playhead under the preview transport's play control.
     // During playback, sample auto-scroll at the composition frame cadence.

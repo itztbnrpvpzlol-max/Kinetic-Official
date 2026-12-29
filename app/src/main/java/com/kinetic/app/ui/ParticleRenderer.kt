@@ -200,9 +200,9 @@ internal object ParticleRenderer {
             if (age < 0f || age >= span) continue
             val k = age / span
 
-            val ex = layer.p(PropId.PARTICLE_EMITTER_SIZE_X).valueAt(at)
-            val ey = layer.p(PropId.PARTICLE_EMITTER_SIZE_Y).valueAt(at)
-            val ez = layer.p(PropId.PARTICLE_EMITTER_SIZE_Z).valueAt(at)
+            val ex = layer.p(PropId.PARTICLE_EMITTER_SIZE_X).valueAt(if (follow) time else at)
+            val ey = layer.p(PropId.PARTICLE_EMITTER_SIZE_Y).valueAt(if (follow) time else at)
+            val ez = layer.p(PropId.PARTICLE_EMITTER_SIZE_Z).valueAt(if (follow) time else at)
             var ox = rand(seed, volley, 2) - .5f
             var oy = rand(seed, volley, 3) - .5f
             var oz = rand(seed, volley, 4) - .5f
@@ -211,9 +211,9 @@ internal object ParticleRenderer {
                 val radius = .5f * rand(seed, volley, 5).pow(1f / 3f) / length
                 ox *= radius; oy *= radius; oz *= radius
             }
-            val lx = layer.width / 2f + layer.p(PropId.PARTICLE_POS_X).valueAt(at) + ox * ex
-            val ly = layer.height / 2f + layer.p(PropId.PARTICLE_POS_Y).valueAt(at) + oy * ey
-            val lz = layer.p(PropId.PARTICLE_POS_Z).valueAt(at) + oz * ez
+            val lx = layer.width / 2f + layer.p(PropId.PARTICLE_POS_X).valueAt(if (follow) time else at) + ox * ex
+            val ly = layer.height / 2f + layer.p(PropId.PARTICLE_POS_Y).valueAt(if (follow) time else at) + oy * ey
+            val lz = layer.p(PropId.PARTICLE_POS_Z).valueAt(if (follow) time else at) + oz * ez
 
             // A direction inside a cone around "up", then tilted and spun.
             val cosMin = cos(spread)
