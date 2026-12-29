@@ -355,7 +355,8 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
             val uiFps = editor.fps.coerceIn(1, 30)
             var publishedFrame = (editor.time * uiFps).toInt()
             var lastAudioSyncMs = 0L
-            var lastResyncMs = 0L
+            var heardMark = -1f
+            var heardMarkMs = 0L
 
             while (editor.playing) {
                 delay(16L)
@@ -382,10 +383,17 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                     audio.update(editor.projectPreviewLayers)
                     // The picture follows the sound, never the other way round.
                     audio.positionSeconds()?.let { heard ->
-                        val drift = kotlin.math.abs(heard - transportTime)
-                        if (drift > 0.08f && drift < editor.duration / 2f && now - lastResyncMs >= 500L && playback.isPlaying()) {
-                            playback.seek(heard)
-                            lastResyncMs = now
+                        if (heardMark < 0f || heard < heardMark) {
+                            heardMark = heard
+                            heardMarkMs = now
+                        } else if (now - heardMarkMs >= 500L) {
+                            val keepingUp = heard - heardMark >= (now - heardMarkMs) / 1000f * 0.9f
+                            val drift = kotlin.math.abs(heard - transportTime)
+                            if (keepingUp && drift > 0.08f && drift < editor.duration / 2f && playback.isPlaying()) {
+                                playback.seek(heard)
+                            }
+                            heardMark = heard
+                            heardMarkMs = now
                         }
                     }
                     lastAudioSyncMs = now

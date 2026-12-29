@@ -40,6 +40,7 @@ internal class PcmStream(context: Context, uri: Uri) : AutoCloseable {
     private var windowFrames = 0
     private var inputDone = false
     private var outputDone = false
+    private var earliestFrame = -1L
 
     init {
         runCatching {
@@ -68,6 +69,7 @@ internal class PcmStream(context: Context, uri: Uri) : AutoCloseable {
         codec?.flush()
         windowFrames = 0
         windowStart = frame
+        earliestFrame = frame
         inputDone = false
         outputDone = false
     }
@@ -149,7 +151,9 @@ internal class PcmStream(context: Context, uri: Uri) : AutoCloseable {
     /** Frames of the source from [fromFrame] up to (not including) [toFrame] are available in the window. */
     private fun ensure(fromFrame: Long, toFrame: Long) {
         val end = windowStart + windowFrames
-        if (windowFrames == 0 || fromFrame < windowStart || fromFrame > end + sampleRate) seek(maxOf(0L, fromFrame - 2))
+        if (earliestFrame < 0L || fromFrame < earliestFrame || fromFrame > maxOf(end, earliestFrame) + sampleRate) {
+            seek(maxOf(0L, fromFrame - sampleRate / 10))
+        }
         var guard = 0
         while (!outputDone && windowStart + windowFrames < toFrame && guard++ < 100_000) decodeSome()
         // Drop what is safely behind us, keeping a little for interpolation.
@@ -157,6 +161,7 @@ internal class PcmStream(context: Context, uri: Uri) : AutoCloseable {
         if (drop > 65_536) {
             System.arraycopy(window, drop * 2, window, 0, (windowFrames - drop) * 2)
             windowStart += drop
+            earliestFrame = windowStart
             windowFrames -= drop
         }
     }
