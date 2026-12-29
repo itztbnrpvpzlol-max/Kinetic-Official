@@ -511,9 +511,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                         EditPanel(editor, activeLayer, panelTab, { panelTab = it }, { showPropertiesPanel = false },
                             onRename = { renameTarget = activeLayer }, onParent = { parentPicker = true },
                             modifier = Modifier.fillMaxWidth().height(adaptivePanelHeight.dp))
-                    } else if (activeLayer.type == LayerType.PARTICULAR && dockTool == "Particles") {
-                        ParticlePanel(editor, activeLayer, onClose = { showToolPanel = false },
-                            modifier = Modifier.fillMaxWidth().height(adaptivePanelHeight.dp))
                     } else {
                         ToolEditPanel(dockTool, editor, activeLayer,
                             onClose = { showToolPanel = false },
@@ -1331,6 +1328,7 @@ private fun ToolEditPanel(
         "Volume" -> PropId.VOLUME
         "Blending" -> PropId.OPACITY
         "Camera" -> editor.selectedProp
+        "Particles" -> editor.selectedProp?.takeIf { it.isParticleProp } ?: PropId.PARTICLE_RATE
         "Edit", "Animate" -> editor.selectedProp?.takeIf { it.isTextProp }
         else -> null
     }
@@ -1428,6 +1426,7 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
             else Arrangement.spacedBy(5.dp)
     ) {
         when (tool) {
+            "Particles" -> ParticlePanel(editor, layer)
             "Speed" -> {
                 val speed = layer.p(PropId.SPEED).valueAt(displayTime)
                 PropertyLine("Speed", editor, layer, listOf(PropId.SPEED))

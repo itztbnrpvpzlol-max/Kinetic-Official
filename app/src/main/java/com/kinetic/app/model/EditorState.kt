@@ -26,7 +26,14 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         COMP_H = compSettings.height.toFloat()
     }
     /** Duration is always measured against the root composition, including while editing a nested pre-comp. */
-    val duration: Float get() = maxOf(projectLayers.maxOfOrNull { it.end } ?: 0f, 0.001f)
+    val duration: Float get() {
+        val frame = timelineFrames.lastOrNull()
+            ?: return maxOf(projectLayers.maxOfOrNull { it.end } ?: 0f, 0.001f)
+        // Inside a pre-comp: stop at its last clip, or where the parent cuts the pre-comp off.
+        val container = frame.parentLayers.firstOrNull { it.id == frame.precompId }
+        val content = layers.maxOfOrNull { it.end } ?: container?.end ?: 0f
+        return maxOf(minOf(content, container?.end ?: content), 0.001f)
+    }
     var layers by mutableStateOf<List<Layer>>(emptyList())
         private set
     private val timelineFrames = mutableListOf<TimelineFrame>()

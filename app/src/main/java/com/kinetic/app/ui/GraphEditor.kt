@@ -151,6 +151,7 @@ fun GraphPanel(editor: EditorState, layer: Layer, modifier: Modifier = Modifier)
     val graphItems = remember(currentLayer.props, currentLayer.scaleLinked, editor.selectedProp) {
         val keyed = currentLayer.props.filter { it.value.keys.isNotEmpty() }.keys
         buildList {
+            keyed.filter { it.isParticleProp }.forEach { add(it.label to it) }
             listOf(PropId.POS_X, PropId.POS_Y, PropId.POS_Z).forEach { id -> if (id in keyed) add(id.label to id) }
             val rotationAxes = listOf(PropId.ROTATION_X, PropId.ROTATION_Y, PropId.ROTATION)
             if (rotationAxes.any { it in keyed }) {
