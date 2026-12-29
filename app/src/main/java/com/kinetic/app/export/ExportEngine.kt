@@ -98,8 +98,8 @@ object ExportEngine {
         val started = SystemClock.elapsedRealtime()
         val codec = settings.codec
         if (!ExportCapabilities.supportsCodec(codec)) throw ExportFailure("This device has no ${codec.label} encoder. Choose another codec.")
-        if (!ExportCapabilities.supports(codec, settings.width, settings.height, settings.fps)) {
-            throw ExportFailure("This device's ${codec.label} encoder can't make ${settings.width}\u00D7${settings.height} at ${settings.fps} fps. Try a lower resolution or frame rate.")
+        if (!ExportCapabilities.supportsSize(codec, settings.width, settings.height)) {
+            throw ExportFailure("This device's ${codec.label} encoder can't make ${settings.width}\u00D7${settings.height}. Try a lower resolution.")
         }
         if (settings.duration <= 0f) throw ExportFailure("There is nothing to export in that range.")
         output.parentFile?.mkdirs()
@@ -134,29 +134,46 @@ object ExportEngine {
         val videoSpan = 1f - videoStart - FINISH_SHARE
 
         // 2. Video encoder fed through a GL surface.
-        fun buildFormat(fast: Boolean) = MediaFormat.createVideoFormat(codec.mime, settings.width, settings.height).apply {
+        fun buildFormat(rate: Int, fast: Boolean, extras: Boolean) = MediaFormat.createVideoFormat(codec.mime, settings.width, settings.height).apply {
             if (fast) {
                 setInteger(MediaFormat.KEY_PRIORITY, 0)
                 setInteger(MediaFormat.KEY_OPERATING_RATE, 480)
             }
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, ExportCapabilities.clampBitrate(codec, settings.videoBitrate))
-            setInteger(MediaFormat.KEY_FRAME_RATE, settings.fps)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            setInteger(MediaFormat.KEY_FRAME_RATE, rate)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, settings.keyframeSeconds)
+            if (extras) setInteger(
+                MediaFormat.KEY_BITRATE_MODE,
+                if (settings.bitrateMode == ExportBitrateMode.CONSTANT) MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR
+                else MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR
+            )
             if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
         }
-        val encoder = MediaCodec.createEncoderByType(codec.mime)
+        val hint = ExportCapabilities.rateHint(codec, settings.width, settings.height, settings.fps)
+        val attempts = listOf(settings.fps, hint).distinct().flatMap { rate ->
+            listOf(Triple(rate, true, true), Triple(rate, false, true), Triple(rate, false, false))
+        }
+        var chosen: MediaCodec? = null
+        var refusal: Exception? = null
+        for ((rate, fast, extras) in attempts) {
+            val candidate = MediaCodec.createEncoderByType(codec.mime)
+            try {
+                candidate.configure(buildFormat(rate, fast, extras), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                chosen = candidate
+                break
+            } catch (e: Exception) {
+                refusal = e
+                candidate.release()
+            }
+        }
+        val encoder = chosen ?: throw ExportFailure("This device's ${codec.label} encoder refused these settings. Try a lower resolution or frame rate.", refusal)
         var gl: GlEncoderSurface? = null
         var composer: GlFrameComposer? = null
         var renderer: ExportFrameRenderer? = null
         var muxer: MediaMuxer? = null
         var drain: Drain? = null
         try {
-            try {
-                encoder.configure(buildFormat(true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            } catch (e: Exception) {
-                encoder.configure(buildFormat(false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            }
             val inputSurface = encoder.createInputSurface()
             if (useGl) {
                 composer = GlFrameComposer(context, inputSurface, layers, comp, settings.width, settings.height, settings.fps)

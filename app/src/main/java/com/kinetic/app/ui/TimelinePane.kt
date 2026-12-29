@@ -486,6 +486,9 @@ private fun Modifier.railSelection(
                     tap.consume()
                     val now = editor.multiSelected
                     editor.selectMany(if (anchor in now) now - anchor else now + anchor)
+                } else if (!onClip) {
+                    tap.consume()
+                    editor.select(if (editor.selectedId == anchor) null else anchor)
                 }
                 return@awaitEachGesture
             }

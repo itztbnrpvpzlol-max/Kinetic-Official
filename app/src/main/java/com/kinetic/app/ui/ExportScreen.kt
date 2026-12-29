@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kinetic.app.export.ExportBitrateMode
 import com.kinetic.app.export.ExportCapabilities
 import com.kinetic.app.export.ExportCodec
 import com.kinetic.app.export.ExportEngine
@@ -205,13 +206,12 @@ internal fun defaultExportSettings(editor: EditorState): ExportSettings {
     val comp = editor.compSettings
     val heights = ExportSettings.heightPresets.filter { h ->
         val (w, hh) = ExportSettings.sizeFor(comp.width, comp.height, h)
-        ExportCapabilities.supports(ExportCodec.H264, w, hh, 30)
+        ExportCapabilities.supportsSize(ExportCodec.H264, w, hh)
     }
     val wanted = comp.height.coerceAtMost(1080)
     val height = heights.filter { it <= wanted }.maxOrNull() ?: heights.minOrNull() ?: 720
     val (w, h) = ExportSettings.sizeFor(comp.width, comp.height, height)
-    val fps = ExportSettings.frameRates.filter { ExportCapabilities.supports(ExportCodec.H264, w, h, it) }
-        .minByOrNull { kotlin.math.abs(it - comp.fps) } ?: 30
+    val fps = comp.fps.coerceIn(1, 240)
     return ExportSettings(width = w, height = h, fps = fps, start = 0f, end = editor.duration, fileName = editor.projectName)
 }
 
@@ -229,15 +229,13 @@ private fun SettingsStage(
     val hasAudio = remember(editor.projectPreviewLayers.hashCode(), settings.start, settings.end) {
         com.kinetic.app.export.ExportAudioProbe.hasAudibleLayers(editor.projectPreviewLayers, settings.start, settings.end)
     }
-    val heights = remember(comp.width, comp.height, settings.codec, settings.fps) {
+    val heights = remember(comp.width, comp.height, settings.codec) {
         ExportSettings.heightPresets.filter { h ->
             val (w, hh) = ExportSettings.sizeFor(comp.width, comp.height, h)
-            ExportCapabilities.supports(settings.codec, w, hh, settings.fps)
+            ExportCapabilities.supportsSize(settings.codec, w, hh)
         }
     }
-    val rates = remember(settings.width, settings.height, settings.codec) {
-        ExportSettings.frameRates.filter { ExportCapabilities.supports(settings.codec, settings.width, settings.height, it) }
-    }
+    val rates = ExportSettings.frameRates
     val codecs = remember { ExportCodec.entries.filter { ExportCapabilities.supportsCodec(it) } }
 
     Column(Modifier.fillMaxSize()) {
@@ -256,10 +254,28 @@ private fun SettingsStage(
                         val (w, hh) = ExportSettings.sizeFor(comp.width, comp.height, h)
                         Triple(if (h == 2160) "4K" else "${h}p", settings.height == hh) { onSettings(settings.copy(width = w, height = hh)) }
                     })
-                    Heading("Smoothness")
+                    Heading("Frame rate")
                     Options(rates.map { r -> Triple("$r fps", settings.fps == r) { onSettings(settings.copy(fps = r)) } })
                     Heading("Quality")
-                    Options(ExportQuality.entries.map { q -> Triple(q.label, settings.quality == q) { onSettings(settings.copy(quality = q)) } })
+                    Options(ExportQuality.entries.map { q ->
+                        Triple(q.label, settings.customBitrateMbps == 0 && settings.quality == q) {
+                            onSettings(settings.copy(quality = q, customBitrateMbps = 0))
+                        }
+                    })
+                    Heading("Bitrate: " + if (settings.customBitrateMbps > 0) "${settings.customBitrateMbps} Mbps" else "Auto, %.1f Mbps".format(settings.videoBitrate / 1e6f))
+                    Slider(
+                        value = settings.customBitrateMbps.toFloat(),
+                        onValueChange = { onSettings(settings.copy(customBitrateMbps = it.toInt())) },
+                        valueRange = 0f..ExportSettings.MAX_MBPS.toFloat(),
+                        colors = SliderDefaults.colors(thumbColor = KColors.Accent, activeTrackColor = KColors.Accent, inactiveTrackColor = KColors.Surface2)
+                    )
+                    Heading("Codec")
+                    Options(codecs.map { c -> Triple(c.label, settings.codec == c) { onSettings(settings.copy(codec = c)) } })
+                    Text(settings.codec.note, color = KColors.Dim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                    Heading("Bitrate mode")
+                    Options(ExportBitrateMode.entries.map { m -> Triple(m.label, settings.bitrateMode == m) { onSettings(settings.copy(bitrateMode = m)) } })
+                    Heading("Keyframe every")
+                    Options(ExportSettings.keyframeIntervals.map { k -> Triple("$k s", settings.keyframeSeconds == k) { onSettings(settings.copy(keyframeSeconds = k)) } })
                 }
                 "Audio" -> if (hasAudio) {
                     Heading("Sound")
@@ -277,8 +293,6 @@ private fun SettingsStage(
                     NameField(settings.fileName) { onSettings(settings.copy(fileName = it)) }
                     Heading("What to export")
                     Options(ExportRange.entries.map { r -> Triple(r.label, range == r) { onRange(r) } })
-                    Heading("Format")
-                    Options(codecs.map { c -> Triple(c.note, settings.codec == c) { onSettings(settings.copy(codec = c)) } })
                 }
             }
         }

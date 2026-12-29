@@ -7,7 +7,13 @@ import kotlin.math.roundToInt
 
 enum class ExportCodec(val label: String, val mime: String, val note: String) {
     H264("H.264", "video/avc", "Plays everywhere"),
-    HEVC("HEVC", "video/hevc", "Smaller files")
+    HEVC("HEVC", "video/hevc", "Smaller files"),
+    AV1("AV1", "video/av01", "AV1, smallest")
+}
+
+enum class ExportBitrateMode(val label: String) {
+    VARIABLE("Variable"),
+    CONSTANT("Constant")
 }
 
 /** Bits per pixel per frame; the bitrate follows resolution and frame rate. */
@@ -32,6 +38,9 @@ data class ExportSettings(
     val quality: ExportQuality = ExportQuality.HIGH,
     val includeAudio: Boolean = true,
     val audioBitrate: Int = 192_000,
+    val customBitrateMbps: Int = 0,
+    val bitrateMode: ExportBitrateMode = ExportBitrateMode.VARIABLE,
+    val keyframeSeconds: Int = 1,
     val start: Float = 0f,
     val end: Float,
     val fileName: String
@@ -39,16 +48,19 @@ data class ExportSettings(
     val duration: Float get() = (end - start).coerceAtLeast(0f)
     val frameCount: Int get() = ceil(duration * fps).toInt().coerceAtLeast(1)
     val videoBitrate: Int
-        get() = (width.toLong() * height * fps * quality.bitsPerPixel).toLong().coerceIn(600_000L, 100_000_000L).toInt()
+        get() = if (customBitrateMbps > 0) customBitrateMbps.coerceAtMost(MAX_MBPS) * 1_000_000
+            else (width.toLong() * height * fps * quality.bitsPerPixel).toLong().coerceIn(600_000L, MAX_MBPS * 1_000_000L).toInt()
     val estimatedBytes: Long
         get() = ((videoBitrate + if (includeAudio) audioBitrate else 0) / 8.0 * duration).toLong()
     val safeFileName: String
         get() = fileName.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "Kinetic export" }
 
     companion object {
-        val heightPresets = listOf(480, 720, 1080, 1440, 2160)
-        val frameRates = listOf(24, 25, 30, 50, 60)
-        val audioBitrates = listOf(128_000, 192_000, 256_000)
+        val heightPresets = listOf(360, 480, 540, 720, 1080, 1440, 2160)
+        val frameRates = listOf(12, 15, 24, 25, 30, 48, 50, 60, 90, 120, 144, 240)
+        val audioBitrates = listOf(96_000, 128_000, 192_000, 256_000, 320_000)
+        const val MAX_MBPS = 200
+        val keyframeIntervals = listOf(1, 2, 5, 10)
 
         /** Even pixel size for [height] that keeps the composition's aspect ratio. */
         fun sizeFor(compWidth: Int, compHeight: Int, height: Int): Pair<Int, Int> {
@@ -68,7 +80,17 @@ object ExportCapabilities {
                 .mapNotNull { runCatching { it.getCapabilitiesForType(mime).videoCapabilities }.getOrNull() }
         }.getOrDefault(emptyList())
 
-    fun supportsCodec(codec: ExportCodec): Boolean = capabilities(codec.mime).isNotEmpty()
+    fun supportsCodec(codec: ExportCodec): Boolean =
+        (codec != ExportCodec.AV1 || android.os.Build.VERSION.SDK_INT >= 34) && capabilities(codec.mime).isNotEmpty()
+
+    fun supportsSize(codec: ExportCodec, width: Int, height: Int): Boolean =
+        capabilities(codec.mime).any { runCatching { it.isSizeSupported(width, height) }.getOrDefault(false) }
+
+    fun rateHint(codec: ExportCodec, width: Int, height: Int, fps: Int): Int =
+        if (supports(codec, width, height, fps)) fps
+        else capabilities(codec.mime).mapNotNull {
+            runCatching { it.getSupportedFrameRatesFor(width, height).upper.toInt() }.getOrNull()
+        }.maxOrNull()?.coerceIn(1, fps) ?: minOf(fps, 30)
 
     fun supports(codec: ExportCodec, width: Int, height: Int, fps: Int): Boolean =
         capabilities(codec.mime).any {
