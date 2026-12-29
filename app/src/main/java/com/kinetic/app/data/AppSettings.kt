@@ -98,6 +98,24 @@ class AppSettings(context: Context) {
     fun updateSnap(v: Boolean) { snap = v; prefs.edit().putBoolean("snap", v).apply() }
     fun updateLoop(v: Boolean) { loop = v; prefs.edit().putBoolean("loop", v).apply() }
     fun updatePreviewQuality(i: Int) { previewQualityIndex = i.coerceIn(0, 3); prefs.edit().putInt("previewQualityIndex", previewQualityIndex).apply() }
+    var pinchZoom by mutableStateOf(prefs.getBoolean("pinchZoom", true)); private set
+    var gridOn by mutableStateOf(prefs.getBoolean("gridOn", false)); private set
+    var gridCells by mutableIntStateOf(prefs.getInt("gridCells", 8).coerceIn(2, 32)); private set
+    var gridColor by mutableStateOf(prefs.getLong("gridColor", 0xFFFFFFFF)); private set
+    var gridThickness by mutableIntStateOf(prefs.getInt("gridThickness", 0).coerceIn(0, 4)); private set
+    var thirdsOn by mutableStateOf(prefs.getBoolean("thirdsOn", false)); private set
+    var safeAreasOn by mutableStateOf(prefs.getBoolean("safeAreasOn", false)); private set
+    var motionPathOn by mutableStateOf(prefs.getBoolean("motionPathOn", true)); private set
+    var guideOpacity by mutableStateOf(prefs.getFloat("guideOpacity", 0.5f).coerceIn(0.05f, 1f)); private set
+    fun updatePinchZoom(v: Boolean) { pinchZoom = v; prefs.edit().putBoolean("pinchZoom", v).apply() }
+    fun updateGridOn(v: Boolean) { gridOn = v; prefs.edit().putBoolean("gridOn", v).apply() }
+    fun updateGridCells(v: Int) { gridCells = v.coerceIn(2, 32); prefs.edit().putInt("gridCells", gridCells).apply() }
+    fun updateGridColor(v: Long) { gridColor = v; prefs.edit().putLong("gridColor", v).apply() }
+    fun updateGridThickness(v: Int) { gridThickness = v.coerceIn(0, 4); prefs.edit().putInt("gridThickness", gridThickness).apply() }
+    fun updateThirdsOn(v: Boolean) { thirdsOn = v; prefs.edit().putBoolean("thirdsOn", v).apply() }
+    fun updateSafeAreasOn(v: Boolean) { safeAreasOn = v; prefs.edit().putBoolean("safeAreasOn", v).apply() }
+    fun updateMotionPathOn(v: Boolean) { motionPathOn = v; prefs.edit().putBoolean("motionPathOn", v).apply() }
+    fun updateGuideOpacity(v: Float) { guideOpacity = v.coerceIn(0.05f, 1f); prefs.edit().putFloat("guideOpacity", guideOpacity).apply() }
     fun updateShowPreviewDiagnostics(v: Boolean) { showPreviewDiagnostics = v; prefs.edit().putBoolean("showPreviewDiagnostics", v).apply() }
     fun updateInterfaceScale(v: Float) {
         interfaceScale = v.coerceIn(0.70f, 1.30f)

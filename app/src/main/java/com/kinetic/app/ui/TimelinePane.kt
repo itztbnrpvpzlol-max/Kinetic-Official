@@ -223,31 +223,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
         // One horizontal scroll container owns the ruler, every layer row,
         // keyframe rows and blank track area. The left control rail counter-moves
         // by the scroll offset, so only the timeline canvas moves underneath it.
-        Row(
-            Modifier.align(Alignment.TopStart).fillMaxWidth().height(30.dp)
-                .background(KColors.Bg).horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            editor.timelineTabs.forEach { tab ->
-                val active = tab.path == editor.timelinePath
-                Box(
-                    Modifier.padding(horizontal = 3.dp, vertical = 2.dp)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(if (active) KColors.Surface2 else Color.Transparent)
-                        .clickable { editor.navigateTimeline(tab.path) }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        tab.name,
-                        color = if (active) KColors.Text else KColors.Dim,
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-        Column(Modifier.fillMaxSize().padding(top = 30.dp).horizontalScroll(hScroll)) {
+        Column(Modifier.fillMaxSize().horizontalScroll(hScroll)) {
             Column(Modifier.width(leftW + contentW).fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth().height(30.dp)) {
                     Box(
@@ -277,7 +253,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 val railWidth = rememberUpdatedState(leftW)
                 LazyColumn(
                 Modifier.weight(1f).fillMaxWidth()
-                    .railSelection(editor, layerListState, hScroll, railWidth),
+                    .railSelection(editor, layerListState, hScroll, railWidth, rememberUpdatedState(pps), rememberUpdatedState(leadingPad)),
                 state = layerListState,
                 contentPadding = PaddingValues(bottom = 84.dp),
                 // Stable item keys let Compose retain only the visible layer rows.
@@ -328,7 +304,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
             clipRect(left = leftPx) {
             val x = size.width / 2f
             val originX = leftPx + leadingPadPx
-            val trackTop = 60.dp.toPx()
+            val trackTop = 30.dp.toPx()
             val mix = if (hitTime != null) 1f else pulse.value
             val flashed = lastHit
             val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
@@ -353,7 +329,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 }
                 val pillH = lerp(20f, 23f, mix).dp.toPx()
                 val pillW = (badgePaint.measureText(label) + lerp(18f, 26f, mix).dp.toPx()).coerceAtLeast(lerp(40f, 50f, mix).dp.toPx())
-                val pillTop = 26.dp.toPx()
+                val pillTop = 2.dp.toPx()
                 val lineTop = pillTop + pillH / 2f
                 val lineW = lerp(3f, 5f, mix).dp.toPx()
                 drawLine(Color.Black.copy(alpha = 0.45f), Offset(x, lineTop), Offset(x, size.height), lineW + 2.dp.toPx(), StrokeCap.Round)
@@ -369,7 +345,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
         // in the track viewport is left to horizontalScroll for normal timeline panning.
         Box(
             Modifier
-                .offset(x = (paneW / dens / 2f - 26f).dp, y = 24.dp)
+                .offset(x = (paneW / dens / 2f - 26f).dp, y = 0.dp)
                 .size(52.dp, 36.dp)
                 .pointerInput(editor, pps) {
                     detectTapGestures { editor.toggleBeatMarkerAtPlayhead() }
@@ -464,16 +440,14 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp)
 }
 private val RailMinW = 140.dp
 
-/**
- * Hold a layer's rail to select it, then keep sliding to select a range. Once anything is
- * selected, tapping a rail adds or removes that layer.
- */
 @Composable
 private fun Modifier.railSelection(
     editor: EditorState,
     list: androidx.compose.foundation.lazy.LazyListState,
     hScroll: androidx.compose.foundation.ScrollState,
-    railWidth: State<Dp>
+    railWidth: State<Dp>,
+    pps: State<Float>,
+    leadingPad: State<Dp>
 ): Modifier {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     return pointerInput(editor) {
@@ -482,14 +456,20 @@ private fun Modifier.railSelection(
             return (item?.key as? String)?.takeIf { key -> editor.layers.any { it.id == key } }
         }
         awaitEachGesture {
-            // Initial pass: once a hold is recognised, the buttons under the finger are cancelled.
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val x = down.position.x - hScroll.value
             val rail = railWidth.value.toPx()
-            // The parent connector has its own hold-and-drag gesture.
-            val onConnector = railWidth.value >= RailMinW && x >= 56.dp.toPx() && x < 88.dp.toPx()
-            if (x < 0f || x > rail || onConnector) return@awaitEachGesture
+            if (x < 0f) return@awaitEachGesture
+            val sidePanel = x <= rail
+            if (sidePanel && railWidth.value >= RailMinW && x < RailMinW.toPx()) return@awaitEachGesture
+            val item = list.layoutInfo.visibleItemsInfo.firstOrNull { down.position.y >= it.offset && down.position.y < it.offset + it.size }
+            if (item == null || down.position.y >= item.offset + ROW_H.toPx()) return@awaitEachGesture
             val anchor = layerAt(down.position.y) ?: return@awaitEachGesture
+            val layer = editor.layers.firstOrNull { it.id == anchor } ?: return@awaitEachGesture
+            val clipLeft = rail + leadingPad.value.toPx() + (layer.start * pps.value).dp.toPx()
+            val clipRight = clipLeft + maxOf(layer.duration * pps.value, 6f).dp.toPx()
+            val onClip = !sidePanel && down.position.x >= clipLeft && down.position.x <= clipRight
+            val before = editor.multiSelected
             var released: PointerInputChange? = null
             val moved = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                 while (true) {
@@ -509,8 +489,20 @@ private fun Modifier.railSelection(
                 }
                 return@awaitEachGesture
             }
+            if (onClip) {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes
+                        .firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                    if (!change.pressed) return@awaitEachGesture
+                    val delta = change.position - down.position
+                    if (delta.getDistance() > viewConfiguration.touchSlop) {
+                        if (kotlin.math.abs(delta.y) <= kotlin.math.abs(delta.x)) return@awaitEachGesture
+                        change.consume()
+                        break
+                    }
+                }
+            }
             haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-            val before = editor.multiSelected
             // Starting on a selected layer makes the swipe remove instead of add.
             val removing = anchor in before
             fun apply(to: String) {
@@ -614,7 +606,7 @@ private fun LayerRow(
                             ) { change, d ->
                                 change.consume()
                                 val pointerY = handleRootY + change.position.y
-                                val edge = 58.dp.toPx()
+                                val edge = 40.dp.toPx()
                                 if (pointerY < paneRootY + edge) listState.dispatchRawDelta(-22.dp.toPx())
                                 else if (pointerY > paneHeightPxForDrag - edge) listState.dispatchRawDelta(22.dp.toPx())
                                 acc += d.y
@@ -773,7 +765,7 @@ private fun KeyframeTrackRow(
         Box(Modifier.width(contentW).fillMaxHeight()) {
             Canvas(
                 Modifier.width(contentW).fillMaxHeight()
-                    .pointerInput(layer.id, propId, pps, leadingPad) {
+                    .pointerInput(layer.id, propId, pps, leadingPad, layer.start, layer.duration) {
                         var draggingIndex = -1
                         detectDragGesturesAfterLongPress(
                             onDragStart = { point ->
@@ -809,6 +801,7 @@ private fun KeyframeTrackRow(
                                 val minTime = if (draggingIndex > 0) currentKeys[draggingIndex - 1].t + editor.frame else 0f
                                 val maxTime = if (draggingIndex < currentKeys.lastIndex) currentKeys[draggingIndex + 1].t - editor.frame else editor.duration
                                 dragPreviewTime = rawTime.coerceIn(minTime, maxOf(minTime, maxTime))
+                                    .coerceIn(layer.start, maxOf(layer.start, layer.end))
                             }
                         }
                     }
@@ -882,7 +875,7 @@ private fun EffectKeyframeTrackRow(
         Box(Modifier.width(contentW).fillMaxHeight()) {
             Canvas(
                 Modifier.width(contentW).fillMaxHeight()
-                    .pointerInput(layer.id, effect.id, parameter, pps, leadingPad) {
+                    .pointerInput(layer.id, effect.id, parameter, pps, leadingPad, layer.start, layer.duration) {
                         var draggingIndex = -1
                         detectDragGesturesAfterLongPress(
                             onDragStart = { point ->
@@ -927,6 +920,7 @@ private fun EffectKeyframeTrackRow(
                                 val maxTime = if (draggingIndex < currentKeys.lastIndex)
                                     currentKeys[draggingIndex + 1].t - editor.frame else editor.duration
                                 dragPreviewTime = rawTime.coerceIn(minTime, maxOf(minTime, maxTime))
+                                    .coerceIn(layer.start, maxOf(layer.start, layer.end))
                             }
                         }
                     }

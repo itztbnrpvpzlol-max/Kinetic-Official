@@ -154,6 +154,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     var renameTarget by remember { mutableStateOf<Layer?>(null) }
     var parentPicker by remember { mutableStateOf(false) }
     var previewExpanded by remember { mutableStateOf(false) }
+    val previewView = remember { PreviewView() }
     var previewHeight by remember { mutableFloatStateOf(210f) }
     var dockTool by remember { mutableStateOf("Select") }
     var overlayH by remember { mutableIntStateOf(0) }
@@ -447,7 +448,9 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
 
         if (previewExpanded) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-            PreviewCanvas(editor, Modifier.fillMaxSize(), editor.settings.previewQualityIndex, playback = playback)
+            PreviewStage(editor, previewView, true, Modifier.fillMaxSize()) {
+                PreviewCanvas(editor, Modifier.fillMaxSize(), editor.settings.previewQualityIndex, playback = playback)
+            }
             PreviewQualityControl(editor, Modifier.align(Alignment.TopStart).padding(8.dp))
                 if (editor.settings.showPreviewDiagnostics) {
                     PreviewDiagnosticsBadge(editor.playing, Modifier.align(Alignment.BottomEnd).padding(8.dp))
@@ -456,11 +459,13 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
         } else {
             val visiblePreviewHeight = if (showPropertiesPanel || showToolPanel || showShapePanel || editVectorId != null) minOf(adaptivePreviewHeight, 150f) else adaptivePreviewHeight
             Box(Modifier.fillMaxWidth().height(visiblePreviewHeight.dp)) {
-                PreviewCanvas(editor, Modifier.fillMaxSize(), editor.settings.previewQualityIndex, playback = playback)
-                if (showToolPanel && dockTool == "Masking") {
-                    MaskEditingOverlay(editor, maskTool, rotoForeground, Modifier.fillMaxSize())
+                PreviewStage(editor, previewView, editVectorId == null && !(showToolPanel && dockTool == "Masking"), Modifier.fillMaxSize()) {
+                    PreviewCanvas(editor, Modifier.fillMaxSize(), editor.settings.previewQualityIndex, playback = playback)
+                    if (showToolPanel && dockTool == "Masking") {
+                        MaskEditingOverlay(editor, maskTool, rotoForeground, Modifier.fillMaxSize())
+                    }
+                    editVectorId?.let { VectorEditOverlay(editor, it, vecState, Modifier.fillMaxSize()) }
                 }
-                editVectorId?.let { VectorEditOverlay(editor, it, vecState, Modifier.fillMaxSize()) }
                 PreviewQualityControl(editor, Modifier.align(Alignment.TopStart).padding(8.dp))
                 if (editor.settings.showPreviewDiagnostics) {
                     PreviewDiagnosticsBadge(editor.playing, Modifier.align(Alignment.BottomEnd).padding(8.dp))
@@ -474,6 +479,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
         }
         PreviewToolsBar(
             editor,
+            previewView,
             isExpanded = previewExpanded,
             onTogglePreview = { previewExpanded = !previewExpanded },
             onPlay = { togglePlayback() },
@@ -1639,6 +1645,7 @@ private fun AlightDock(active: String, onSelect: (String) -> Unit) {
 @Composable
 private fun PreviewToolsBar(
     editor: EditorState,
+    previewView: PreviewView,
     isExpanded: Boolean,
     onTogglePreview: () -> Unit,
     onPlay: () -> Unit,
@@ -1671,37 +1678,40 @@ private fun PreviewToolsBar(
     val canStepBack = editor.time > tolerance
     val canStepForward = editor.time < editor.duration - tolerance
 
-    Box(Modifier.fillMaxWidth().height(42.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(42.dp)) {
+        val side = if (maxWidth < 420.dp) 30.dp else 34.dp
+        val compWidth = ((maxWidth - side * 5) / 2 - side - 8.dp).coerceIn(36.dp, 120.dp)
         Row(
             Modifier.align(Alignment.CenterStart).padding(start = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            PreviewTool(IconKind.UNDO, editor.canUndo) { editor.undo() }
-            PreviewTool(IconKind.REDO, editor.canRedo) { editor.redo() }
+            PreviewViewMenu(editor, previewView, side)
+            PreviewTool(IconKind.UNDO, editor.canUndo, size = side) { editor.undo() }
+            PreviewTool(IconKind.REDO, editor.canRedo, size = side) { editor.redo() }
         }
         Row(
             Modifier.align(Alignment.Center),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            PreviewTool(IconKind.SKIP_START, canSkipPrevious) {
+            PreviewTool(IconKind.SKIP_START, canSkipPrevious, size = side) {
                 editor.playing = false
                 val target = previousTarget ?: return@PreviewTool
                 // Navigation changes only the playhead. Keep the user's active property
                 // and selected key untouched while snapping to the nearest timeline target.
                 editor.seek(target)
             }
-            PreviewTool(IconKind.FRAME_BACK, canStepBack) {
+            PreviewTool(IconKind.FRAME_BACK, canStepBack, size = side) {
                 editor.playing = false
                 editor.seek((editor.time - editor.frame).coerceAtLeast(0f))
             }
-            PreviewTool(if (editor.playing) IconKind.PAUSE else IconKind.PLAY, onLongClick = onPlayLongPress, onClick = onPlay)
-            PreviewTool(IconKind.FRAME_FORWARD, canStepForward) {
+            PreviewTool(if (editor.playing) IconKind.PAUSE else IconKind.PLAY, onLongClick = onPlayLongPress, size = side, onClick = onPlay)
+            PreviewTool(IconKind.FRAME_FORWARD, canStepForward, size = side) {
                 editor.playing = false
                 editor.seek((editor.time + editor.frame).coerceAtMost(editor.duration))
             }
-            PreviewTool(IconKind.SKIP_END, canSkipNext) {
+            PreviewTool(IconKind.SKIP_END, canSkipNext, size = side) {
                 editor.playing = false
                 val target = nextTarget ?: return@PreviewTool
                 // Navigation changes only the playhead. Keep the user's active property
@@ -1714,7 +1724,8 @@ private fun PreviewToolsBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            PreviewTool(if (isExpanded) IconKind.FIT else IconKind.FULLSCREEN, onClick = onTogglePreview)
+            CompDropdown(editor, compWidth)
+            PreviewTool(if (isExpanded) IconKind.FIT else IconKind.FULLSCREEN, size = side, onClick = onTogglePreview)
         }
     }
 }
@@ -1787,8 +1798,8 @@ private fun PreviewQualityControl(editor: EditorState, modifier: Modifier = Modi
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-private fun PreviewTool(icon: IconKind, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    Box(Modifier.size(34.dp).alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(10.dp)).combinedClickable(enabled = enabled, onLongClick = onLongClick, onClick = onClick), contentAlignment = Alignment.Center) {
+private fun PreviewTool(icon: IconKind, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, size: androidx.compose.ui.unit.Dp = 34.dp, onClick: () -> Unit) {
+    Box(Modifier.size(size, 34.dp).alpha(if (enabled) 1f else 0.35f).clip(RoundedCornerShape(10.dp)).combinedClickable(enabled = enabled, onLongClick = onLongClick, onClick = onClick), contentAlignment = Alignment.Center) {
         KIcon(icon, KColors.Text, Modifier.size(20.dp))
     }
 }

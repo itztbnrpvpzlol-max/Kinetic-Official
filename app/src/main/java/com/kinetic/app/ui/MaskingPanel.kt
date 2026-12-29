@@ -172,7 +172,7 @@ private fun MaskValueRow(editor: EditorState, layer: Layer, label: String, id: P
             editor.selectProp(id)
             editor.updateLayer(layer.id, push = false) { current ->
                 val old = current.maskPath ?: LayerMask()
-                val updated = current.p(id).withValueAt(editor.time, next, editor.frame / 2f)
+                val updated = current.p(id).withValueAt(editor.time.coerceIn(current.start, maxOf(current.start, current.end)), next, editor.frame / 2f)
                 val changed = when (id) {
                     PropId.MASK_OPACITY -> old.copy(opacity = next)
                     PropId.MASK_FEATHER -> old.copy(feather = next)

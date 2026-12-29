@@ -311,7 +311,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     fun fitLayerToCanvas(id: String, fill: Boolean) {
-        val t = time
+        val t = keyTime(id)
         val eps = frame / 2f
         updateLayer(id) { l ->
             if (l.width <= 0f || l.height <= 0f) return@updateLayer l
@@ -643,7 +643,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     fun moveVectorPoint(layerId: String, index: Int, x: Float, y: Float, push: Boolean) {
-        val t = time
+        val t = keyTime(layerId)
         val eps = frame / 2f
         updateLayer(layerId, push = push) { layer ->
             if (index !in layer.vectorPoints.indices) layer else {
@@ -699,7 +699,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     fun updateShapePoint(layerId: String, index: Int, x: Float? = null, y: Float? = null) {
         if (x != null) selectProp(PropId.vectorPoint(index, 'X'))
         if (y != null) selectProp(PropId.vectorPoint(index, 'Y'))
-        val t = time
+        val t = keyTime(layerId)
         val eps = frame / 2f
         updateLayer(layerId, push = false) { layer ->
             val currentPoints = layer.vectorPoints.ifEmpty {
@@ -1373,6 +1373,28 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     /** Live change (no snapshot). Call beginEdit() once at the start of a scrub. */
+    private fun keyTime(layer: Layer): Float = time.coerceIn(layer.start, max(layer.start, layer.end))
+
+    private fun keyTime(layerId: String): Float = layers.firstOrNull { it.id == layerId }?.let { keyTime(it) } ?: time
+
+    private fun clampKeyTime(layer: Layer, time: Float, previous: Float, next: Float): Float {
+        val low = max(previous, layer.start)
+        val high = minOf(next, layer.end)
+        return time.coerceIn(low, max(low, high)).coerceIn(layer.start, max(layer.start, layer.end))
+    }
+
+    fun transformLayer(layerId: String, values: Map<PropId, Float>) {
+        updateLayer(layerId, push = false) { l ->
+            val t = keyTime(l)
+            var next = l.props
+            values.forEach { (id, v) -> next = next + (id to l.p(id).withValueAt(t, v, frame / 2f)) }
+            var result = l.copy(props = next)
+            if (values.keys.any { isPositionAxis(it) }) result = syncPositionKeyframes(result)
+            if (values.keys.any { isRotationAxis(it) }) result = syncRotationKeyframes(result)
+            result
+        }
+    }
+
     fun setPropValue(layerId: String, id: PropId, value: Float) {
         if (id == PropId.SPEED) {
             val selectedLayer = layers.firstOrNull { it.id == layerId } ?: return
@@ -1384,7 +1406,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             if (speedProp.keys.isNotEmpty()) {
                 // Animated time-remap edits are keyframe value edits, not global
                 // layer retimes. Preserve every other speed key exactly as authored.
-                val editTime = time
+                val editTime = keyTime(owner)
                 val eps = frame / 2f
                 updateLayer(owner.id, push = false) { current ->
                     val updated = current.p(PropId.SPEED).withValueAt(editTime, target, eps)
@@ -1435,7 +1457,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             taClamp(id, value) != null -> taClamp(id, value)!!
             else -> value
         }
-        val t = time
+        val t = keyTime(layerId)
         val eps = frame / 2f
         updateLayer(layerId, push = false) { l ->
             var next = l.props + (id to l.p(id).withValueAt(t, v, eps))
@@ -1453,7 +1475,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     fun toggleStopwatch(layerId: String, id: PropId) {
-        val t = time
+        val t = keyTime(layerId)
         updateLayer(layerId) { l ->
             if (isPositionAxis(id)) {
                 val axes = positionAxes.associateWith { l.p(it) }
@@ -1488,7 +1510,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     fun toggleKeyAtTime(layerId: String, id: PropId) {
-        val t = time
+        val t = keyTime(layerId)
         val eps = frame / 2f
         updateLayer(layerId) { l ->
             fun toggleAt(prop: Prop): Prop {
@@ -1660,7 +1682,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             if (index !in keys.indices) return
             val previous = if (index > 0) keys[index - 1].t + frame else 0f
             val nextTime = if (index < keys.lastIndex) keys[index + 1].t - frame else duration
-            replaceKey(layerId, id, index, keys[index].copy(t = time.coerceIn(previous, max(previous, nextTime))), push = false)
+            replaceKey(layerId, id, index, keys[index].copy(t = clampKeyTime(current, time, previous, nextTime)), push = false)
             return
         }
         val l = layers.firstOrNull { it.id == layerId } ?: return
@@ -1669,7 +1691,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         val previous = if (index > 0) keys[index - 1].t + frame else 0f
         val nextTime = if (index < keys.lastIndex) keys[index + 1].t - frame else duration
         val original = keys[index]
-        val moved = original.copy(t = time.coerceIn(previous, max(previous, nextTime)))
+        val moved = original.copy(t = clampKeyTime(l, time, previous, nextTime))
         val sorted = keys.toMutableList().also { it[index] = moved }.sortedBy { it.t }
         updateLayer(layerId, push = false) { layer ->
             val updated = layer.p(id).copy(keys = sorted)
@@ -1760,7 +1782,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     fun updateEffectParameter(layerId: String, effectId: String, parameter: String, value: Float) {
-        val t = time
+        val t = keyTime(layerId)
         updateLayer(layerId, push = false) { layer ->
             layer.copy(effectStack = layer.effectStack.map { effect ->
                 if (effect.id != effectId) effect else {
@@ -1778,7 +1800,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     fun toggleEffectParameterKey(layerId: String, effectId: String, parameter: String) {
-        val t = time
+        val t = keyTime(layerId)
         updateLayer(layerId) { layer ->
             layer.copy(effectStack = layer.effectStack.map { effect ->
                 if (effect.id != effectId) effect else {
@@ -1827,7 +1849,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         if (index !in keys.indices) return
         val previous = if (index > 0) keys[index - 1].t + frame else 0f
         val nextTime = if (index < keys.lastIndex) keys[index + 1].t - frame else duration
-        val moved = keys[index].copy(t = time.coerceIn(previous, max(previous, nextTime)))
+        val moved = keys[index].copy(t = clampKeyTime(layer, time, previous, nextTime))
         val sorted = keys.toMutableList().also { it[index] = moved }.sortedBy { it.t }
         updateLayer(layerId, push = false) { current ->
             current.copy(effectStack = current.effectStack.map { item ->
