@@ -56,6 +56,13 @@ class PreviewView {
         pan = Offset.Zero
     }
 
+    fun offset(w: Float, h: Float): Offset {
+        val s = minOf(w * zoom / COMP_W, h * zoom / COMP_H)
+        val x = maxOf(0f, (COMP_W * s - w) / 2f)
+        val y = maxOf(0f, (COMP_H * s - h) / 2f)
+        return Offset(pan.x.coerceIn(-x, x), pan.y.coerceIn(-y, y))
+    }
+
     fun zoomTo(value: Float) {
         val next = value.coerceIn(MIN_ZOOM, MAX_ZOOM)
         pan *= next / zoom
@@ -73,10 +80,11 @@ private fun compMap(view: PreviewView, w: Float, h: Float): CompMap {
     val vw = w * view.zoom
     val vh = h * view.zoom
     val s = minOf(vw / COMP_W, vh / COMP_H)
+    val pan = view.offset(w, h)
     return CompMap(
         s,
-        (w - vw) / 2f + view.pan.x + (vw - COMP_W * s) / 2f,
-        (h - vh) / 2f + view.pan.y + (vh - COMP_H * s) / 2f
+        (w - vw) / 2f + pan.x + (vw - COMP_W * s) / 2f,
+        (h - vh) / 2f + pan.y + (vh - COMP_H * s) / 2f
     )
 }
 
@@ -277,12 +285,10 @@ fun PreviewStage(
                             val zoom = view.zoom
                             val next = (zoom * if (before > 1f) after / before else 1f).coerceIn(MIN_ZOOM, MAX_ZOOM)
                             val middle = Offset(w / 2f, h / 2f)
-                            val pan = newCentre - middle - (oldCentre - middle - view.pan) * (next / zoom)
+                            val pan = newCentre - middle - (oldCentre - middle - view.offset(w, h)) * (next / zoom)
                             view.zoom = next
-                            view.pan = Offset(
-                                pan.x.coerceIn(-w * next / 2f, w * next / 2f),
-                                pan.y.coerceIn(-h * next / 2f, h * next / 2f)
-                            )
+                            view.pan = pan
+                            view.pan = view.offset(w, h)
                         }
                         event.changes.forEach { it.consume() }
                         continue
@@ -304,6 +310,7 @@ fun PreviewStage(
                     }
                     change.consume()
                 }
+                if (pinching && abs(view.zoom - 1f) < 0.08f) view.fit()
             }
         }
     ) {
@@ -315,9 +322,10 @@ fun PreviewStage(
                     Constraints.fixed((w * view.zoom).roundToInt(), (h * view.zoom).roundToInt())
                 )
                 layout(w, h) {
+                    val pan = view.offset(w.toFloat(), h.toFloat())
                     placeable.place(
-                        ((w - placeable.width) / 2f + view.pan.x).roundToInt(),
-                        ((h - placeable.height) / 2f + view.pan.y).roundToInt()
+                        ((w - placeable.width) / 2f + pan.x).roundToInt(),
+                        ((h - placeable.height) / 2f + pan.y).roundToInt()
                     )
                 }
             }
@@ -344,6 +352,9 @@ private fun PreviewGuides(editor: EditorState, view: PreviewView, controls: Bool
                 drawLine(color, Offset(x, origin.y), Offset(x, origin.y + area.height), width)
                 drawLine(color, Offset(origin.x, y), Offset(origin.x + area.width, y), width)
             }
+        }
+        if (settings.gridOn || settings.thirdsOn || settings.safeAreasOn || view.zoom != 1f) {
+            drawRect(KColors.Dim, origin, area, style = Stroke(1.dp.toPx()))
         }
         if (settings.gridOn) split(settings.gridCells)
         if (settings.thirdsOn) split(3)
