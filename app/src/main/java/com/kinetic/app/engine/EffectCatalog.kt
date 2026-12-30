@@ -99,6 +99,7 @@ object EffectCatalog {
             val json = EffectCraftNative.nativeCatalogJson() ?: error("native catalog returned nothing")
             parse(JSONObject(json).getJSONArray("effects"))
         }.onFailure { failure = it.message ?: it.javaClass.simpleName }.getOrDefault(emptyList())
+            .filter { it.id != "ec.stylize.glow" }
         val combined = KineticGlow.effects + parsed + SapphireEffectAliases.build(parsed) +
             KineticMotionEffects.effects + KineticLooksEffects.effects
         if (combined.isNotEmpty()) loaded = combined
@@ -114,8 +115,6 @@ object EffectCatalog {
             category = EffectCategories.of(source, name),
             gpu = e.optBoolean("gpu"), float = e.optBoolean("float"), audio = e.optBoolean("audio"),
             params = e.getJSONArray("params").let { ps -> List(ps.length()) { parseParam(ps.getJSONObject(it)) } }
-                // The stock 10 px radius only thickens edges; start Glow with a visible halo.
-                .map { p -> if (e.getString("id") == "ec.stylize.glow" && p.id == "radius") p.copy(defaults = listOf(48f)) else p }
         )
     }
 

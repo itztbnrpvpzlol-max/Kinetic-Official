@@ -430,19 +430,21 @@ class ProjectStore(context: Context) {
                     val item = array.optJSONObject(index) ?: return@mapNotNull null
                     // Effects saved before the EffectCraft engine have no effect id. They were
                     // Kinetic's built-in effects, which no longer exist, so they are not loaded.
-                    val effectId = item.optString("effectId")
-                    if (effectId.isBlank()) return@mapNotNull null
+                    val savedId = item.optString("effectId")
+                    if (savedId.isBlank()) return@mapNotNull null
+                    val replaced = savedId == "ec.stylize.glow"
+                    val effectId = if (replaced) "kinetic.glow" else savedId
                     val template = createEffect(effectId) ?: return@mapNotNull null
                     val name = template.name
                     val defaults = template.parameters
-                    val jsonParameters = item.optJSONObject("parameters") ?: JSONObject()
+                    val jsonParameters = item.optJSONObject("parameters").takeUnless { replaced } ?: JSONObject()
                     val parameters = defaults.toMutableMap()
                     val iterator = jsonParameters.keys()
                     while (iterator.hasNext()) {
                         val key = iterator.next()
                         parameters[key] = jsonParameters.optDouble(key, parameters[key]?.toDouble() ?: 0.0).toFloat()
                     }
-                    val keyJson = item.optJSONObject("parameterKeys") ?: JSONObject()
+                    val keyJson = item.optJSONObject("parameterKeys").takeUnless { replaced } ?: JSONObject()
                     val parameterKeys = mutableMapOf<String, List<Keyframe>>()
                     val keyNames = keyJson.keys()
                     while (keyNames.hasNext()) {

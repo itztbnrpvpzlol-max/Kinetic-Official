@@ -11,7 +11,7 @@ import java.util.concurrent.Executors
 import kotlin.math.*
 
 /**
- * GLES3 half-float versions of EffectCraft's Gaussian Blur and Glow, using the same math.
+ * GLES3 half-float versions of EffectCraft's Gaussian Blur, using the same math.
  * Runs on its own thread and EGL context so it never disturbs the preview or export contexts.
  * Returns null for anything it can't do; the caller then uses the CPU engine.
  */
@@ -22,9 +22,6 @@ object GpuEffects {
 
     private sealed class Pass(val pad: Float)
     private class Blur(val sx: Float, val sy: Float, val repeat: Boolean, pad: Float) : Pass(pad)
-    private class Glow(val thr: Float, val sigma: Float, val kx: Float, val ky: Float,
-                       val intensity: Float, val mode: Int, val alphaBased: Boolean, pad: Float) : Pass(pad)
-
     /** Kinetic's own Glow: a hot core and a wide soft skirt from four blur sizes. */
     private class Bloom(val threshold: Float, val smooth: Float, val sigma: Float, val falloff: Float,
                         val gain: Float, val tint: FloatArray, val tintAmount: Float, val chroma: Float,
@@ -98,14 +95,6 @@ object GpuEffects {
                 val (kx, ky) = dims("dimensions")
                 val repeat = (v("repeatEdge") ?: 0f) >= 0.5f
                 Blur(s * kx, s * ky, repeat, if (repeat) 0f else ceil(s * 3f))
-            }
-            "ec.stylize.glow" -> {
-                // Only Original Colors with the Add operation; other modes stay on the CPU.
-                if ((v("colors") ?: 0f).roundToInt() != 0 || (v("glowOperation") ?: 1f).roundToInt() != 1) return null
-                val radius = (v("radius") ?: return null) * scale
-                val (kx, ky) = dims("glowDimensions")
-                Glow((v("threshold") ?: 60f) / 100f, max(radius * 0.384f, 0.5f), kx, ky, v("intensity") ?: 1f,
-                    (v("operation") ?: 0f).roundToInt(), (v("based") ?: 1f).roundToInt() == 0, ceil(max(radius * 0.384f, 0.5f) * 15f) + 2f)
             }
             else -> null
         }
@@ -289,35 +278,6 @@ object GpuEffects {
                         out
                     }
                     is Blur -> blur(base, pass.sx, pass.sy, pass.repeat)
-                    is Glow -> {
-                        val bright = target(base.w, base.h)
-                        draw(base.id, bright, 2) {
-                            G.glUniform1f(uniform("thr"), pass.thr)
-                            G.glUniform1i(uniform("alphaBased"), if (pass.alphaBased) 1 else 0)
-                        }
-                        // Tight core, soft body and wide falloff, added together in half float.
-                        var glow = target(base.w, base.h)
-                        for ((spread, weight) in listOf(1f to 0.6f, 2.5f to 0.65f, 6f to 0.55f)) {
-                            val layer = blur(bright, pass.sigma * spread * pass.kx, pass.sigma * spread * pass.ky, false)
-                            val sum = target(base.w, base.h)
-                            val below = glow
-                            draw(layer.id, sum, 5) {
-                                G.glUniform1f(uniform("intensity"), weight)
-                                G.glActiveTexture(G.GL_TEXTURE1)
-                                G.glBindTexture(G.GL_TEXTURE_2D, below.id)
-                            }
-                            glow = sum
-                        }
-                        val out = target(base.w, base.h)
-                        draw(base.id, out, 3) {
-                            G.glUniform1f(uniform("intensity"), pass.intensity)
-                            G.glUniform1i(uniform("composite"), pass.mode)
-                            G.glUniform1i(uniform("alphaBased"), if (pass.alphaBased) 1 else 0)
-                            G.glActiveTexture(G.GL_TEXTURE1)
-                            G.glBindTexture(G.GL_TEXTURE_2D, glow.id)
-                        }
-                        out
-                    }
                 }
                 if (current.w != base.w || current.h != base.h) {
                     val full = target(base.w, base.h)
@@ -348,7 +308,7 @@ object GpuEffects {
             precision highp float;
             const int SAMPLES = 32;
             uniform sampler2D tex, other;
-            uniform int mode, clampEdge, alphaBased, composite, kind;
+            uniform int mode, clampEdge, kind;
             uniform vec2 center, inSize;
             uniform float amount, quality;
             uniform vec3 tintColor;
@@ -459,31 +419,6 @@ object GpuEffects {
                         sum += at(uv + step_ * float(i)) * w; total += w;
                     }
                     color = sum / total;
-                } else if (mode == 2) {
-                    vec4 p = texture(tex, uv);
-                    if (p.a <= 0.0) { color = vec4(0.0); }
-                    else if (alphaBased == 1) {
-                        float k = clamp((p.a - thr) / max(1.0 - thr, 0.001), 0.0, 1.0);
-                        color = vec4(p.rgb * k, k * p.a);
-                    } else {
-                        vec3 c = clamp(8.0 * (p.rgb / p.a - thr + 0.0611), 0.0, 1.0) * 1.5 * p.a;
-                        color = vec4(c, p.a);
-                    }
-                } else if (mode == 5) {
-                    color = texture(other, uv) + texture(tex, uv) * intensity;
-                } else if (mode == 3) {
-                    vec4 o = texture(tex, uv);
-                    vec4 g = texture(other, uv);
-                    g.rgb *= intensity; if (alphaBased == 1) g.a *= intensity;
-                    if (composite == 1) o += g * (1.0 - o.a);
-                    else if (composite == 2) o = g;
-                    else {
-                        o.rgb += g.rgb;
-                        // Coverage follows the light, so the halo isn't clipped away outside the shape.
-                        o.a = max(o.a + g.a * (1.0 - o.a), min(max(o.r, max(o.g, o.b)), 1.0));
-                    }
-                    o.a = clamp(o.a, 0.0, 1.0);
-                    color = o;
                 } else {
                     vec4 p = texture(tex, uv);
                     float a = clamp(p.a, 0.0, 1.0);
