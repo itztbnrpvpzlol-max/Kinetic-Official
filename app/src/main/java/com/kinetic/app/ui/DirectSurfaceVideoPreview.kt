@@ -154,12 +154,14 @@ internal fun DirectSurfaceVideoPreview(
     editor: EditorState,
     layer: Layer,
     modifier: Modifier,
-    playback: NativePlaybackEngine?
+    playback: NativePlaybackEngine?,
+    active: Boolean = true
 ) {
     val context = LocalContext.current
     val uri = Uri.parse(checkNotNull(layer.uri))
     val initialSourcePositionMs = (
-        (layer.srcOffset + layer.sourceElapsedAt(editor.time)).coerceAtLeast(0f) * 1000f
+        (layer.srcOffset + layer.sourceElapsedAt(if (active) editor.time else layer.start))
+            .coerceAtLeast(0f) * 1000f
     ).toLong()
     // Consecutive split segments from the same media source retain one decoder
     // and TextureView. The source clock is remapped without restarting FFmpeg.
@@ -188,12 +190,13 @@ internal fun DirectSurfaceVideoPreview(
     }
 
     BoxWithConstraints(
-        modifier.fillMaxSize().background(Color(editor.compSettings.background)),
+        if (active) modifier.fillMaxSize().background(Color(editor.compSettings.background))
+        else modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
         val fitScale = minOf(maxWidth.value / COMP_W, maxHeight.value / COMP_H)
         val shownFrame = fallbackFrame
-        if (!hasSurfaceFrame && shownFrame != null && !shownFrame.isRecycled) {
+        if (active && !hasSurfaceFrame && shownFrame != null && !shownFrame.isRecycled) {
             Image(
                 bitmap = shownFrame.asImageBitmap(),
                 contentDescription = null,
@@ -216,7 +219,9 @@ internal fun DirectSurfaceVideoPreview(
                 scaleX = layer.p(PropId.SCALE_X).valueAt(editor.time) / 100f
                 scaleY = layer.p(PropId.SCALE_Y).valueAt(editor.time) / 100f
                 rotationZ = layer.p(PropId.ROTATION).valueAt(editor.time)
-                alpha = (layer.p(PropId.OPACITY).valueAt(editor.time) / 100f).coerceIn(0f, 1f)
+                alpha = if (active) {
+                    (layer.p(PropId.OPACITY).valueAt(editor.time) / 100f).coerceIn(0f, 1f)
+                } else 0.001f
                 translationX = (layer.p(PropId.POS_X).valueAt(editor.time) - COMP_W / 2f) * fitScale * density
                 translationY = (layer.p(PropId.POS_Y).valueAt(editor.time) - COMP_H / 2f) * fitScale * density
             }
@@ -232,15 +237,24 @@ internal fun DirectSurfaceVideoPreview(
         }
     }
 
-    LaunchedEffect(player, editor.playing, layer.p(PropId.SPEED).base) {
+    LaunchedEffect(player, active, layer.start, layer.srcOffset) {
+        if (!active) {
+            player.pause()
+            player.seekTo(sourcePositionAt(layer.start))
+        }
+    }
+
+    LaunchedEffect(player, editor.playing, layer.p(PropId.SPEED).base, active) {
+        if (!active) return@LaunchedEffect
         player.setSpeed(layer.speedAt(editor.time))
         if (editor.playing) player.play() else player.pause()
     }
 
-    val previousTimelineTime = remember(layer.id) {
+    val previousTimelineTime = remember(player) {
         androidx.compose.runtime.mutableFloatStateOf(-1f)
     }
-    LaunchedEffect(player, editor.playing, layer) {
+    LaunchedEffect(player, editor.playing, layer, active) {
+        if (!active) return@LaunchedEffect
         // Time is observed as a flow so ticking the playhead never recomposes
         // this composable. While playing, the master clock drives presentation;
         // only a backwards jump (scrub or loop restart) forces a seek. While
@@ -261,8 +275,8 @@ internal fun DirectSurfaceVideoPreview(
 
     val lastClockAnchor = remember(player) { AtomicReference<DirectVideoClockAnchor?>(null) }
     val seekRevision = remember(player) { AtomicLong(0L) }
-    LaunchedEffect(player, playback, layer.id, layer.start, layer.srcOffset, layer.p(PropId.SPEED)) {
-        if (playback != null) {
+    LaunchedEffect(player, playback, layer.id, layer.start, layer.srcOffset, layer.p(PropId.SPEED), active) {
+        if (playback != null && active) {
             var lastGeneration = Long.MIN_VALUE
             var lastPlaying = false
             var lastSentNs = 0L

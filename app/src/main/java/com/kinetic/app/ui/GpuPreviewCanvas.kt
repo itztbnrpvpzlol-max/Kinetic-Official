@@ -211,9 +211,10 @@ fun PreviewCanvas(
     val hasRasterEffects = activeVisualLayers.any { layer -> EffectStackRunner.rasterEffects(layer.effectStack).isNotEmpty() }
     val hasComplexMasks = activeVisualLayers.any { it.maskClips && it.maskPath != null }
     val hasMotionBlur = editor.compSettings.shutterAngle > 0f && activeVisualLayers.any { it.motionBlur }
-    val visibleVideoCount = editor.previewLayers.count {
+    val visibleVideos = editor.previewLayers.filter {
         it.visible && it.type == LayerType.VIDEO && it.uri != null
     }
+    val visibleVideoCount = visibleVideos.size
     val directVideo = videoLayers.singleOrNull()
         ?.takeIf {
             // TextureView is composited by Android outside the layer renderer, so
@@ -221,7 +222,7 @@ fun PreviewCanvas(
             // the GLES/Canvas compositor, which applies the animated alpha.
             val opacity = it.p(PropId.OPACITY)
             opacity.base >= 99.99f && opacity.keys.isEmpty() &&
-                !it.reverse && visibleVideoCount <= 1 &&
+                !it.reverse && isDirectSequence(visibleVideos) &&
                 activeVisualLayers.lastOrNull()?.id == it.id && !it.maskClips &&
                 !hasEffects && !hasMotionBlur && canUseDirectSurfaceVideo(it)
         }
@@ -233,8 +234,25 @@ fun PreviewCanvas(
         CpuPreviewCanvas(editor, modifier)
     } else if (directVideo != null) {
         Box(modifier.fillMaxSize()) {
-            key(directVideo.uri) {
-                DirectSurfaceVideoPreview(editor, directVideo, Modifier.fillMaxSize(), playback)
+            val upcoming by remember(editor, directVideo, visibleVideos) {
+                derivedStateOf {
+                    visibleVideos
+                        .filter { it.start >= directVideo.end - CUT_TOLERANCE_SEC }
+                        .minByOrNull { it.start }
+                        ?.takeIf {
+                            editor.playing && it.uri != directVideo.uri &&
+                                it.start - editor.time < WARM_AHEAD_SEC &&
+                                MediaWorkers.maxConcurrentVideoDecoders > 1
+                        }
+                }
+            }
+            listOfNotNull(directVideo, upcoming).forEach { clip ->
+                key(clip.uri) {
+                    DirectSurfaceVideoPreview(
+                        editor, clip, Modifier.fillMaxSize(), playback,
+                        active = clip.id == directVideo.id
+                    )
+                }
             }
             CpuPreviewCanvas(editor, Modifier.fillMaxSize(), directVideoLayerId = directVideo.id)
         }
@@ -256,6 +274,18 @@ fun PreviewCanvas(
         CpuPreviewCanvas(editor, modifier)
     }
 }
+
+private const val CUT_TOLERANCE_SEC = 0.001f
+private const val WARM_AHEAD_SEC = 1f
+
+private fun overlaps(a: com.kinetic.app.model.Layer, b: com.kinetic.app.model.Layer): Boolean =
+    b.start < a.end - CUT_TOLERANCE_SEC && a.start < b.end - CUT_TOLERANCE_SEC
+
+private fun isDirectSequence(videos: List<com.kinetic.app.model.Layer>): Boolean =
+    videos.all { a ->
+        !a.reverse && !a.maskClips && canUseDirectSurfaceVideo(a) &&
+            videos.none { b -> b.id != a.id && overlaps(a, b) }
+    }
 
 @Composable
 private fun rememberPlaybackUri(uri: String?, playing: Boolean): Uri? =
@@ -383,7 +413,7 @@ private fun GpuCompositionPreviewCanvas(
         videos.filter { a ->
             videos.any { b ->
                 b.id != a.id && sourceKeysById[b.id] == sourceKeysById[a.id] &&
-                    b.start < a.end && a.start < b.end
+                    overlaps(a, b)
             }
         }.mapTo(HashSet<String>()) { it.id }
     }

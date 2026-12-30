@@ -74,7 +74,8 @@ fun CpuPreviewCanvas(
     val adjustmentKeys = remember { mutableMapOf<String, Long>() }
     val previewClock = remember(editor) { CpuPreviewClock() }
     val mediaLayers = editor.previewLayers.filter {
-        it.id != directVideoLayerId && it.uri != null && (it.type == LayerType.IMAGE || it.type == LayerType.VIDEO)
+        it.uri != null && (it.type == LayerType.IMAGE ||
+            (it.type == LayerType.VIDEO && directVideoLayerId == null))
     }
     val mediaLayerSignature = mediaLayers.map {
         "${it.id}|${it.uri}|${it.type}|${it.start}|${it.duration}|${it.srcOffset}|${it.p(PropId.SPEED)}|${it.visible}|${it.effectStack.hashCode()}"

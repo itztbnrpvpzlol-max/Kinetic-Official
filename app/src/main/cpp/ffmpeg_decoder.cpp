@@ -31,6 +31,7 @@ extern "C" {
 
 namespace {
 JavaVM* gJavaVm = nullptr;
+constexpr int64_t kMaxFrozenNs = 250000000;
 
 struct ClockSnapshot {
     bool valid = false;
@@ -72,6 +73,7 @@ struct DecoderSession {
     int64_t localAnchorNs = 0;
     ClockSnapshot clock;
     int64_t lastRenderedPtsUs = -1;
+    int64_t lastPresentNs = 0;
     uint64_t traceFrameCount = 0;
 
     AVFormatContext* format = nullptr;
@@ -386,7 +388,7 @@ static bool renderHardwareFrame(DecoderSession* session, AVFrame* frame) {
     }
 
     int64_t deltaUs = ptsUs - expectedUs;
-    if (deltaUs < -100000) {
+    if (deltaUs < -100000 && monotonicNs() - session->lastPresentNs < kMaxFrozenNs) {
         av_mediacodec_release_buffer(buffer, 0);
         return true;
     }
@@ -432,6 +434,7 @@ static bool renderHardwareFrame(DecoderSession* session, AVFrame* frame) {
     if (result < 0) result = av_mediacodec_release_buffer(buffer, 1);
     if (result < 0) return false;
 
+    session->lastPresentNs = monotonicNs();
     std::lock_guard<std::mutex> lock(session->mutex);
     session->lastRenderedPtsUs = ptsUs;
     return true;
@@ -461,7 +464,7 @@ static bool renderSoftwareFrame(DecoderSession* session, AVFrame* frame) {
         }
 
         const int64_t deltaUs = ptsUs - expectedUs;
-        if (deltaUs < -100000) return true;
+        if (deltaUs < -100000 && monotonicNs() - session->lastPresentNs < kMaxFrozenNs) return true;
         if (deltaUs <= 2000) {
             // Present close to the master clock instead of showing frames
             // noticeably early and letting the next decoded frames bunch up.
@@ -529,6 +532,7 @@ static bool renderSoftwareFrame(DecoderSession* session, AVFrame* frame) {
     );
     const int postResult = ANativeWindow_unlockAndPost(session->outputWindow);
     if (rows <= 0 || postResult != 0) return false;
+    session->lastPresentNs = monotonicNs();
 
     {
         std::lock_guard<std::mutex> lock(session->mutex);
@@ -598,6 +602,7 @@ static bool applyPendingSeek(DecoderSession* session) {
     {
         std::lock_guard<std::mutex> lock(session->mutex);
         if (session->seekGeneration == generation) {
+            session->lastPresentNs = monotonicNs();
             session->seekPending = false;
         }
         session->condition.notify_all();
