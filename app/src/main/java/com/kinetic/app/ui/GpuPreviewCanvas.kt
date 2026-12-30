@@ -1626,6 +1626,16 @@ private class CompositionGlRenderer(
         val effectSignature = 0
         val old = textures[layerId]
         if (old != null && old.bitmap === bitmap && old.effectSignature == effectSignature && old.id != 0) return old.id
+        if (old != null && old.id != 0 && old.bitmap.width == bitmap.width && old.bitmap.height == bitmap.height &&
+            old.bitmap.config == bitmap.config && old.bytes == bitmap.byteCount.toLong()
+        ) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, old.id)
+            val startedNs = System.nanoTime()
+            GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, bitmap)
+            PreviewDiagnostics.recordGpuTextureUpload(System.nanoTime() - startedNs)
+            textures[layerId] = TextureEntry(old.id, bitmap, old.bytes, effectSignature)
+            return old.id
+        }
         if (old != null) {
             GLES20.glDeleteTextures(1, intArrayOf(old.id), 0)
             gpuTextureCacheBytes = (gpuTextureCacheBytes - old.bytes).coerceAtLeast(0L)

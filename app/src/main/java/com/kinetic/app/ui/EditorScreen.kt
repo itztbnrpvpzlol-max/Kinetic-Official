@@ -736,11 +736,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                             show3DMenu = false
                             showCameraDialog = true
                         }
-                        AddLayerWheelButton("Particles", IconKind.LAYERS,
-                            Modifier.align(Alignment.CenterEnd).offset(x = (-25).dp)) {
-                            show3DMenu = false
-                            editor.addParticles()
-                        }
                         Box(
                             Modifier.size(58.dp).clip(CircleShape)
                                 .background(androidx.compose.ui.graphics.Color(0xFFE53935))
@@ -969,7 +964,7 @@ private fun FloatingEditingDock(
             "Volume" to IconKind.VOLUME,
             "Effects" to IconKind.EFFECTS,
             "Blending" to IconKind.BLEND,
-            "Extract audio" to IconKind.WAVEFORM
+            "Extract audio" to IconKind.EXTRACT
         )
     }
     val shape = RoundedCornerShape(32.dp)
@@ -1276,8 +1271,8 @@ private fun AddWheelDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         AddWheelSectorItem("Media", IconKind.VIDEO) { onChoose("Media") }
-                        AddWheelSectorItem("Layers", IconKind.GRID) { onChoose("Layers") }
-                        AddWheelSectorItem("3D", IconKind.CAMERA) { onChoose("3D") }
+                        AddWheelSectorItem("Layers", IconKind.NEW_LAYER) { onChoose("Layers") }
+                        AddWheelSectorItem("3D", IconKind.CUBE) { onChoose("3D") }
                     }
                     Spacer(Modifier.height(8.dp))
                     Box(
@@ -1636,7 +1631,7 @@ private fun CutAction(
 private fun AlightDock(active: String, onSelect: (String) -> Unit) {
     val tools = listOf(
         "Properties" to IconKind.SLIDERS, "Speed" to IconKind.STOPWATCH,
-        "Volume" to IconKind.VOLUME, "Extract audio" to IconKind.WAVEFORM,
+        "Volume" to IconKind.VOLUME, "Extract audio" to IconKind.EXTRACT,
         "Effects" to IconKind.EFFECTS,
         "Blending & opacity" to IconKind.BLEND
     )
@@ -1952,7 +1947,7 @@ private fun LayerOverflowMenu(editor: EditorState, layer: Layer) {
             }
             if (layer.type == com.kinetic.app.model.LayerType.PRECOMP) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(KColors.Line))
-                LayerMenuRow(IconKind.LAYERS, "Uncomp") { open = false; editor.unprecompose(layer.id) }
+                LayerMenuRow(IconKind.UNCOMP, "Uncomp") { open = false; editor.unprecompose(layer.id) }
             }
             if (visual) {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(KColors.Line))

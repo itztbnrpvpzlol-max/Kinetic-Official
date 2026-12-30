@@ -201,7 +201,7 @@ fun MediaImportSheet(
                     selected = tab == 0, buttonSize = 38.dp)
                 ImportIconButton(IconKind.MUSIC, "Audio", { tab = 1 },
                     selected = tab == 1, buttonSize = 38.dp)
-                ImportIconButton(IconKind.GRID, "All media", {
+                ImportIconButton(IconKind.LIBRARY, "All media", {
                     folderMode = false
                     folder = null
                 }, selected = !folderMode && folder == null, buttonSize = 38.dp)

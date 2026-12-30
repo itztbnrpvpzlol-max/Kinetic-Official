@@ -136,6 +136,7 @@ fun AdminPanelScreen(token: String, onClose: () -> Unit) {
         if (can("posts.moderate")) add("Content")
         if (can("roles.manage")) add("Roles")
         add("Activity")
+        if (can("roles.manage")) add("Updates")
     }
 
     Column(Modifier.fillMaxSize().background(KColors.Bg).statusBarsPadding().navigationBarsPadding().padding(bottom = 76.dp)) {
@@ -161,6 +162,7 @@ fun AdminPanelScreen(token: String, onClose: () -> Unit) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val shown = detail
+            if (shown == null && tab == "Updates") updateadmin(token)
             val current = if (loadedtab == tab) data else null
             if (shown != null) {
                 val user = shown.getJSONObject("user")

@@ -30,6 +30,7 @@ import kotlin.math.sin
  * editor's frequently redrawn controls native and allocation-light.
  */
 enum class IconKind {
+    UNCOMP, LOOKS, CUBE, POLYGON, NOISE, GAUGE, DISTORT, EXTRACT, SHIELD, HISTORY, LIBRARY, NEW_LAYER,
     EYE, EYE_OFF, HANDLE, PLAY, PAUSE, UNDO, REDO, DIAMOND, DIAMOND_FILLED, STOPWATCH,
     SELECT, SHAPES, STAR, LAYERS, SLIDERS, PREV, NEXT, CHEVRON_DOWN, CHEVRON_UP, MENU, PLUS,
     IMAGE, MUSIC, VIDEO, NULL, ADJ, TEXT, PARENT,
@@ -45,7 +46,7 @@ private fun importedIcon(kind: IconKind): Int? = when (kind) {
     IconKind.FRAME_BACK -> R.drawable.ic_k_frame_prev
     IconKind.FRAME_FORWARD -> R.drawable.ic_k_frame_next
     IconKind.SEARCH -> R.drawable.ic_k_search
-    IconKind.EXPORT, IconKind.SHARE -> R.drawable.ic_k_export
+    IconKind.EXPORT -> R.drawable.ic_k_export
     IconKind.CLOCK -> R.drawable.ic_k_clock
     IconKind.NEXT, IconKind.CHEVRON_DOWN, IconKind.CHEVRON_UP -> R.drawable.ic_k_chevron_right
     IconKind.PREV, IconKind.BACK -> R.drawable.ic_k_chevron_left
@@ -57,10 +58,9 @@ private fun importedIcon(kind: IconKind): Int? = when (kind) {
     IconKind.MUSIC -> R.drawable.ic_k_audio_list
     IconKind.HOME -> R.drawable.ic_k_home
     IconKind.UNLOCK -> R.drawable.ic_k_unlock
-    IconKind.EFFECTS -> R.drawable.ic_k_star
     IconKind.SLIDERS -> R.drawable.ic_k_switches
     IconKind.CAMERA -> R.drawable.ic_k_camera
-    IconKind.COPY, IconKind.DUPLICATE -> R.drawable.ic_k_duplicate
+    IconKind.DUPLICATE -> R.drawable.ic_k_duplicate
     IconKind.GRID -> R.drawable.ic_k_grid
     else -> null
 }
@@ -101,6 +101,18 @@ private fun KIconCanvas(kind: IconKind, tint: Color, modifier: Modifier) {
             drawRoundRect(tint, pt(x, y), Size(w * rw, h * rh), CornerRadius(w * radius), style = st)
 
         when (kind) {
+            IconKind.UNCOMP -> { rect(.1f,.1f,.34f,.34f); rect(.56f,.56f,.34f,.34f); line(pt(.56f,.44f),pt(.86f,.14f)); line(pt(.66f,.14f),pt(.86f,.14f)); line(pt(.86f,.14f),pt(.86f,.34f)) }
+            IconKind.LOOKS -> { outlinedCircle(.38f,.38f,.24f); outlinedCircle(.62f,.38f,.24f); outlinedCircle(.5f,.62f,.24f) }
+            IconKind.CUBE -> { drawPath(poly(true,pt(.5f,.08f),pt(.88f,.29f),pt(.88f,.71f),pt(.5f,.92f),pt(.12f,.71f),pt(.12f,.29f)),tint,style=st); line(pt(.12f,.29f),pt(.5f,.5f)); line(pt(.88f,.29f),pt(.5f,.5f)); line(pt(.5f,.5f),pt(.5f,.92f)) }
+            IconKind.POLYGON -> drawPath(poly(true,pt(.5f,.1f),pt(.9f,.4f),pt(.75f,.87f),pt(.25f,.87f),pt(.1f,.4f)),tint,style=st)
+            IconKind.NOISE -> { for(x in 0..3) for(y in 0..3) filledCircle(.2f+x*.2f,.2f+y*.2f,if((x*3+y*5)%4<2) .075f else .035f) }
+            IconKind.GAUGE -> { drawArc(tint,160f,220f,false,pt(.12f,.18f),Size(w*.76f,h*.76f),style=st); line(pt(.5f,.58f),pt(.7f,.36f)); filledCircle(.5f,.58f,.07f) }
+            IconKind.DISTORT -> { for(y in 0..2) { val top=.22f+y*.28f; val wave=Path().apply { moveTo(w*.1f,h*top); cubicTo(w*.35f,h*(top-.2f),w*.65f,h*(top+.2f),w*.9f,h*top) }; drawPath(wave,tint,style=st) } }
+            IconKind.EXTRACT -> { line(pt(.12f,.4f),pt(.12f,.6f)); line(pt(.27f,.24f),pt(.27f,.76f)); line(pt(.42f,.36f),pt(.42f,.64f)); line(pt(.54f,.5f),pt(.9f,.5f)); line(pt(.76f,.36f),pt(.9f,.5f)); line(pt(.76f,.64f),pt(.9f,.5f)) }
+            IconKind.SHIELD -> { drawPath(poly(true,pt(.5f,.08f),pt(.86f,.22f),pt(.8f,.66f),pt(.5f,.92f),pt(.2f,.66f),pt(.14f,.22f)),tint,style=st); line(pt(.34f,.5f),pt(.46f,.62f)); line(pt(.46f,.62f),pt(.68f,.36f)) }
+            IconKind.HISTORY -> { drawArc(tint,-140f,310f,false,pt(.14f,.14f),Size(w*.72f,h*.72f),style=st); line(pt(.22f,.12f),pt(.22f,.3f)); line(pt(.22f,.3f),pt(.4f,.3f)); line(pt(.5f,.3f),pt(.5f,.52f)); line(pt(.5f,.52f),pt(.66f,.62f)) }
+            IconKind.LIBRARY -> { rect(.26f,.26f,.62f,.62f); line(pt(.12f,.12f),pt(.72f,.12f)); line(pt(.12f,.12f),pt(.12f,.72f)); line(pt(.32f,.76f),pt(.5f,.54f)); line(pt(.5f,.54f),pt(.8f,.76f)) }
+            IconKind.NEW_LAYER -> { drawPath(poly(true,pt(.42f,.14f),pt(.76f,.32f),pt(.42f,.5f),pt(.08f,.32f)),tint,style=st); drawPath(poly(false,pt(.08f,.52f),pt(.42f,.7f),pt(.6f,.6f)),tint,style=st); line(pt(.76f,.58f),pt(.76f,.9f)); line(pt(.6f,.74f),pt(.92f,.74f)) }
             IconKind.CLOCK -> { outlinedCircle(.5f,.5f,.36f); line(pt(.5f,.28f),pt(.5f,.52f)); line(pt(.5f,.52f),pt(.68f,.52f)) }
             IconKind.EYE, IconKind.EYE_OFF -> {
                 val p = Path().apply {

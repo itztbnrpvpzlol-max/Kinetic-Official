@@ -39,7 +39,10 @@ internal fun AboutPanel(onClose: () -> Unit) {
                 Spacer(Modifier.height(28.dp))
                 Image(painterResource(R.drawable.kinetic_wordmark), "Kinetic", Modifier.width(220.dp).height(62.dp))
                 Spacer(Modifier.height(10.dp))
-                Text("Version ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 13.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Version ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 13.sp)
+                    betabadge(Modifier.padding(start = 8.dp))
+                }
                 Spacer(Modifier.height(32.dp))
                 Section("Build info") {
                     Info("Version", BuildConfig.VERSION_NAME)

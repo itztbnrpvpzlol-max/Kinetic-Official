@@ -30,6 +30,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -67,27 +68,7 @@ internal fun canUseDirectSurfaceVideo(layer: Layer): Boolean {
     val speedProp = layer.p(PropId.SPEED)
     if (speedProp.keys.isNotEmpty() || speedProp.expression != null) return false
 
-    val defaults = mapOf(
-        PropId.ANCHOR_X to layer.width / 2f,
-        PropId.ANCHOR_Y to layer.height / 2f,
-        PropId.POS_X to COMP_W / 2f,
-        PropId.POS_Y to COMP_H / 2f,
-        PropId.SCALE_X to 100f,
-        PropId.SCALE_Y to 100f,
-        PropId.ROTATION to 0f,
-        PropId.OPACITY to 100f
-    )
-    // TextureView is reserved for clips whose transforms and opacity remain
-    // static for the entire composition. Animated properties use GLES.
-    return defaults.all { (id, expected) ->
-        val prop = layer.p(id)
-        // TextureView is reserved for truly static transforms. Keyframed
-        // transforms must go through the frame-synchronous GLES compositor;
-        // otherwise SurfaceView/TextureView presentation can lag the timeline
-        // and expose a black frame during scale/position transitions.
-        prop.keys.isEmpty() && prop.expression == null &&
-            kotlin.math.abs(prop.base - expected) < 0.01f
-    }
+    return !layer.is3D
 }
 
 private data class DirectVideoClockAnchor(
@@ -190,8 +171,8 @@ internal fun DirectSurfaceVideoPreview(
     }
 
     BoxWithConstraints(
-        if (active) modifier.fillMaxSize().background(Color(editor.compSettings.background))
-        else modifier.fillMaxSize(),
+        if (active) modifier.fillMaxSize().clipToBounds().background(Color(editor.compSettings.background))
+        else modifier.fillMaxSize().clipToBounds(),
         contentAlignment = Alignment.Center
     ) {
         val fitScale = minOf(maxWidth.value / COMP_W, maxHeight.value / COMP_H)

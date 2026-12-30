@@ -66,11 +66,11 @@ internal fun HomeMenu(
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Group("General", listOf(
                     Entry("Account", "Profile and sign-in", null),
-                    Entry("Performance", "Speed and playback", IconKind.MOTION),
+                    Entry("Performance", "Speed and playback", IconKind.GAUGE),
                     Entry("Settings", "App preferences", IconKind.SETTINGS)
                 ), onSelect)
                 Group("Support", listOf(Entry("About", "Version and info", IconKind.INFO)), onSelect)
-                if (isAdmin) Group("Admin", listOf(Entry("Admin panel", "Manage users and content", IconKind.LOCK)), onSelect)
+                if (isAdmin) Group("Admin", listOf(Entry("Admin panel", "Manage users and content", IconKind.SHIELD)), onSelect)
             }
             Text("Kinetic ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 11.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))

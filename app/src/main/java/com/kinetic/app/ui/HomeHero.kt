@@ -24,6 +24,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kinetic.app.data.appupdate
+import com.kinetic.app.data.apprelease
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.kinetic.app.BuildConfig
 import com.kinetic.app.R
 import kotlinx.coroutines.delay
@@ -45,6 +49,29 @@ fun HomeHero(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val dragged by pager.interactionSource.collectIsDraggedAsState()
     var showAll by remember { mutableStateOf(false) }
+    var update by remember { mutableStateOf<apprelease?>(null) }
+    var status by remember { mutableStateOf("") }
+    var downloading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val found = withContext(Dispatchers.IO) { runCatching { appupdate.latest() }.getOrNull() }
+        if (found != null && found.versioncode > BuildConfig.VERSION_CODE) {
+            update = found
+            pager.animateScrollToPage(1)
+        }
+    }
+
+    fun install(release: apprelease) {
+        if (downloading) return
+        downloading = true
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { appupdate.download(context.applicationContext, release) { status = "Downloading ${(it * 100).toInt()}%" } }
+            }
+            downloading = false
+            status = result.fold({ file -> runCatching { appupdate.install(context.applicationContext, file) }.fold({ "" }, { it.message.orEmpty() }) }, { it.message.orEmpty() })
+        }
+    }
 
     LaunchedEffect(pager.settledPage, dragged, showAll) {
         if (!dragged && !showAll) {
@@ -56,7 +83,11 @@ fun HomeHero(modifier: Modifier = Modifier) {
     Box(modifier.clip(RoundedCornerShape(21.dp)).background(KColors.Surface)) {
         HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
             if (page == 0) IntroSlide { scope.launch { pager.animateScrollToPage(1) } }
-            else WhatsNewSlide(changes) { showAll = true }
+            else WhatsNewSlide(
+                update?.notes?.lines()?.filter { it.isNotBlank() } ?: changes,
+                update?.let { "Update ${it.versionname} available" } ?: "What's new",
+                update?.let { "Tap to update" } ?: "Version ${BuildConfig.VERSION_NAME}"
+            ) { showAll = true }
         }
         Row(
             Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
@@ -72,15 +103,26 @@ fun HomeHero(modifier: Modifier = Modifier) {
         }
     }
 
+    val release = update
     if (showAll) AlertDialog(
         onDismissRequest = { showAll = false },
-        title = { Text("What's new in ${BuildConfig.VERSION_NAME}", color = Color.White) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                changes.forEach { Text("•  $it", color = Color(0xFFCBD0D8), modifier = Modifier.padding(bottom = 8.dp)) }
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("What's new in ${release?.versionname ?: BuildConfig.VERSION_NAME}", color = Color.White, modifier = Modifier.weight(1f, fill = false))
+                betabadge(Modifier.padding(start = 8.dp))
             }
         },
-        confirmButton = { TextButton(onClick = { showAll = false }) { Text("Close") } },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                (release?.notes?.lines()?.filter { it.isNotBlank() } ?: changes)
+                    .forEach { Text("•  $it", color = Color(0xFFCBD0D8), modifier = Modifier.padding(bottom = 8.dp)) }
+                if (status.isNotBlank()) Text(status, color = Color.White)
+            }
+        },
+        confirmButton = {
+            if (release != null) TextButton(enabled = !downloading, onClick = { install(release) }) { Text("Update now") }
+        },
+        dismissButton = { TextButton(onClick = { showAll = false }) { Text("Close") } },
         containerColor = Color(0xFF111827)
     )
 }
@@ -112,6 +154,7 @@ private fun IntroSlide(onWhatsNew: () -> Unit) {
             painterResource(R.drawable.kinetic_wordmark), "Kinetic",
             Modifier.align(Alignment.Center).offset(y = (-8).dp).width(190.dp).height(52.dp)
         )
+        betabadge(Modifier.align(Alignment.TopEnd).padding(12.dp))
         Text(
             "What's new  ›", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).clip(CircleShape)
@@ -122,13 +165,16 @@ private fun IntroSlide(onWhatsNew: () -> Unit) {
 }
 
 @Composable
-private fun WhatsNewSlide(changes: List<String>, onOpen: () -> Unit) {
+private fun WhatsNewSlide(changes: List<String>, title: String, subtitle: String, onOpen: () -> Unit) {
     Column(
         Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF151A24), Color(0xFF10294F))))
             .clickable(onClick = onOpen).padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 24.dp)
     ) {
-        Text("What's new", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("Version ${BuildConfig.VERSION_NAME}", color = Color(0xFF7FB0FF), fontSize = 11.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            betabadge(Modifier.padding(start = 8.dp))
+        }
+        Text(subtitle, color = Color(0xFF7FB0FF), fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
         changes.take(3).forEach {
             Text("•  $it", color = Color(0xFFCBD0D8), fontSize = 13.sp, maxLines = 1,

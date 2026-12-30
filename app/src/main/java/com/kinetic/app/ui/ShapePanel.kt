@@ -133,7 +133,7 @@ fun ShapeLibraryPanel(onClose: () -> Unit, onSelect: (ShapePreset) -> Unit, modi
                     val selected = category == item
                     val icon = when (item) {
                         "Basic" -> IconKind.SHAPES
-                        "Polygons" -> IconKind.GRID
+                        "Polygons" -> IconKind.POLYGON
                         "Stars" -> IconKind.STAR
                         "Arrows" -> IconKind.NEXT
                         else -> IconKind.EFFECTS

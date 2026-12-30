@@ -75,14 +75,14 @@ private data class EffectCategory(
 
 private val effectCategories = listOf(
     EffectCategory("COLOR & LIGHT", IconKind.ADJ, Color(0xFFFF82B2), Color(0xFF281C2A), R.drawable.cat_color),
-    EffectCategory("MAGIC BULLET LOOKS", IconKind.ADJ, Color(0xFFFFB86B), Color(0xFF2E2418), R.drawable.cat_color),
+    EffectCategory("MAGIC BULLET LOOKS", IconKind.LOOKS, Color(0xFFFFB86B), Color(0xFF2E2418), R.drawable.cat_color),
     EffectCategory("STYLIZE", IconKind.EFFECTS, Color(0xFFC0A2FF), Color(0xFF241E35), R.drawable.cat_stylize),
     EffectCategory("DRAWING & EDGE", IconKind.GRAPH, Color(0xFFFFC078), Color(0xFF30251D), R.drawable.cat_drawing),
     EffectCategory("MOTION", IconKind.MOTION, Color(0xFF86B7FF), Color(0xFF1D2940), R.drawable.cat_motion),
-    EffectCategory("DISTORTION & WARP", IconKind.BLEND, Color(0xFF70DAD4), Color(0xFF1A2D32), R.drawable.cat_distortion),
-    EffectCategory("PROCEDURAL", IconKind.GRID, Color(0xFFB5A4FF), Color(0xFF252238), R.drawable.cat_procedural),
+    EffectCategory("DISTORTION & WARP", IconKind.DISTORT, Color(0xFF70DAD4), Color(0xFF1A2D32), R.drawable.cat_distortion),
+    EffectCategory("PROCEDURAL", IconKind.NOISE, Color(0xFFB5A4FF), Color(0xFF252238), R.drawable.cat_procedural),
     EffectCategory("BLUR", IconKind.FILTER, Color(0xFF8BC8FF), Color(0xFF1D2B39), R.drawable.cat_blur),
-    EffectCategory("3D", IconKind.SHAPES, Color(0xFFFF987C), Color(0xFF332326), R.drawable.cat_three_d),
+    EffectCategory("3D", IconKind.CUBE, Color(0xFFFF987C), Color(0xFF332326), R.drawable.cat_three_d),
     EffectCategory("AUDIO", IconKind.WAVEFORM, Color(0xFF79D8A7), Color(0xFF1B302A), R.drawable.cat_audio),
     EffectCategory("OTHER", IconKind.MORE, Color(0xFFB2C0D6), Color(0xFF242B37), R.drawable.cat_other)
 )
@@ -185,7 +185,7 @@ private fun HomeContent(
             EffectRow(sug.effects, favs, onToggleFav, onAdd)
             Spacer(Modifier.height(20.dp))
         }
-        ShelfHeader("Recent", if (recent.isEmpty()) "Effects you add will show up here." else "Your latest effects", IconKind.STOPWATCH, Color(0xFF79B9FF))
+        ShelfHeader("Recent", if (recent.isEmpty()) "Effects you add will show up here." else "Your latest effects", IconKind.HISTORY, Color(0xFF79B9FF))
         if (recent.isNotEmpty()) EffectRow(recent, favs, onToggleFav, onAdd)
         Spacer(Modifier.height(20.dp))
         ShelfHeader("Favourites", if (favList.isEmpty()) "Hold any effect to save it here." else "Your saved effects", IconKind.STAR, Color(0xFFFFC36B))
