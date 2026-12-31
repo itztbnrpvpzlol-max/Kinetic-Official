@@ -51,7 +51,7 @@ object EffectStackRunner {
                 (EffectCatalog.find(effect.effectId)?.let { spec -> spec.sourceCategory in TIME_DEPENDENT_SOURCES || EffectCatalog.find(spec.renderId ?: "")?.sourceCategory?.let { it in TIME_DEPENDENT_SOURCES } == true } == true)
         }
 
-    private val ANIMATED = setOf("ec.stylize.strobe", "ec.stylize.scatter")
+    private val ANIMATED = setOf("ec.stylize.strobe", "ec.stylize.scatter", "ec.vr.digitalglitch")
 
     private val TIME_DEPENDENT_SOURCES = setOf("Simulation", "Time", "Transition", "Noise & Grain", "Generate")
 

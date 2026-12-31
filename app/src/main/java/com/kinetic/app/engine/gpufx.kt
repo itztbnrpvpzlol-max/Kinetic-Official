@@ -46,7 +46,7 @@ internal object GpuFx {
     private fun simple(body: String, u: FloatArray, s: IntArray = none) = op { t, _ -> shade(body, t.w, t.h, u, s, t) }
 
     fun parse(id: String, p: FxIn): FxOp? {
-        if (id !in IDS) return null
+        if (id !in IDS) return GpuFx2.parse(id, p)
         val v = p.v
         val scale = p.scale
         return when (id) {
@@ -529,7 +529,7 @@ internal object GpuFx {
         }
     }
 
-    private const val HEAD = """#version 300 es
+    const val HEAD = """#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -574,7 +574,7 @@ vec3 tohsl(vec3 c) {
 vec3 fromhsl(vec3 h) { vec3 k = clamp(abs(mod(h.x * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); return h.z + h.y * (k - 0.5) * (1.0 - abs(2.0 * h.z - 1.0)); }
 """
 
-    private fun fx(body: String) = HEAD + "void main() {\nvec2 q = gl_FragCoord.xy;\nivec2 at = ivec2(q);\nvec4 p = F(t0, at);\n" + body + "\n}"
+    fun fx(body: String) = HEAD + "void main() {\nvec2 q = gl_FragCoord.xy;\nivec2 at = ivec2(q);\nvec4 p = F(t0, at);\n" + body + "\n}"
 
     private val EDGE = fx("""float r = u[0].x, range = u[0].y; bool hard = u[0].z > 0.5;
 int ri = int(ceil(r)); int step_ = max(int(ceil(r / 6.0)), 1);

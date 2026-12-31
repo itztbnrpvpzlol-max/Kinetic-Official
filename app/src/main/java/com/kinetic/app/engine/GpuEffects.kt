@@ -593,7 +593,7 @@ object GpuEffects {
         "ec.distort.wavewarp", "ec.distort.ripple", "ec.distort.polar", "ec.distort.warp",
         "ec.blur.fastbox", "ec.blur.directional", "ec.blur.sharpen", "ec.blur.unsharp", "ec.blur.channel",
         "ec.stylize.posterize", "ec.stylize.threshold", "ec.stylize.findedges", "ec.stylize.emboss", "ec.stylize.coloremboss",
-        "ec.stylize.ccthreshold", "ec.stylize.ccthresholdrgb", "ec.stylize.mosaic", "ec.stylize.ccvignette") + GpuFx.IDS
+        "ec.stylize.ccthreshold", "ec.stylize.ccthresholdrgb", "ec.stylize.mosaic", "ec.stylize.ccvignette") + GpuFx.IDS + GpuFx2.IDS
 
     @Volatile private var liveBroken = false
 
