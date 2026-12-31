@@ -21,6 +21,7 @@ effectcraft-project = { git = "https://github.com/storytold/effectcraft", rev = 
 effectcraft-render = { git = "https://github.com/storytold/effectcraft", rev = "f32ad3aa3b0a8e853ad41db3965fe19455a693cb" }
 effectcraft-gpu = { git = "https://github.com/storytold/effectcraft", rev = "f32ad3aa3b0a8e853ad41db3965fe19455a693cb" }
 jni = "0.21.1"
+pollster = "1"
 serde_json = "1"
 
 [profile.release]

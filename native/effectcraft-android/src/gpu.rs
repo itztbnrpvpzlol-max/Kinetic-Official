@@ -1,13 +1,15 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use effectcraft_effects::{Buf, EffectCtx, EffectSpec};
-use effectcraft_gpu::Gpu;
+use effectcraft_gpu::{Gpu, wgpu};
 use effectcraft_render::{Accelerator, FxStep};
 
 static DEVICE: OnceLock<Option<Gpu>> = OnceLock::new();
 static BROKEN: AtomicBool = AtomicBool::new(false);
+static ON_GPU: AtomicU64 = AtomicU64::new(0);
+static ON_CPU: AtomicU64 = AtomicU64::new(0);
 
 fn device() -> Option<&'static Gpu> {
     if BROKEN.load(Ordering::Relaxed) {
@@ -24,10 +26,43 @@ pub fn run(spec: &'static EffectSpec, ctx: EffectCtx<'_>, buf: &Buf) -> Option<B
     let gpu = device()?;
     let chain = [FxStep { spec, ctx }];
     match catch_unwind(AssertUnwindSafe(|| gpu.effects(&chain, buf, None))) {
-        Ok(out) => out,
+        Ok(out) => {
+            if out.is_some() {
+                ON_GPU.fetch_add(1, Ordering::Relaxed);
+            }
+            out
+        }
         Err(_) => {
             BROKEN.store(true, Ordering::Relaxed);
             None
         }
     }
+}
+
+pub fn count_cpu() {
+    ON_CPU.fetch_add(1, Ordering::Relaxed);
+}
+
+fn open_gl() -> Result<String, String> {
+    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+    desc.backends = wgpu::Backends::GL;
+    let instance = wgpu::Instance::new(desc);
+    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).map_err(|e| e.to_string())?;
+    let limits = adapter.limits();
+    let wanted = wgpu::DeviceDescriptor { required_limits: limits, ..Default::default() };
+    let (device, queue) = pollster::block_on(adapter.request_device(&wanted)).map_err(|e| e.to_string())?;
+    Gpu::new(&adapter, device, queue).map(|g| g.name())
+}
+
+pub fn report() -> String {
+    let engine = match device() {
+        Some(g) => g.name(),
+        None => "Not available, using CPU".to_string(),
+    };
+    let gl = match catch_unwind(open_gl) {
+        Ok(Ok(name)) => format!("Ready: {name}"),
+        Ok(Err(why)) => format!("No: {why}"),
+        Err(_) => "No: driver error".to_string(),
+    };
+    format!("{engine}\n{gl}\n{} on GPU, {} on CPU", ON_GPU.load(Ordering::Relaxed), ON_CPU.load(Ordering::Relaxed))
 }

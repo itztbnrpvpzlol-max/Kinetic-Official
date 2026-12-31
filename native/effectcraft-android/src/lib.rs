@@ -220,5 +220,13 @@ pub extern "system" fn Java_com_kinetic_app_engine_EffectCraftNative_nativeProce
     applied as jint
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kinetic_app_engine_EffectCraftNative_nativeGpuInfo<'l>(mut env: JNIEnv<'l>, _class: JClass<'l>) -> jstring {
+    match catch_unwind(gpu::report) {
+        Ok(text) => java_string(&mut env, &text),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
 #[cfg(test)]
 mod tests;

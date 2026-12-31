@@ -14,6 +14,8 @@ object EffectCraftNative {
 
     @JvmStatic external fun nativeVersion(): String?
 
+    @JvmStatic external fun nativeGpuInfo(): String?
+
     /** Every effect with its category and typed parameters, as JSON (see `catalog.rs`). */
     @JvmStatic external fun nativeCatalogJson(): String?
 

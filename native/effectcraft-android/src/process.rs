@@ -59,7 +59,10 @@ fn run_stack(px: &[u8], width: u32, height: u32, layer_size: [f64; 2], stack: &[
         };
         buf = match fast {
             Some(out) => out,
-            None => apply(fx.spec, &ctx, buf),
+            None => {
+                gpu::count_cpu();
+                apply(fx.spec, &ctx, buf)
+            }
         };
     }
     (buf, base)

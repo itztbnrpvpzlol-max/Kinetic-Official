@@ -9,6 +9,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -21,6 +26,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kinetic.app.BuildConfig
 import com.kinetic.app.R
+import com.kinetic.app.engine.EffectCraftNative
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val CardColor: Color get() = KColors.Surface
 private val Muted = Color(0xFF8C8C8C)
@@ -52,6 +61,7 @@ internal fun AboutPanel(onClose: () -> Unit) {
                     Info("Android", "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
                     Info("Device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
                 }
+                Section("Effects GPU") { GpuCheck() }
                 Section("Developer") { Person("SevenZero", "Lead developer", R.drawable.dev_sevenzero) }
                 Section("Assisting developers") {
                     listOf("Rex" to R.drawable.dev_rex, "Robert Scianatico" to R.drawable.dev_robert, "Ali" to R.drawable.dev_ali)
@@ -61,6 +71,29 @@ internal fun AboutPanel(onClose: () -> Unit) {
                 Text("Made by Axeon Team", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(24.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun GpuCheck() {
+    var report by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val lines = report?.split("\n")
+    Column(Modifier.fillMaxWidth().clickable(enabled = !busy) {
+        busy = true
+        scope.launch {
+            report = withContext(Dispatchers.Default) {
+                runCatching { EffectCraftNative.nativeGpuInfo() }.getOrNull() ?: "Check failed"
+            }
+            busy = false
+        }
+    }.padding(horizontal = 14.dp, vertical = 9.dp)) {
+        Text(if (busy) "Checking..." else "Check GPU", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        lines?.forEachIndexed { i, line ->
+            val label = listOf("Engine", "OpenGL path", "Effects run").getOrNull(i)
+            Text(if (label == null || lines.size < 3) line else "$label: $line", color = Muted, fontSize = 12.sp)
         }
     }
 }
