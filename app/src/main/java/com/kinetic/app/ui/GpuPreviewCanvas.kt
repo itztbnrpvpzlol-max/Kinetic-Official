@@ -1576,7 +1576,7 @@ private class CompositionGlRenderer(
 
     private fun drawLiveEffects(layer: GpuLayer, output: VideoOutput, scale: Float, ox: Float, oy: Float): Boolean {
         if (layer.effectStack.isEmpty() || !GpuEffects.isLive(layer.effectStack)) return false
-        val maxEdge = if (MediaWorkers.isConstrainedDevice) 448f else 720f
+        val maxEdge = if (MediaWorkers.isConstrainedDevice) 448f else 540f
         if (layer.width <= 0f || layer.height <= 0f) return false
         val edge = minOf(maxEdge, maxOf(videoOutputWidth, videoOutputHeight).toFloat())
         val shrink = edge / maxOf(layer.width, layer.height)

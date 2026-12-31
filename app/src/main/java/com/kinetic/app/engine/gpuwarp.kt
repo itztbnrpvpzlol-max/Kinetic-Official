@@ -9,18 +9,11 @@ uniform int kind, edge;
 uniform vec2 center, size;
 uniform vec4 a, b, rect;
 out vec4 color;
-vec4 get(ivec2 p) {
-    ivec2 n = ivec2(size);
-    if (edge == 1) p = clamp(p, ivec2(0), n - 1);
-    else if (p.x < 0 || p.y < 0 || p.x >= n.x || p.y >= n.y) return vec4(0.0);
-    return texelFetch(tex, p, 0);
-}
 vec4 bilinear(vec2 q) {
-    vec2 f = q - 0.5;
-    vec2 o = floor(f);
-    vec2 t = f - o;
-    ivec2 p = ivec2(o);
-    return mix(mix(get(p), get(p + ivec2(1, 0)), t.x), mix(get(p + ivec2(0, 1)), get(p + ivec2(1, 1)), t.x), t.y);
+    vec4 c = textureLod(tex, q / size, 0.0);
+    if (edge == 1) return c;
+    vec2 k = clamp(min(q + 0.5, size + 0.5 - q), 0.0, 1.0);
+    return c * k.x * k.y;
 }
 float arc(float u) {
     float v = 2.0 * u - 1.0;
@@ -84,7 +77,7 @@ void main() {
         if (side > 0.0) s = q - 2.0 * side * a.xy;
     } else if (kind == 4) {
         s = mod(q - (center - size * 0.5), size);
-        color = mix(bilinear(s), get(ivec2(q)), a.x);
+        color = mix(bilinear(s), texelFetch(tex, ivec2(q), 0), a.x);
         return;
     } else if (kind == 5) {
         float disp = wave(int(b.x), fract(dot(q, a.xy) / a.z + a.w)) * b.z * pinned(int(b.y), q);

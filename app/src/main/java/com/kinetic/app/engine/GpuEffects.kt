@@ -355,7 +355,7 @@ object GpuEffects {
                         out
                     }
                     is Blur -> blur(base, pass.sx, pass.sy, pass.repeat)
-                    is Warp -> target(base.w, base.h).also { bend(base.id, it, pass, margin) }
+                    is Warp -> target(base.w, base.h, G.GL_RGBA8, G.GL_UNSIGNED_BYTE).also { bend(base.id, it, pass, margin) }
                 }
                 if (current.w != base.w || current.h != base.h) {
                     val full = target(base.w, base.h)
