@@ -64,6 +64,17 @@ object GpuEffects {
         }
         fun radians(name: String) = (v(name) ?: 0f) * TAU / 360f
         return when (id) {
+            "ec.distort.warp" -> {
+                val bend = (v("bend") ?: 0f) / 100f
+                val across = (v("horizontalDistortion") ?: 0f) / 100f
+                val down = (v("verticalDistortion") ?: 0f) / 100f
+                val hx = max(layerWidth * scale * 0.5f, 1e-6f)
+                val hy = max(layerHeight * scale * 0.5f, 1e-6f)
+                if (bend == 0f && across == 0f && down == 0f) Warp(4, layerWidth * scale * 0.5f, layerHeight * scale * 0.5f, floatArrayOf(0f, 0f, 0f, 0f))
+                else Warp(8, hx, hy, floatArrayOf(hx, hy, bend, across),
+                    floatArrayOf(down, (v("warpStyle") ?: 0f).roundToInt().coerceIn(0, 14).toFloat(), if ((v("warpAxis") ?: 0f).roundToInt() == 1) 1f else 0f, 0f),
+                    ceil((abs(bend) + abs(across) + abs(down)) * 0.6f * max(hx, hy)) + 1f)
+            }
             "ec.distort.twirl" -> {
                 val (cx, cy) = point("center") ?: return null
                 val r = max((v("radius") ?: 30f) / 100f * max(layerWidth, layerHeight) * scale, 1f)
@@ -213,7 +224,8 @@ object GpuEffects {
         G.glDeleteTextures(1, intArrayOf(tex.id), 0)
     }
 
-    private class Chain(val program: Int, val warp: Int, val alloc: (Int, Int, Int, Int) -> Tex) {
+    private class Chain(val program: Int, val warp: Int, val alloc: (Int, Int, Int, Int) -> Tex,
+                        val keep: (String, Int, Int) -> Pair<Tex, Boolean>) {
         private fun uniform(name: String) = G.glGetUniformLocation(program, name)
 
         fun target(w: Int, h: Int, format: Int = G.GL_RGBA16F, type: Int = G.GL_HALF_FLOAT) = alloc(w, h, format, type)
@@ -232,13 +244,16 @@ object GpuEffects {
             G.glBindTexture(G.GL_TEXTURE_2D, src)
             G.glDrawArrays(G.GL_TRIANGLES, 0, 3)
         }
-        fun bend(src: Int, dst: Tex, pass: Warp, margin: Int) {
+        fun bend(src: Int, dst: Tex, pass: Warp, margin: Int, kind: Int = pass.kind, map: Int = 0) {
             fun at(name: String) = G.glGetUniformLocation(warp, name)
             G.glBindFramebuffer(G.GL_FRAMEBUFFER, dst.fbo)
             G.glViewport(0, 0, dst.w, dst.h)
             G.glUseProgram(warp)
             G.glUniform1i(at("tex"), 0)
-            G.glUniform1i(at("kind"), pass.kind)
+            G.glUniform1i(at("kind"), kind)
+            G.glUniform1i(at("map"), 1)
+            G.glActiveTexture(G.GL_TEXTURE1)
+            G.glBindTexture(G.GL_TEXTURE_2D, map)
             G.glUniform1i(at("edge"), if (pass.clamp) 1 else 0)
             G.glUniform2f(at("center"), pass.cx + margin, pass.cy + margin)
             G.glUniform2f(at("size"), dst.w.toFloat(), dst.h.toFloat())
@@ -355,7 +370,14 @@ object GpuEffects {
                         out
                     }
                     is Blur -> blur(base, pass.sx, pass.sy, pass.repeat)
-                    is Warp -> target(base.w, base.h, G.GL_RGBA8, G.GL_UNSIGNED_BYTE).also { bend(base.id, it, pass, margin) }
+                    is Warp -> if (pass.kind == 8) {
+                        val key = "${base.w},${base.h},$margin,${pass.cx},${pass.cy},${pass.a.joinToString()},${pass.b.joinToString()}"
+                        val (map, fresh) = keep(key, base.w, base.h)
+                        if (fresh) bend(base.id, map, pass, margin)
+                        target(base.w, base.h, G.GL_RGBA8, G.GL_UNSIGNED_BYTE).also { bend(base.id, it, pass, margin, 9, map.id) }
+                    } else {
+                        target(base.w, base.h, G.GL_RGBA8, G.GL_UNSIGNED_BYTE).also { bend(base.id, it, pass, margin) }
+                    }
                 }
                 if (current.w != base.w || current.h != base.h) {
                     val full = target(base.w, base.h)
@@ -371,7 +393,8 @@ object GpuEffects {
         val owned = ArrayList<Tex>()
         val inputId = intArrayOf(0)
         val limit = IntArray(1).also { G.glGetIntegerv(G.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
-        val chain = Chain(program, warpProgram) { w, h, format, type -> create(w, h, format, type).also { owned.add(it); clear(it) } }
+        val make = { w: Int, h: Int, format: Int, type: Int -> create(w, h, format, type).also { owned.add(it); clear(it) } }
+        val chain = Chain(program, warpProgram, make) { _, w, h -> make(w, h, G.GL_RGBA16F, G.GL_HALF_FLOAT) to true }
         try {
             inputId[0] = texture(source.width, source.height)
             GLUtils.texImage2D(G.GL_TEXTURE_2D, 0, source, 0)
@@ -396,7 +419,7 @@ object GpuEffects {
 
     private val LIVE_IDS = setOf("kinetic.glow", "ec.blur.radial", "ec.blur.ccradial", "ec.blur.ccradialfast", "ec.blur.gaussian",
         "ec.distort.twirl", "ec.distort.bulge", "ec.distort.spherize", "ec.distort.mirror", "ec.distort.offset",
-        "ec.distort.wavewarp", "ec.distort.ripple", "ec.distort.polar")
+        "ec.distort.wavewarp", "ec.distort.ripple", "ec.distort.polar", "ec.distort.warp")
 
     @Volatile private var liveBroken = false
 
@@ -418,6 +441,8 @@ object GpuEffects {
         private val used = HashSet<Tex>()
         private val done = HashMap<String, LiveResult>()
         private var limit = 0
+        private val maps = HashMap<String, Tex>()
+        private val usedMaps = HashSet<String>()
 
         private fun prepare() {
             if (program != 0) return
@@ -436,16 +461,21 @@ object GpuEffects {
         fun reset() {
             program = 0
             warp = 0
+            maps.clear()
+            usedMaps.clear()
             pool.clear()
             used.clear()
         }
 
         fun begin() {
             used.clear()
+            usedMaps.clear()
             done.clear()
         }
 
         fun end() {
+            val stale = maps.keys.filter { it !in usedMaps }
+            stale.forEach { key -> maps.remove(key)?.let { delete(it) } }
             val iterator = pool.iterator()
             while (iterator.hasNext()) {
                 val tex = iterator.next()
@@ -467,13 +497,18 @@ object GpuEffects {
                 val scale = width / layerWidth
                 val passes = EffectStackRunner.visualEffects(effects)
                     .map { checkNotNull(parse(it, time, layerTime, scale, layerWidth, layerHeight)) }
-                val chain = Chain(program, warp) { w, h, format, type ->
+                val keep = { key: String, w: Int, h: Int ->
+                    usedMaps.add(key)
+                    maps[key]?.let { it to false } ?: create(w, h, G.GL_RGBA16F, G.GL_HALF_FLOAT).also { maps[key] = it; clear(it) }.let { it to true }
+                }
+                val alloc = { w: Int, h: Int, format: Int, type: Int ->
                     val tex = pool.firstOrNull { it.w == w && it.h == h && it.format == format && it !in used }
                         ?: create(w, h, format, type).also { pool.add(it) }
                     used.add(tex)
                     clear(tex)
                     tex
                 }
+                val chain = Chain(program, warp, alloc, keep)
                 val first = chain.target(width, height, G.GL_RGBA8, G.GL_UNSIGNED_BYTE)
                 G.glViewport(0, 0, width, height)
                 drawSource()

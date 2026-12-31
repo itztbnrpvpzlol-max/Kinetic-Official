@@ -4,7 +4,7 @@ internal const val WARP_SHADER = """#version 300 es
 precision highp float;
 precision highp int;
 const float TAU = 6.2831855;
-uniform sampler2D tex;
+uniform sampler2D tex, map;
 uniform int kind, edge;
 uniform vec2 center, size;
 uniform vec4 a, b, rect;
@@ -43,10 +43,63 @@ float pinned(int pin, vec2 q) {
     if (pin == 8) return w;
     return 1.0;
 }
+vec2 bent(int style, float k, float u, float v) {
+    float bell = 1.0 - u * u;
+    float pi = TAU * 0.5;
+    if (style == 0) return vec2(u * (1.0 - 0.3 * k * v), v - k * bell);
+    if (style == 1) return vec2(u, v - k * bell * (v + 1.0) * 0.5);
+    if (style == 2) return vec2(u, v - k * bell * (1.0 - v) * 0.5);
+    if (style == 3) return vec2(u, v - k * bell);
+    if (style == 4) return vec2(u, v * (1.0 + k * bell));
+    if (style == 5) return vec2(u, v + k * bell * bell * (v + 1.0) * 0.5);
+    if (style == 6) return vec2(u, v - k * bell * bell * (1.0 - v) * 0.5);
+    if (style == 7) return vec2(u, v - 0.5 * k * sin(pi * u));
+    if (style == 8) return vec2(u, v - 0.5 * k * sin(pi * u + 0.5 * pi * v));
+    if (style == 9) return vec2(u, v * (1.0 + 0.5 * k * sin(pi * u)));
+    if (style == 10) return vec2(u, v - 0.5 * k * sin(0.5 * pi * u));
+    if (style == 12) return vec2(u * (1.0 + 0.5 * k * (1.0 - v * v)), v * (1.0 + 0.5 * k * bell));
+    if (style == 13) return vec2(u * (1.0 - 0.5 * k * (1.0 - v * v)), v * (1.0 + 0.5 * k * bell));
+    float r = sqrt(u * u + v * v);
+    if (r >= 1.0) return vec2(u, v);
+    if (style == 11) return vec2(u, v) * (1.0 + k * (1.0 - r * r));
+    float ang = k * pi * (1.0 - r);
+    return vec2(u * cos(ang) - v * sin(ang), u * sin(ang) + v * cos(ang));
+}
+vec2 forward(vec2 q) {
+    vec2 n = q / a.xy;
+    bool vertical = b.z > 0.5;
+    if (vertical) n = n.yx;
+    vec2 o = bent(int(b.y), a.z, n.x, n.y);
+    if (vertical) o = o.yx;
+    o.y *= 1.0 + 0.5 * a.w * o.x;
+    o.x *= 1.0 + 0.5 * b.x * o.y;
+    return o * a.xy;
+}
 void main() {
     vec2 q = gl_FragCoord.xy;
     vec2 d = q - center;
     vec2 s = q;
+    if (kind == 8) {
+        s = d;
+        for (int i = 0; i < 12; i++) {
+            vec2 f = forward(s);
+            vec2 r = f - d;
+            if (abs(r.x) + abs(r.y) < 0.01) break;
+            vec2 x = (forward(s + vec2(0.05, 0.0)) - f) / 0.05;
+            vec2 y = (forward(s + vec2(0.0, 0.05)) - f) / 0.05;
+            float det = x.x * y.y - y.x * x.y;
+            if (abs(det) < 1e-9) break;
+            s -= vec2(y.y * r.x - y.x * r.y, x.x * r.y - x.y * r.x) / det;
+        }
+        vec2 miss = abs(forward(s) - d);
+        color = vec4(s - d, miss.x + miss.y > 0.5 ? 0.0 : 1.0, 1.0);
+        return;
+    }
+    if (kind == 9) {
+        vec4 m = texelFetch(map, ivec2(q), 0);
+        color = m.z > 0.5 ? bilinear(q + m.xy) : vec4(0.0);
+        return;
+    }
     if (kind == 0) {
         float len = length(d);
         if (len < a.x) {
