@@ -1311,7 +1311,8 @@ private class CompositionGlRenderer(
         @Volatile var hasFrame: Boolean = false,
         val framePending: java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean(false),
         var tracedFrameCount: Long = 0L,
-        var lastTracedTimestampNs: Long = -1L
+        var lastTracedTimestampNs: Long = -1L,
+        var arrivedNs: Long = 0L
     )
     fun submit(next: GpuScene) { scene = next }
     fun updateVideoLayers(ids: Set<String>) {
@@ -1374,6 +1375,9 @@ private class CompositionGlRenderer(
                     val timestampNs = output.texture.timestamp
                     if (timestampNs != output.lastTracedTimestampNs) {
                         output.lastTracedTimestampNs = timestampNs
+                        val arrived = System.nanoTime()
+                        if (output.arrivedNs != 0L) com.kinetic.app.engine.PlaybackStats.videoFrame(arrived - output.arrivedNs)
+                        output.arrivedNs = arrived
                         output.tracedFrameCount++
                         if (output.tracedFrameCount <= 8L || output.tracedFrameCount % 30L == 0L) {
                             Log.i(
@@ -1499,6 +1503,12 @@ private class CompositionGlRenderer(
     }
 
     override fun onDrawFrame(gl: GL10?) {
+        val began = System.nanoTime()
+        renderFrame()
+        com.kinetic.app.engine.PlaybackStats.draw(System.nanoTime() - began)
+    }
+
+    private fun renderFrame() {
         val startedNs = System.nanoTime()
         try {
             if (program == 0) return

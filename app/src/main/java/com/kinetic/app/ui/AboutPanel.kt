@@ -21,6 +21,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kinetic.app.BuildConfig
 import com.kinetic.app.R
+import com.kinetic.app.engine.PlaybackStats
 
 private val CardColor: Color get() = KColors.Surface
 private val Muted = Color(0xFF8C8C8C)
@@ -52,6 +53,7 @@ internal fun AboutPanel(onClose: () -> Unit) {
                     Info("Android", "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
                     Info("Device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
                 }
+                Section("Last playback") { PlaybackCheck() }
                 Section("Developer") { Person("SevenZero", "Lead developer", R.drawable.dev_sevenzero) }
                 Section("Assisting developers") {
                     listOf("Rex" to R.drawable.dev_rex, "Robert Scianatico" to R.drawable.dev_robert, "Ali" to R.drawable.dev_ali)
@@ -62,6 +64,15 @@ internal fun AboutPanel(onClose: () -> Unit) {
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun PlaybackCheck() {
+    var report by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth().clickable { report = PlaybackStats.take() }.padding(horizontal = 14.dp, vertical = 9.dp)) {
+        Text("Show report", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        report?.let { Text(it, color = Muted, fontSize = 12.sp) }
     }
 }
 
