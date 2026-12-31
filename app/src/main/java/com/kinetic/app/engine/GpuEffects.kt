@@ -11,7 +11,7 @@ import java.util.concurrent.Executors
 import kotlin.math.*
 
 /**
- * GLES3 half-float versions of EffectCraft's Gaussian Blur, using the same math.
+ * GLES3 half-float versions of EffectCraft effects.
  * Runs on its own thread and EGL context so it never disturbs the preview or export contexts.
  * Returns null for anything it can't do; the caller then uses the CPU engine.
  */
@@ -42,6 +42,9 @@ object GpuEffects {
     private class Sharp(val amount: Float, val sigma: Float, val threshold: Float) : Pass(0f)
     private class Split(val sigma: FloatArray, val x: Float, val y: Float, val repeat: Boolean, pad: Float) : Pass(pad)
     private class Tiles(val across: Float, val down: Float) : Pass(0f)
+    private class Custom(val op: FxOp) : Pass(op.pad)
+
+    private val extras = HashMap<String, Int>()
 
     private const val GLOW_GAIN = 8f
     private const val TAU = 6.2831855f
@@ -221,7 +224,12 @@ object GpuEffects {
                 if (view <= 0f) Box(0f, 1, false, false, false, 0f)
                 else Style(14, floatArrayOf(amount, max(half, 1f) / tan(view * 0.5f), (v("pinHighlights") ?: 0f) / 100f, 0f), cx = cx, cy = cy)
             }
-            else -> null
+            else -> {
+                fun color(name: String) = spec.params.firstOrNull { it.id == name }?.components
+                    ?.map { effect.parameterAt(it.key, time, it.default) }?.toFloatArray() ?: floatArrayOf(1f, 1f, 1f, 1f)
+                GpuFx.parse(id, FxIn({ v(it) ?: 0f }, ::color, { point(it) ?: (0f to 0f) }, scale, layerWidth, layerHeight,
+                    layerTime, effect.seed))?.let { Custom(it) }
+            }
         }
     }
 
@@ -250,7 +258,7 @@ object GpuEffects {
         return ok
     }
 
-    private class Tex(val id: Int, val fbo: Int, val w: Int, val h: Int, val format: Int = 0)
+    internal class Tex(val id: Int, val fbo: Int, val w: Int, val h: Int, val format: Int = 0)
 
     private fun texture(w: Int, h: Int): Int {
         val id = IntArray(1)
@@ -285,7 +293,35 @@ object GpuEffects {
     }
 
     private class Chain(val program: Int, val warp: Int, val style: Int, val alloc: (Int, Int, Int, Int) -> Tex,
-                        val keep: (String, Int, Int) -> Pair<Tex, Boolean>) {
+                        val keep: (String, Int, Int) -> Pair<Tex, Boolean>, val programs: HashMap<String, Int>) : FxHost {
+        override fun shade(body: String, w: Int, h: Int, u: FloatArray, s: IntArray, vararg t: Tex): Tex {
+            val id = programs.getOrPut(body) { link(body) }
+            val dst = target(w, h)
+            G.glBindFramebuffer(G.GL_FRAMEBUFFER, dst.fbo)
+            G.glViewport(0, 0, w, h)
+            G.glUseProgram(id)
+            for (n in 0..2) {
+                G.glUniform1i(G.glGetUniformLocation(id, "t$n"), n)
+                G.glActiveTexture(G.GL_TEXTURE0 + n)
+                G.glBindTexture(G.GL_TEXTURE_2D, t.getOrNull(n)?.id ?: 0)
+            }
+            G.glUniform2f(G.glGetUniformLocation(id, "size"), w.toFloat(), h.toFloat())
+            val values = if (u.size % 4 == 0) u else u.copyOf((u.size + 3) / 4 * 4)
+            G.glUniform4fv(G.glGetUniformLocation(id, "u"), values.size / 4, values, 0)
+            G.glUniform4ui(G.glGetUniformLocation(id, "s"), s[0], s[1], s[2], s[3])
+            G.glDrawArrays(G.GL_TRIANGLES, 0, 3)
+            G.glActiveTexture(G.GL_TEXTURE2)
+            G.glBindTexture(G.GL_TEXTURE_2D, 0)
+            G.glActiveTexture(G.GL_TEXTURE0)
+            return dst
+        }
+
+        override fun fit(input: Tex, w: Int, h: Int): Tex =
+            if (input.w == w && input.h == h) input else target(w, h).also { draw(input.id, it, 0) }
+
+        override fun boxed(input: Tex, radius: Float, x: Boolean, y: Boolean, repeat: Boolean): Tex =
+            box(input, Box(radius, 3, x, y, repeat, 0f))
+
         private fun uniform(name: String) = G.glGetUniformLocation(program, name)
 
         fun target(w: Int, h: Int, format: Int = G.GL_RGBA16F, type: Int = G.GL_HALF_FLOAT) = alloc(w, h, format, type)
@@ -382,7 +418,7 @@ object GpuEffects {
             }
             return filter(total, 4, FloatArray(4))
         }
-        fun blur(input: Tex, sx: Float, sy: Float, repeat: Boolean): Tex {
+        override fun blur(input: Tex, sx: Float, sy: Float, repeat: Boolean): Tex {
             // Large radii are blurred at reduced size, which keeps the tap count small.
             var current = input
             var factor = 1
@@ -487,6 +523,7 @@ object GpuEffects {
                         }
                         out
                     }
+                    is Custom -> pass.op.run(this, base, margin)
                     is Blur -> blur(base, pass.sx, pass.sy, pass.repeat)
                     is Box -> box(base, pass)
                     is Split -> split(base, pass)
@@ -528,7 +565,7 @@ object GpuEffects {
         val inputId = intArrayOf(0)
         val limit = IntArray(1).also { G.glGetIntegerv(G.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
         val make = { w: Int, h: Int, format: Int, type: Int -> create(w, h, format, type).also { owned.add(it); clear(it) } }
-        val chain = Chain(program, warpProgram, styleProgram, make) { _, w, h -> make(w, h, G.GL_RGBA16F, G.GL_HALF_FLOAT) to true }
+        val chain = Chain(program, warpProgram, styleProgram, make, { _, w, h -> make(w, h, G.GL_RGBA16F, G.GL_HALF_FLOAT) to true }, extras)
         try {
             inputId[0] = texture(source.width, source.height)
             GLUtils.texImage2D(G.GL_TEXTURE_2D, 0, source, 0)
@@ -556,7 +593,7 @@ object GpuEffects {
         "ec.distort.wavewarp", "ec.distort.ripple", "ec.distort.polar", "ec.distort.warp",
         "ec.blur.fastbox", "ec.blur.directional", "ec.blur.sharpen", "ec.blur.unsharp", "ec.blur.channel",
         "ec.stylize.posterize", "ec.stylize.threshold", "ec.stylize.findedges", "ec.stylize.emboss", "ec.stylize.coloremboss",
-        "ec.stylize.ccthreshold", "ec.stylize.ccthresholdrgb", "ec.stylize.mosaic", "ec.stylize.ccvignette")
+        "ec.stylize.ccthreshold", "ec.stylize.ccthresholdrgb", "ec.stylize.mosaic", "ec.stylize.ccvignette") + GpuFx.IDS
 
     @Volatile private var liveBroken = false
 
@@ -581,6 +618,7 @@ object GpuEffects {
         private var limit = 0
         private val maps = HashMap<String, Tex>()
         private val usedMaps = HashSet<String>()
+        private val programs = HashMap<String, Int>()
 
         private fun prepare() {
             if (program != 0) return
@@ -601,6 +639,7 @@ object GpuEffects {
             program = 0
             warp = 0
             style = 0
+            programs.clear()
             maps.clear()
             usedMaps.clear()
             pool.clear()
@@ -648,7 +687,7 @@ object GpuEffects {
                     clear(tex)
                     tex
                 }
-                val chain = Chain(program, warp, style, alloc, keep)
+                val chain = Chain(program, warp, style, alloc, keep, programs)
                 val first = chain.target(width, height, G.GL_RGBA8, G.GL_UNSIGNED_BYTE)
                 G.glViewport(0, 0, width, height)
                 drawSource()

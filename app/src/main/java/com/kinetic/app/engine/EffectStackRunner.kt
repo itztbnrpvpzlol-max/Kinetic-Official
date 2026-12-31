@@ -47,8 +47,11 @@ object EffectStackRunner {
                 effect.effectId.startsWith("kinetic.temporal.") ||
                 effect.effectId.startsWith("kinetic.raster.") ||
                 effect.effectId == "ec.distort.wavewarp" || effect.effectId == "ec.distort.ripple" ||
+                (EffectCatalog.find(effect.effectId)?.renderId ?: effect.effectId) in ANIMATED ||
                 (EffectCatalog.find(effect.effectId)?.let { spec -> spec.sourceCategory in TIME_DEPENDENT_SOURCES || EffectCatalog.find(spec.renderId ?: "")?.sourceCategory?.let { it in TIME_DEPENDENT_SOURCES } == true } == true)
         }
+
+    private val ANIMATED = setOf("ec.stylize.strobe", "ec.stylize.scatter")
 
     private val TIME_DEPENDENT_SOURCES = setOf("Simulation", "Time", "Transition", "Noise & Grain", "Generate")
 
@@ -105,6 +108,7 @@ object EffectStackRunner {
         val active = if (mode.startsWith("audio")) audioEffects(effects) else pictureEffects(effects)
         val timeDependent = active.any { effect ->
             effect.parameterKeys.values.any { it.isNotEmpty() } ||
+                (EffectCatalog.find(effect.effectId)?.renderId ?: effect.effectId) in ANIMATED ||
                 (EffectCatalog.find(effect.effectId)?.let { spec -> spec.sourceCategory in TIME_DEPENDENT_SOURCES || EffectCatalog.find(spec.renderId ?: "")?.sourceCategory in TIME_DEPENDENT_SOURCES } == true)
         }
         val evaluatedTime = if (timeDependent) time else 0f
