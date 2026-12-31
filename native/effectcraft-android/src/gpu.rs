@@ -43,9 +43,9 @@ pub fn count_cpu() {
     ON_CPU.fetch_add(1, Ordering::Relaxed);
 }
 
-fn open_gl() -> Result<String, String> {
+fn open(backends: wgpu::Backends) -> Result<String, String> {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
-    desc.backends = wgpu::Backends::GL;
+    desc.backends = backends;
     let instance = wgpu::Instance::new(desc);
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).map_err(|e| e.to_string())?;
     let limits = adapter.limits();
@@ -54,15 +54,19 @@ fn open_gl() -> Result<String, String> {
     Gpu::new(&adapter, device, queue).map(|g| g.name())
 }
 
+fn probe(backends: wgpu::Backends) -> String {
+    match catch_unwind(|| open(backends)) {
+        Ok(Ok(name)) => format!("Ready: {name}"),
+        Ok(Err(why)) => format!("No: {why}"),
+        Err(_) => "No: driver error".to_string(),
+    }
+}
+
 pub fn report() -> String {
     let engine = match device() {
         Some(g) => g.name(),
         None => "Not available, using CPU".to_string(),
     };
-    let gl = match catch_unwind(open_gl) {
-        Ok(Ok(name)) => format!("Ready: {name}"),
-        Ok(Err(why)) => format!("No: {why}"),
-        Err(_) => "No: driver error".to_string(),
-    };
-    format!("{engine}\n{gl}\n{} on GPU, {} on CPU", ON_GPU.load(Ordering::Relaxed), ON_CPU.load(Ordering::Relaxed))
+    let vulkan = probe(wgpu::Backends::VULKAN);
+    format!("{engine}\n{vulkan}\n{} on GPU, {} on CPU", ON_GPU.load(Ordering::Relaxed), ON_CPU.load(Ordering::Relaxed))
 }

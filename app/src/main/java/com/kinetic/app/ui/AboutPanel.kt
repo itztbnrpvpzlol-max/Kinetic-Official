@@ -92,7 +92,7 @@ private fun GpuCheck() {
     }.padding(horizontal = 14.dp, vertical = 9.dp)) {
         Text(if (busy) "Checking..." else "Check GPU", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         lines?.forEachIndexed { i, line ->
-            val label = listOf("Engine", "OpenGL path", "Effects run").getOrNull(i)
+            val label = listOf("Engine", "Vulkan", "Effects run").getOrNull(i)
             Text(if (label == null || lines.size < 3) line else "$label: $line", color = Muted, fontSize = 12.sp)
         }
     }
