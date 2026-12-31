@@ -15,7 +15,7 @@ fn device() -> Option<&'static Gpu> {
     if BROKEN.load(Ordering::Relaxed) {
         return None;
     }
-    DEVICE.get_or_init(|| catch_unwind(Gpu::headless).ok().flatten()).as_ref()
+    DEVICE.get_or_init(|| catch_unwind(|| open(wgpu::Backends::VULKAN).ok()).ok().flatten()).as_ref()
 }
 
 pub fn supports(spec: &EffectSpec) -> bool {
@@ -43,7 +43,7 @@ pub fn count_cpu() {
     ON_CPU.fetch_add(1, Ordering::Relaxed);
 }
 
-fn open(backends: wgpu::Backends) -> Result<String, String> {
+fn open(backends: wgpu::Backends) -> Result<Gpu, String> {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = backends;
     let instance = wgpu::Instance::new(desc);
@@ -51,12 +51,12 @@ fn open(backends: wgpu::Backends) -> Result<String, String> {
     let limits = adapter.limits();
     let wanted = wgpu::DeviceDescriptor { required_limits: limits, ..Default::default() };
     let (device, queue) = pollster::block_on(adapter.request_device(&wanted)).map_err(|e| e.to_string())?;
-    Gpu::new(&adapter, device, queue).map(|g| g.name())
+    Gpu::new(&adapter, device, queue)
 }
 
 fn probe(backends: wgpu::Backends) -> String {
     match catch_unwind(|| open(backends)) {
-        Ok(Ok(name)) => format!("Ready: {name}"),
+        Ok(Ok(gpu)) => format!("Ready: {}", gpu.name()),
         Ok(Err(why)) => format!("No: {why}"),
         Err(_) => "No: driver error".to_string(),
     }
