@@ -1470,6 +1470,7 @@ private class CompositionGlRenderer(
         solidProgram = 0
         externalProgram = 0
         liveEffects.reset()
+        liveEffects.warmUp()
         try {
             check(NativeRenderEngine.available && NativeRenderEngine.nativeGlInit()) {
                 "Native OpenGL renderer initialization failed"
@@ -1583,7 +1584,7 @@ private class CompositionGlRenderer(
         val width = (layer.width * shrink).roundToInt().coerceAtLeast(16)
         val height = (layer.height * shrink).roundToInt().coerceAtLeast(16)
         val result = liveEffects.process(
-            layer.effectStack, sceneTime, width, height, layer.width, layer.height, sceneTime - layer.start
+            layer.videoOutputId ?: layer.id, layer.effectStack, sceneTime, width, height, layer.width, layer.height, sceneTime - layer.start
         ) {
             NativeRenderEngine.nativeGlDrawExternalTexture(
                 output.textureId,

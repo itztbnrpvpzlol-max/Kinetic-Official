@@ -198,12 +198,12 @@ object GpuEffects {
         G.glGenFramebuffers(1, fbo, 0)
         G.glBindFramebuffer(G.GL_FRAMEBUFFER, fbo[0])
         G.glFramebufferTexture2D(G.GL_FRAMEBUFFER, G.GL_COLOR_ATTACHMENT0, G.GL_TEXTURE_2D, id, 0)
+        check(G.glCheckFramebufferStatus(G.GL_FRAMEBUFFER) == G.GL_FRAMEBUFFER_COMPLETE)
         return Tex(id, fbo[0], w, h, format)
     }
 
     private fun clear(tex: Tex) {
         G.glBindFramebuffer(G.GL_FRAMEBUFFER, tex.fbo)
-        check(G.glCheckFramebufferStatus(G.GL_FRAMEBUFFER) == G.GL_FRAMEBUFFER_COMPLETE)
         G.glClearColor(0f, 0f, 0f, 0f)
         G.glClear(G.GL_COLOR_BUFFER_BIT)
     }
@@ -416,6 +416,22 @@ object GpuEffects {
         private var warp = 0
         private val pool = ArrayList<Tex>()
         private val used = HashSet<Tex>()
+        private val done = HashMap<String, LiveResult>()
+        private var limit = 0
+
+        private fun prepare() {
+            if (program != 0) return
+            val ext = G.glGetString(G.GL_EXTENSIONS).orEmpty()
+            check("color_buffer_half_float" in ext || "color_buffer_float" in ext)
+            limit = IntArray(1).also { G.glGetIntegerv(G.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
+            warp = link(WARP_SHADER)
+            program = link()
+        }
+
+        fun warmUp() {
+            runCatching { prepare() }
+            while (G.glGetError() != G.GL_NO_ERROR) Unit
+        }
 
         fun reset() {
             program = 0
@@ -424,7 +440,10 @@ object GpuEffects {
             used.clear()
         }
 
-        fun begin() = used.clear()
+        fun begin() {
+            used.clear()
+            done.clear()
+        }
 
         fun end() {
             val iterator = pool.iterator()
@@ -438,21 +457,16 @@ object GpuEffects {
         }
 
         fun process(
-            effects: List<EffectInstance>, time: Float, width: Int, height: Int,
+            key: String, effects: List<EffectInstance>, time: Float, width: Int, height: Int,
             layerWidth: Float, layerHeight: Float, layerTime: Float, drawSource: () -> Unit
         ): LiveResult? {
             if (liveBroken || layerWidth <= 0f || layerHeight <= 0f) return null
+            done[key]?.let { return it }
             return runCatching {
-                if (program == 0) {
-                    val ext = G.glGetString(G.GL_EXTENSIONS).orEmpty()
-                    check("color_buffer_half_float" in ext || "color_buffer_float" in ext)
-                    program = link()
-                    warp = link(WARP_SHADER)
-                }
+                prepare()
                 val scale = width / layerWidth
                 val passes = EffectStackRunner.visualEffects(effects)
                     .map { checkNotNull(parse(it, time, layerTime, scale, layerWidth, layerHeight)) }
-                val limit = IntArray(1).also { G.glGetIntegerv(G.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
                 val chain = Chain(program, warp) { w, h, format, type ->
                     val tex = pool.firstOrNull { it.w == w && it.h == h && it.format == format && it !in used }
                         ?: create(w, h, format, type).also { pool.add(it) }
@@ -467,7 +481,7 @@ object GpuEffects {
                 G.glDisable(G.GL_BLEND)
                 val (result, margin) = chain.run(first, passes, width * height * 2, limit)
                 check(G.glGetError() == G.GL_NO_ERROR)
-                LiveResult(result.id, margin * layerWidth / width, margin * layerHeight / height)
+                LiveResult(result.id, margin * layerWidth / width, margin * layerHeight / height).also { done[key] = it }
             }.onFailure {
                 liveBroken = true
                 android.util.Log.e("KineticGpu", "Live effects unavailable", it)
