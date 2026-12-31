@@ -20,6 +20,7 @@ object GpuEffects {
     private var ready: Boolean? = null
     private var program = 0
     private var warpProgram = 0
+    private var styleProgram = 0
 
     private sealed class Pass(val pad: Float)
     private class Blur(val sx: Float, val sy: Float, val repeat: Boolean, pad: Float) : Pass(pad)
@@ -34,6 +35,13 @@ object GpuEffects {
 
     private class Warp(val kind: Int, val cx: Float, val cy: Float, val a: FloatArray,
                        val b: FloatArray = floatArrayOf(0f, 0f, 0f, 0f), pad: Float = 0f, val clamp: Boolean = false) : Pass(pad)
+
+    private class Style(val kind: Int, val a: FloatArray = FloatArray(4), val b: FloatArray = FloatArray(4),
+                        val cx: Float = 0f, val cy: Float = 0f, pad: Float = 0f, val repeat: Boolean = false) : Pass(pad)
+    private class Box(val radius: Float, val times: Int, val x: Boolean, val y: Boolean, val repeat: Boolean, pad: Float) : Pass(pad)
+    private class Sharp(val amount: Float, val sigma: Float, val threshold: Float) : Pass(0f)
+    private class Split(val sigma: FloatArray, val x: Float, val y: Float, val repeat: Boolean, pad: Float) : Pass(pad)
+    private class Tiles(val across: Float, val down: Float) : Pass(0f)
 
     private const val GLOW_GAIN = 8f
     private const val TAU = 6.2831855f
@@ -162,6 +170,57 @@ object GpuEffects {
                 val repeat = (v("repeatEdge") ?: 0f) >= 0.5f
                 Blur(s * kx, s * ky, repeat, if (repeat) 0f else ceil(s * 3f))
             }
+            "ec.blur.fastbox" -> {
+                val radius = max((v("radius") ?: 0f) * scale, 0f)
+                val times = (v("iterations") ?: 3f).roundToInt().coerceIn(1, 50)
+                val (kx, ky) = dims("dimensions")
+                val repeat = (v("repeatEdge") ?: 0f) >= 0.5f
+                Box(radius, times, kx > 0f, ky > 0f, repeat, if (repeat || radius <= 0f) 0f else ceil(radius) * times + 1f)
+            }
+            "ec.blur.directional" -> {
+                val length = (v("length") ?: 0f) * scale
+                val angle = radians("direction")
+                if (length < 0.5f) Box(0f, 1, false, false, false, 0f)
+                else Style(1, floatArrayOf(sin(angle), -cos(angle), length, (ceil(length) * 2f + 1f).coerceIn(3f, 64f)), pad = ceil(length) + 1f)
+            }
+            "ec.blur.sharpen" -> Sharp((v("amount") ?: 0f) / 50f, scale, 0f)
+            "ec.blur.unsharp" -> Sharp((v("amount") ?: 50f) / 100f, max((v("radius") ?: 1f) * scale, 0.1f), v("threshold") ?: 0f)
+            "ec.blur.channel" -> {
+                val sigma = listOf("redBlurriness", "greenBlurriness", "blueBlurriness", "alphaBlurriness")
+                    .map { max(v(it) ?: 0f, 0f) * 0.5f * scale }.toFloatArray()
+                val (kx, ky) = dims("dimensions")
+                val repeat = (v("repeatEdge") ?: 0f) >= 0.5f
+                val most = sigma.maxOrNull() ?: 0f
+                Split(sigma, kx, ky, repeat, if (repeat || most < 0.05f) 0f else ceil(most * 3f) + 1f)
+            }
+            "ec.stylize.posterize" -> Style(5, floatArrayOf((v("level") ?: 6f).roundToInt().coerceIn(2, 255) - 1f, 0f, 0f, 0f))
+            "ec.stylize.threshold" -> Style(6, floatArrayOf((v("level") ?: 128f) / 255f, 0f, 0f, 0f))
+            "ec.stylize.findedges" -> Style(7, floatArrayOf(v("invert") ?: 0f, (v("blend") ?: 0f) / 100f, 0f, 0f))
+            "ec.stylize.emboss", "ec.stylize.coloremboss" -> {
+                val angle = radians("direction")
+                val relief = (v("relief") ?: 1.5f) * scale
+                Style(if (id == "ec.stylize.emboss") 8 else 9, floatArrayOf(cos(angle) * relief, -sin(angle) * relief,
+                    (v("contrast") ?: 100f) / 100f, (v("blend") ?: 0f) / 100f))
+            }
+            "ec.stylize.ccthreshold" -> Style(10, floatArrayOf((v("threshold") ?: 127f) / 255f, (v("channel") ?: 0f).roundToInt().toFloat(),
+                v("invert") ?: 0f, (v("blend") ?: 0f) / 100f))
+            "ec.stylize.ccthresholdrgb" -> Style(11,
+                floatArrayOf((v("redThreshold") ?: 127f) / 255f, (v("greenThreshold") ?: 127f) / 255f,
+                    (v("blueThreshold") ?: 127f) / 255f, (v("blend") ?: 0f) / 100f),
+                floatArrayOf(v("invertRed") ?: 0f, v("invertGreen") ?: 0f, v("invertBlue") ?: 0f, 0f))
+            "ec.stylize.mosaic" -> {
+                val across = max((v("horizontal") ?: 10f).roundToInt(), 1).toFloat()
+                val down = max((v("vertical") ?: 10f).roundToInt(), 1).toFloat()
+                if ((v("sharpColors") ?: 0f) >= 0.5f) Style(12, floatArrayOf(across, down, 0f, 0f)) else Tiles(across, down)
+            }
+            "ec.stylize.ccvignette" -> {
+                val (cx, cy) = point("center") ?: return null
+                val amount = (v("amount") ?: 0f) / 100f
+                val view = (v("angleOfView") ?: 0f).coerceIn(0f, 179f) * TAU / 360f
+                val half = hypot(layerWidth * scale, layerHeight * scale) * 0.5f
+                if (view <= 0f) Box(0f, 1, false, false, false, 0f)
+                else Style(14, floatArrayOf(amount, max(half, 1f) / tan(view * 0.5f), (v("pinHighlights") ?: 0f) / 100f, 0f), cx = cx, cy = cy)
+            }
             else -> null
         }
     }
@@ -185,6 +244,7 @@ object GpuEffects {
             check("color_buffer_half_float" in ext || "color_buffer_float" in ext)
             program = link()
             warpProgram = link(WARP_SHADER)
+            styleProgram = link(STYLE_SHADER)
         }.isSuccess
         ready = ok
         return ok
@@ -224,7 +284,7 @@ object GpuEffects {
         G.glDeleteTextures(1, intArrayOf(tex.id), 0)
     }
 
-    private class Chain(val program: Int, val warp: Int, val alloc: (Int, Int, Int, Int) -> Tex,
+    private class Chain(val program: Int, val warp: Int, val style: Int, val alloc: (Int, Int, Int, Int) -> Tex,
                         val keep: (String, Int, Int) -> Pair<Tex, Boolean>) {
         private fun uniform(name: String) = G.glGetUniformLocation(program, name)
 
@@ -263,6 +323,64 @@ object GpuEffects {
             G.glActiveTexture(G.GL_TEXTURE0)
             G.glBindTexture(G.GL_TEXTURE_2D, src)
             G.glDrawArrays(G.GL_TRIANGLES, 0, 3)
+        }
+        fun filter(src: Tex, kind: Int, a: FloatArray, b: FloatArray = floatArrayOf(0f, 0f, 0f, 0f), map: Int = 0,
+                   repeat: Boolean = false, cx: Float = 0f, cy: Float = 0f): Tex {
+            fun at(name: String) = G.glGetUniformLocation(style, name)
+            val dst = target(src.w, src.h)
+            G.glBindFramebuffer(G.GL_FRAMEBUFFER, dst.fbo)
+            G.glViewport(0, 0, dst.w, dst.h)
+            G.glUseProgram(style)
+            G.glUniform1i(at("tex"), 0)
+            G.glUniform1i(at("map"), 1)
+            G.glUniform1i(at("kind"), kind)
+            G.glUniform1i(at("edge"), if (repeat) 1 else 0)
+            G.glUniform2f(at("center"), cx, cy)
+            G.glUniform2f(at("size"), dst.w.toFloat(), dst.h.toFloat())
+            G.glUniform4f(at("a"), a[0], a[1], a[2], a[3])
+            G.glUniform4f(at("b"), b[0], b[1], b[2], b[3])
+            G.glActiveTexture(G.GL_TEXTURE1)
+            G.glBindTexture(G.GL_TEXTURE_2D, map)
+            G.glActiveTexture(G.GL_TEXTURE0)
+            G.glBindTexture(G.GL_TEXTURE_2D, src.id)
+            G.glDrawArrays(G.GL_TRIANGLES, 0, 3)
+            return dst
+        }
+        fun box(input: Tex, pass: Box): Tex {
+            if (pass.radius < 1e-4f || (!pass.x && !pass.y)) return input
+            if (pass.times > 5) {
+                val width = 2f * pass.radius + 1f
+                val sigma = sqrt(pass.times * (width * width - 1f) / 12f)
+                return blur(input, if (pass.x) sigma else 0f, if (pass.y) sigma else 0f, pass.repeat)
+            }
+            var current = input
+            var radius = pass.radius
+            while (radius > 16f && min(current.w, current.h) > 8) {
+                val half = target(max(1, current.w / 2), max(1, current.h / 2))
+                draw(current.id, half, 0)
+                current = half
+                radius /= 2f
+            }
+            val whole = floor(radius)
+            for ((use, x, y) in listOf(Triple(pass.x, 1f, 0f), Triple(pass.y, 0f, 1f))) {
+                if (!use) continue
+                repeat(pass.times) {
+                    current = filter(current, 0, floatArrayOf(whole, radius - whole, x, y), repeat = pass.repeat)
+                }
+            }
+            return current
+        }
+        fun split(input: Tex, pass: Split): Tex {
+            if (pass.sigma.all { it < 0.05f }) return input
+            val made = HashMap<Float, Tex>()
+            var total = target(input.w, input.h)
+            for (i in 0..3) {
+                val sigma = pass.sigma[i]
+                val soft = if (sigma < 0.05f) input else made.getOrPut(sigma) { blur(input, sigma * pass.x, sigma * pass.y, pass.repeat) }
+                val full = if (soft.w == input.w && soft.h == input.h) soft else target(input.w, input.h).also { draw(soft.id, it, 0) }
+                total = filter(full, 3, FloatArray(4).also { it[i] = 1f }, map = total.id)
+            }
+            return filter(total, 4, FloatArray(4))
         }
         fun blur(input: Tex, sx: Float, sy: Float, repeat: Boolean): Tex {
             // Large radii are blurred at reduced size, which keeps the tap count small.
@@ -370,6 +488,22 @@ object GpuEffects {
                         out
                     }
                     is Blur -> blur(base, pass.sx, pass.sy, pass.repeat)
+                    is Box -> box(base, pass)
+                    is Split -> split(base, pass)
+                    is Sharp -> {
+                        var soft = blur(base, pass.sigma, pass.sigma, true)
+                        if (soft.w != base.w || soft.h != base.h) soft = target(base.w, base.h).also { draw(soft.id, it, 0) }
+                        filter(base, 2, floatArrayOf(pass.amount, pass.threshold, 0f, 0f), map = soft.id)
+                    }
+                    is Tiles -> {
+                        val cell = max(base.w / pass.across, 1f)
+                        val tall = max(base.h / pass.down, 1f)
+                        filter(filter(base, 13, floatArrayOf(cell, 0f, 0f, 0f)), 13, floatArrayOf(tall, 1f, 0f, 0f))
+                    }
+                    is Style -> {
+                        val values = if (pass.kind == 12) floatArrayOf(max(base.w / pass.a[0], 1f), max(base.h / pass.a[1], 1f), 0f, 0f) else pass.a
+                        filter(base, pass.kind, values, pass.b, repeat = pass.repeat, cx = pass.cx + margin, cy = pass.cy + margin)
+                    }
                     is Warp -> if (pass.kind == 8) {
                         val key = "${base.w},${base.h},$margin,${pass.cx},${pass.cy},${pass.a.joinToString()},${pass.b.joinToString()}"
                         val (map, fresh) = keep(key, base.w, base.h)
@@ -394,7 +528,7 @@ object GpuEffects {
         val inputId = intArrayOf(0)
         val limit = IntArray(1).also { G.glGetIntegerv(G.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
         val make = { w: Int, h: Int, format: Int, type: Int -> create(w, h, format, type).also { owned.add(it); clear(it) } }
-        val chain = Chain(program, warpProgram, make) { _, w, h -> make(w, h, G.GL_RGBA16F, G.GL_HALF_FLOAT) to true }
+        val chain = Chain(program, warpProgram, styleProgram, make) { _, w, h -> make(w, h, G.GL_RGBA16F, G.GL_HALF_FLOAT) to true }
         try {
             inputId[0] = texture(source.width, source.height)
             GLUtils.texImage2D(G.GL_TEXTURE_2D, 0, source, 0)
@@ -419,7 +553,10 @@ object GpuEffects {
 
     private val LIVE_IDS = setOf("kinetic.glow", "ec.blur.radial", "ec.blur.ccradial", "ec.blur.ccradialfast", "ec.blur.gaussian",
         "ec.distort.twirl", "ec.distort.bulge", "ec.distort.spherize", "ec.distort.mirror", "ec.distort.offset",
-        "ec.distort.wavewarp", "ec.distort.ripple", "ec.distort.polar", "ec.distort.warp")
+        "ec.distort.wavewarp", "ec.distort.ripple", "ec.distort.polar", "ec.distort.warp",
+        "ec.blur.fastbox", "ec.blur.directional", "ec.blur.sharpen", "ec.blur.unsharp", "ec.blur.channel",
+        "ec.stylize.posterize", "ec.stylize.threshold", "ec.stylize.findedges", "ec.stylize.emboss", "ec.stylize.coloremboss",
+        "ec.stylize.ccthreshold", "ec.stylize.ccthresholdrgb", "ec.stylize.mosaic", "ec.stylize.ccvignette")
 
     @Volatile private var liveBroken = false
 
@@ -437,6 +574,7 @@ object GpuEffects {
     class Live {
         private var program = 0
         private var warp = 0
+        private var style = 0
         private val pool = ArrayList<Tex>()
         private val used = HashSet<Tex>()
         private val done = HashMap<String, LiveResult>()
@@ -450,6 +588,7 @@ object GpuEffects {
             check("color_buffer_half_float" in ext || "color_buffer_float" in ext)
             limit = IntArray(1).also { G.glGetIntegerv(G.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
             warp = link(WARP_SHADER)
+            style = link(STYLE_SHADER)
             program = link()
         }
 
@@ -461,6 +600,7 @@ object GpuEffects {
         fun reset() {
             program = 0
             warp = 0
+            style = 0
             maps.clear()
             usedMaps.clear()
             pool.clear()
@@ -508,7 +648,7 @@ object GpuEffects {
                     clear(tex)
                     tex
                 }
-                val chain = Chain(program, warp, alloc, keep)
+                val chain = Chain(program, warp, style, alloc, keep)
                 val first = chain.target(width, height, G.GL_RGBA8, G.GL_UNSIGNED_BYTE)
                 G.glViewport(0, 0, width, height)
                 drawSource()
