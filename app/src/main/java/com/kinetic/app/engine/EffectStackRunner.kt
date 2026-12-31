@@ -46,6 +46,7 @@ object EffectStackRunner {
             effect.parameterKeys.values.any { it.isNotEmpty() } ||
                 effect.effectId.startsWith("kinetic.temporal.") ||
                 effect.effectId.startsWith("kinetic.raster.") ||
+                effect.effectId == "ec.distort.wavewarp" || effect.effectId == "ec.distort.ripple" ||
                 (EffectCatalog.find(effect.effectId)?.let { spec -> spec.sourceCategory in TIME_DEPENDENT_SOURCES || EffectCatalog.find(spec.renderId ?: "")?.sourceCategory?.let { it in TIME_DEPENDENT_SOURCES } == true } == true)
         }
 
@@ -259,7 +260,7 @@ object EffectStackRunner {
         if (source.isRecycled) return null
         if (raster.isEmpty() && temporal.isEmpty()) {
             // maxPixels 0 keeps the source size: these callers can't take grown margins.
-            GpuEffects.process(source, nativeEffects, time, layerWidth, layerHeight, 0, adjustment)?.let { return it.bitmap }
+            GpuEffects.process(source, nativeEffects, time, layerWidth, layerHeight, 0, adjustment, layerTime)?.let { return it.bitmap }
         }
         val mixedGlow = nativeEffects.size > 1 && nativeEffects.any { it.effectId == GLOW }
         if (mixedGlow || (nativeEffects.isNotEmpty() && (raster.isNotEmpty() || temporal.isNotEmpty())) ||
@@ -347,7 +348,7 @@ object EffectStackRunner {
         if (nativeEffects.isEmpty() && raster.isEmpty() && temporal.isEmpty()) return null
         if (source.isRecycled) return null
         if (raster.isEmpty() && temporal.isEmpty()) {
-            GpuEffects.process(source, nativeEffects, time, layerWidth, layerHeight, maxPixels, adjustment)?.let { return it }
+            GpuEffects.process(source, nativeEffects, time, layerWidth, layerHeight, maxPixels, adjustment, layerTime)?.let { return it }
         }
         // Glow is ours and the rest may be native: run them in order, carrying the margins along.
         if (raster.isEmpty() && temporal.isEmpty() && nativeEffects.size > 1 &&

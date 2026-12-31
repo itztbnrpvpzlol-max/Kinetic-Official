@@ -19,6 +19,7 @@ object GpuEffects {
     private val thread = Executors.newSingleThreadExecutor { Thread(it, "KineticGpuEffects") }
     private var ready: Boolean? = null
     private var program = 0
+    private var warpProgram = 0
 
     private sealed class Pass(val pad: Float)
     private class Blur(val sx: Float, val sy: Float, val repeat: Boolean, pad: Float) : Pass(pad)
@@ -31,20 +32,24 @@ object GpuEffects {
     private class Radial(val effect: Int, val cx: Float, val cy: Float, val amount: Float,
                          val kind: Int, val quality: Float) : Pass(0f)
 
+    private class Warp(val kind: Int, val cx: Float, val cy: Float, val a: FloatArray,
+                       val b: FloatArray = floatArrayOf(0f, 0f, 0f, 0f), pad: Float = 0f, val clamp: Boolean = false) : Pass(pad)
+
     private const val GLOW_GAIN = 8f
+    private const val TAU = 6.2831855f
 
     fun process(source: Bitmap, effects: List<EffectInstance>, time: Float, layerWidth: Float,
-                layerHeight: Float, maxPixels: Int, adjustment: Boolean): EffectStackRunner.Effected? {
+                layerHeight: Float, maxPixels: Int, adjustment: Boolean, layerTime: Float = time): EffectStackRunner.Effected? {
         if (effects.isEmpty() || (adjustment && effects.any { it.effectId != "kinetic.glow" }) || ready == false || layerWidth <= 0f ||
             source.config != Bitmap.Config.ARGB_8888 || !source.isPremultiplied) return null
         val scale = source.width / layerWidth
-        val passes = effects.map { parse(it, time, scale, layerWidth, layerHeight) ?: return null }
+        val passes = effects.map { parse(it, time, layerTime, scale, layerWidth, layerHeight) ?: return null }
         return runCatching {
             thread.submit(Callable { if (init()) render(source, passes, maxPixels, layerWidth, layerHeight) else null }).get()
         }.getOrNull()
     }
 
-    private fun parse(effect: EffectInstance, time: Float, scale: Float, layerWidth: Float, layerHeight: Float): Pass? {
+    private fun parse(effect: EffectInstance, time: Float, layerTime: Float, scale: Float, layerWidth: Float, layerHeight: Float): Pass? {
         val spec = EffectCatalog.find(effect.effectId) ?: return null
         val id = spec.renderId ?: effect.effectId
         fun v(name: String): Float? = spec.params.firstOrNull { it.id == name }?.components?.firstOrNull()
@@ -57,7 +62,57 @@ object GpuEffects {
             return effect.parameterAt(parts[0].key, time, parts[0].default) * layerWidth * scale to
                 effect.parameterAt(parts[1].key, time, parts[1].default) * layerHeight * scale
         }
+        fun radians(name: String) = (v(name) ?: 0f) * TAU / 360f
         return when (id) {
+            "ec.distort.twirl" -> {
+                val (cx, cy) = point("center") ?: return null
+                val r = max((v("radius") ?: 30f) / 100f * max(layerWidth, layerHeight) * scale, 1f)
+                Warp(0, cx, cy, floatArrayOf(r, radians("angle"), 0f, 0f))
+            }
+            "ec.distort.bulge" -> {
+                val (cx, cy) = point("center") ?: return null
+                val rx = max((v("hradius") ?: 50f) * scale, 1f)
+                val ry = max((v("vradius") ?: 50f) * scale, 1f)
+                val taper = 1f + max(v("taperRadius") ?: 0f, 0f) / 100f * 3f
+                val edge = max(min(layerWidth, layerHeight) * scale * 0.1f, 1f)
+                Warp(1, cx, cy, floatArrayOf(rx, ry, v("height") ?: 1f, taper),
+                    floatArrayOf(if ((v("pinAllEdges") ?: 0f) >= 0.5f) 1f else 0f, edge, 0f, 0f))
+            }
+            "ec.distort.spherize" -> {
+                val (cx, cy) = point("center") ?: return null
+                Warp(2, cx, cy, floatArrayOf(max((v("radius") ?: 0f) * scale, 1f), 0f, 0f, 0f))
+            }
+            "ec.distort.mirror" -> {
+                val (cx, cy) = point("center") ?: return null
+                val angle = radians("angle")
+                Warp(3, cx, cy, floatArrayOf(cos(angle), sin(angle), 0f, 0f))
+            }
+            "ec.distort.offset" -> {
+                val (cx, cy) = point("shift") ?: return null
+                Warp(4, cx, cy, floatArrayOf((v("blend") ?: 0f) / 100f, 0f, 0f, 0f))
+            }
+            "ec.distort.wavewarp" -> {
+                val type = (v("waveType") ?: 0f).roundToInt()
+                if (type > 6) return null
+                val height = (v("height") ?: 10f) * scale
+                val direction = (v("direction") ?: 90f) * TAU / 360f
+                val phase = radians("phase") / TAU + layerTime * (v("speed") ?: 1f)
+                Warp(5, 0f, 0f,
+                    floatArrayOf(sin(direction), -cos(direction), max((v("width") ?: 40f) * scale, 1f), phase - floor(phase)),
+                    floatArrayOf(type.toFloat(), (v("pinning") ?: 0f).roundToInt().toFloat(), height, 0f),
+                    ceil(abs(height)) + 1f)
+            }
+            "ec.distort.ripple" -> {
+                val (cx, cy) = point("center") ?: return null
+                val r = max((v("radius") ?: 50f) / 100f * max(layerWidth, layerHeight) * 0.5f * scale, 1f)
+                val phase = radians("phase") / TAU - layerTime * (v("speed") ?: 1f)
+                Warp(6, cx, cy,
+                    floatArrayOf(r, max((v("waveWidth") ?: 20f) * scale, 1f), (v("waveHeight") ?: 20f) * scale, (phase - floor(phase)) * TAU),
+                    floatArrayOf(if ((v("conversion") ?: 0f).roundToInt() == 0) 1f else 0f, 0f, 0f, 0f))
+            }
+            "ec.distort.polar" -> Warp(7, 0f, 0f,
+                floatArrayOf((v("interpolation") ?: 0f) / 100f, if ((v("conversion") ?: 0f).roundToInt() == 1) 1f else 0f, 0f, 0f),
+                clamp = true)
             "kinetic.glow" -> {
                 fun channel(suffix: String) = effect.parameterAt("tintColor.$suffix", time, 1f).coerceIn(0f, 1f)
                 Bloom(
@@ -118,6 +173,7 @@ object GpuEffects {
             val ext = G.glGetString(G.GL_EXTENSIONS).orEmpty()
             check("color_buffer_half_float" in ext || "color_buffer_float" in ext)
             program = link()
+            warpProgram = link(WARP_SHADER)
         }.isSuccess
         ready = ok
         return ok
@@ -157,7 +213,7 @@ object GpuEffects {
         G.glDeleteTextures(1, intArrayOf(tex.id), 0)
     }
 
-    private class Chain(val program: Int, val alloc: (Int, Int, Int, Int) -> Tex) {
+    private class Chain(val program: Int, val warp: Int, val alloc: (Int, Int, Int, Int) -> Tex) {
         private fun uniform(name: String) = G.glGetUniformLocation(program, name)
 
         fun target(w: Int, h: Int, format: Int = G.GL_RGBA16F, type: Int = G.GL_HALF_FLOAT) = alloc(w, h, format, type)
@@ -172,6 +228,23 @@ object GpuEffects {
             G.glUniform2f(uniform("size"), dst.w.toFloat(), dst.h.toFloat())
             G.glUniform1f(uniform("pad"), pad.toFloat())
             extra()
+            G.glActiveTexture(G.GL_TEXTURE0)
+            G.glBindTexture(G.GL_TEXTURE_2D, src)
+            G.glDrawArrays(G.GL_TRIANGLES, 0, 3)
+        }
+        fun bend(src: Int, dst: Tex, pass: Warp, margin: Int) {
+            fun at(name: String) = G.glGetUniformLocation(warp, name)
+            G.glBindFramebuffer(G.GL_FRAMEBUFFER, dst.fbo)
+            G.glViewport(0, 0, dst.w, dst.h)
+            G.glUseProgram(warp)
+            G.glUniform1i(at("tex"), 0)
+            G.glUniform1i(at("kind"), pass.kind)
+            G.glUniform1i(at("edge"), if (pass.clamp) 1 else 0)
+            G.glUniform2f(at("center"), pass.cx + margin, pass.cy + margin)
+            G.glUniform2f(at("size"), dst.w.toFloat(), dst.h.toFloat())
+            G.glUniform4f(at("a"), pass.a[0], pass.a[1], pass.a[2], pass.a[3])
+            G.glUniform4f(at("b"), pass.b[0], pass.b[1], pass.b[2], pass.b[3])
+            G.glUniform4f(at("rect"), margin.toFloat(), margin.toFloat(), (dst.w - margin * 2).toFloat(), (dst.h - margin * 2).toFloat())
             G.glActiveTexture(G.GL_TEXTURE0)
             G.glBindTexture(G.GL_TEXTURE_2D, src)
             G.glDrawArrays(G.GL_TRIANGLES, 0, 3)
@@ -282,6 +355,7 @@ object GpuEffects {
                         out
                     }
                     is Blur -> blur(base, pass.sx, pass.sy, pass.repeat)
+                    is Warp -> target(base.w, base.h).also { bend(base.id, it, pass, margin) }
                 }
                 if (current.w != base.w || current.h != base.h) {
                     val full = target(base.w, base.h)
@@ -297,7 +371,7 @@ object GpuEffects {
         val owned = ArrayList<Tex>()
         val inputId = intArrayOf(0)
         val limit = IntArray(1).also { G.glGetIntegerv(G.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
-        val chain = Chain(program) { w, h, format, type -> create(w, h, format, type).also { owned.add(it); clear(it) } }
+        val chain = Chain(program, warpProgram) { w, h, format, type -> create(w, h, format, type).also { owned.add(it); clear(it) } }
         try {
             inputId[0] = texture(source.width, source.height)
             GLUtils.texImage2D(G.GL_TEXTURE_2D, 0, source, 0)
@@ -320,26 +394,32 @@ object GpuEffects {
         }
     }
 
-    private val LIVE_IDS = setOf("kinetic.glow", "ec.blur.radial", "ec.blur.ccradial", "ec.blur.ccradialfast", "ec.blur.gaussian")
+    private val LIVE_IDS = setOf("kinetic.glow", "ec.blur.radial", "ec.blur.ccradial", "ec.blur.ccradialfast", "ec.blur.gaussian",
+        "ec.distort.twirl", "ec.distort.bulge", "ec.distort.spherize", "ec.distort.mirror", "ec.distort.offset",
+        "ec.distort.wavewarp", "ec.distort.ripple", "ec.distort.polar")
 
     @Volatile private var liveBroken = false
 
     fun isLive(stack: List<EffectInstance>): Boolean {
         if (liveBroken) return false
         val visual = EffectStackRunner.visualEffects(stack)
-        return visual.isNotEmpty() && visual.size <= 12 &&
-            visual.all { (EffectCatalog.find(it.effectId)?.renderId ?: it.effectId) in LIVE_IDS }
+        return visual.isNotEmpty() && visual.size <= 12 && visual.all {
+            val id = EffectCatalog.find(it.effectId)?.renderId ?: it.effectId
+            id in LIVE_IDS && (id != "ec.distort.wavewarp" || it.parameterAt("waveType", 0f, 0f) < 6.5f)
+        }
     }
 
     class LiveResult(val textureId: Int, val left: Float, val top: Float)
 
     class Live {
         private var program = 0
+        private var warp = 0
         private val pool = ArrayList<Tex>()
         private val used = HashSet<Tex>()
 
         fun reset() {
             program = 0
+            warp = 0
             pool.clear()
             used.clear()
         }
@@ -359,7 +439,7 @@ object GpuEffects {
 
         fun process(
             effects: List<EffectInstance>, time: Float, width: Int, height: Int,
-            layerWidth: Float, layerHeight: Float, drawSource: () -> Unit
+            layerWidth: Float, layerHeight: Float, layerTime: Float, drawSource: () -> Unit
         ): LiveResult? {
             if (liveBroken || layerWidth <= 0f || layerHeight <= 0f) return null
             return runCatching {
@@ -367,12 +447,13 @@ object GpuEffects {
                     val ext = G.glGetString(G.GL_EXTENSIONS).orEmpty()
                     check("color_buffer_half_float" in ext || "color_buffer_float" in ext)
                     program = link()
+                    warp = link(WARP_SHADER)
                 }
                 val scale = width / layerWidth
                 val passes = EffectStackRunner.visualEffects(effects)
-                    .map { checkNotNull(parse(it, time, scale, layerWidth, layerHeight)) }
+                    .map { checkNotNull(parse(it, time, layerTime, scale, layerWidth, layerHeight)) }
                 val limit = IntArray(1).also { G.glGetIntegerv(G.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
-                val chain = Chain(program) { w, h, format, type ->
+                val chain = Chain(program, warp) { w, h, format, type ->
                     val tex = pool.firstOrNull { it.w == w && it.h == h && it.format == format && it !in used }
                         ?: create(w, h, format, type).also { pool.add(it) }
                     used.add(tex)
@@ -400,7 +481,7 @@ object GpuEffects {
         }
     }
 
-    private fun link(): Int {
+    private fun link(source: String? = null): Int {
         val vertex = """#version 300 es
             void main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }"""
         val fragment = """#version 300 es
@@ -535,7 +616,7 @@ object GpuEffects {
         }
         val id = G.glCreateProgram()
         G.glAttachShader(id, compile(G.GL_VERTEX_SHADER, vertex))
-        G.glAttachShader(id, compile(G.GL_FRAGMENT_SHADER, fragment))
+        G.glAttachShader(id, compile(G.GL_FRAGMENT_SHADER, source ?: fragment))
         G.glLinkProgram(id)
         val ok = IntArray(1)
         G.glGetProgramiv(id, G.GL_LINK_STATUS, ok, 0)

@@ -91,7 +91,8 @@ private data class GpuLayer(
     val blend: String,
     val isVideo: Boolean = false,
     val effectStack: List<EffectInstance> = emptyList(),
-    val videoOutputId: String? = null
+    val videoOutputId: String? = null,
+    val start: Float = 0f
 )
 
 private data class VideoClockAnchor(
@@ -817,7 +818,7 @@ private fun GpuCompositionPreviewCanvas(
                     layer.id, frames[layer.id], Matrix(layerMatrix(layer, sampleTime, byId)),
                     layer.width, layer.height, sampleAlpha, layer.maskClips,
                     "Grayscale" in layer.effects, layer.blendMode, true, layer.effectStack,
-                    videoOutputKey(layer)
+                    videoOutputKey(layer), layer.start
                 )
             }
             continue
@@ -1576,11 +1577,13 @@ private class CompositionGlRenderer(
     private fun drawLiveEffects(layer: GpuLayer, output: VideoOutput, scale: Float, ox: Float, oy: Float): Boolean {
         if (layer.effectStack.isEmpty() || !GpuEffects.isLive(layer.effectStack)) return false
         val maxEdge = if (MediaWorkers.isConstrainedDevice) 448f else 720f
-        val shrink = minOf(1f, maxEdge / maxOf(videoOutputWidth, videoOutputHeight))
-        val width = (videoOutputWidth * shrink).roundToInt().coerceAtLeast(16)
-        val height = (videoOutputHeight * shrink).roundToInt().coerceAtLeast(16)
+        if (layer.width <= 0f || layer.height <= 0f) return false
+        val edge = minOf(maxEdge, maxOf(videoOutputWidth, videoOutputHeight).toFloat())
+        val shrink = edge / maxOf(layer.width, layer.height)
+        val width = (layer.width * shrink).roundToInt().coerceAtLeast(16)
+        val height = (layer.height * shrink).roundToInt().coerceAtLeast(16)
         val result = liveEffects.process(
-            layer.effectStack, sceneTime, width, height, layer.width, layer.height
+            layer.effectStack, sceneTime, width, height, layer.width, layer.height, sceneTime - layer.start
         ) {
             NativeRenderEngine.nativeGlDrawExternalTexture(
                 output.textureId,
