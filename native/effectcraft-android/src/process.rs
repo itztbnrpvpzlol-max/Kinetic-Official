@@ -5,6 +5,7 @@ use effectcraft_raster::Image;
 use serde_json::Value as Json;
 
 use crate::convert::build_params;
+use crate::gpu;
 
 /// One enabled effect of a stack, resolved against the registry.
 pub struct Resolved {
@@ -50,7 +51,16 @@ fn run_stack(px: &[u8], width: u32, height: u32, layer_size: [f64; 2], stack: &[
         let params = build_params(fx.spec, fx.overrides.as_ref(), size);
         let env = EffectEnv { comp_time: time, frame_rate, effect_index: index, ..EffectEnv::default() };
         let ctx = EffectCtx { params: &params, time, layer_size: size, seed: fx.seed, adjustment, env };
-        buf = apply(fx.spec, &ctx, buf);
+        let fast = if gpu::supports(fx.spec) {
+            let ctx = EffectCtx { params: &params, time, layer_size: size, seed: fx.seed, adjustment, env: EffectEnv { comp_time: time, frame_rate, effect_index: index, ..EffectEnv::default() } };
+            gpu::run(fx.spec, ctx, &buf)
+        } else {
+            None
+        };
+        buf = match fast {
+            Some(out) => out,
+            None => apply(fx.spec, &ctx, buf),
+        };
     }
     (buf, base)
 }

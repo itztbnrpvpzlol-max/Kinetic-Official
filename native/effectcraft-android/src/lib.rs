@@ -13,6 +13,7 @@
 
 pub mod catalog;
 pub mod convert;
+mod gpu;
 pub mod process;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
