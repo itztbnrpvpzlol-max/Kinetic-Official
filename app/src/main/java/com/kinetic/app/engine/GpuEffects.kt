@@ -123,7 +123,7 @@ object GpuEffects {
         return ok
     }
 
-    private class Tex(val id: Int, val fbo: Int, val w: Int, val h: Int)
+    private class Tex(val id: Int, val fbo: Int, val w: Int, val h: Int, val format: Int = 0)
 
     private fun texture(w: Int, h: Int): Int {
         val id = IntArray(1)
@@ -135,26 +135,33 @@ object GpuEffects {
         return id[0]
     }
 
-    private fun uniform(name: String) = G.glGetUniformLocation(program, name)
+    private fun create(w: Int, h: Int, format: Int, type: Int): Tex {
+        val id = texture(w, h)
+        G.glTexImage2D(G.GL_TEXTURE_2D, 0, format, w, h, 0, G.GL_RGBA, type, null)
+        val fbo = IntArray(1)
+        G.glGenFramebuffers(1, fbo, 0)
+        G.glBindFramebuffer(G.GL_FRAMEBUFFER, fbo[0])
+        G.glFramebufferTexture2D(G.GL_FRAMEBUFFER, G.GL_COLOR_ATTACHMENT0, G.GL_TEXTURE_2D, id, 0)
+        return Tex(id, fbo[0], w, h, format)
+    }
 
-    private fun render(source: Bitmap, passes: List<Pass>, maxPixels: Int, lw: Float, lh: Float): EffectStackRunner.Effected? {
-        val owned = ArrayList<Tex>()
-        val inputId = intArrayOf(0)
-        val limit = IntArray(1).also { G.glGetIntegerv(G.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
-        fun target(w: Int, h: Int, format: Int = G.GL_RGBA16F, type: Int = G.GL_HALF_FLOAT): Tex {
-            val id = texture(w, h)
-            G.glTexImage2D(G.GL_TEXTURE_2D, 0, format, w, h, 0, G.GL_RGBA, type, null)
-            val fbo = IntArray(1)
-            G.glGenFramebuffers(1, fbo, 0)
-            G.glBindFramebuffer(G.GL_FRAMEBUFFER, fbo[0])
-            G.glFramebufferTexture2D(G.GL_FRAMEBUFFER, G.GL_COLOR_ATTACHMENT0, G.GL_TEXTURE_2D, id, 0)
-            val tex = Tex(id, fbo[0], w, h).also { owned.add(it) }
-            check(G.glCheckFramebufferStatus(G.GL_FRAMEBUFFER) == G.GL_FRAMEBUFFER_COMPLETE)
-            G.glClearColor(0f, 0f, 0f, 0f)
-            G.glClear(G.GL_COLOR_BUFFER_BIT)
-            return tex
-        }
-        /** Samples [src] into [dst]; [pad] is the margin of dst around src, in dst pixels. */
+    private fun clear(tex: Tex) {
+        G.glBindFramebuffer(G.GL_FRAMEBUFFER, tex.fbo)
+        check(G.glCheckFramebufferStatus(G.GL_FRAMEBUFFER) == G.GL_FRAMEBUFFER_COMPLETE)
+        G.glClearColor(0f, 0f, 0f, 0f)
+        G.glClear(G.GL_COLOR_BUFFER_BIT)
+    }
+
+    private fun delete(tex: Tex) {
+        G.glDeleteFramebuffers(1, intArrayOf(tex.fbo), 0)
+        G.glDeleteTextures(1, intArrayOf(tex.id), 0)
+    }
+
+    private class Chain(val program: Int, val alloc: (Int, Int, Int, Int) -> Tex) {
+        private fun uniform(name: String) = G.glGetUniformLocation(program, name)
+
+        fun target(w: Int, h: Int, format: Int = G.GL_RGBA16F, type: Int = G.GL_HALF_FLOAT) = alloc(w, h, format, type)
+
         fun draw(src: Int, dst: Tex, mode: Int, pad: Int = 0, extra: () -> Unit = {}) {
             G.glBindFramebuffer(G.GL_FRAMEBUFFER, dst.fbo)
             G.glViewport(0, 0, dst.w, dst.h)
@@ -193,11 +200,8 @@ object GpuEffects {
             }
             return current
         }
-        try {
-            inputId[0] = texture(source.width, source.height)
-            GLUtils.texImage2D(G.GL_TEXTURE_2D, 0, source, 0)
-            var current = target(source.width, source.height)
-            draw(inputId[0], current, 0)
+        fun run(start: Tex, passes: List<Pass>, maxPixels: Int, limit: Int): Pair<Tex, Int> {
+            var current = start
             var margin = 0
             for (pass in passes) {
                 if (pass is Radial) {
@@ -216,7 +220,7 @@ object GpuEffects {
                         val w = current.w + want * 2
                         val h = current.h + want * 2
                         if (w <= limit && h <= limit &&
-                            w.toLong() * h <= max(maxPixels.toLong(), source.width.toLong() * source.height)) pad = want
+                            w.toLong() * h <= max(maxPixels.toLong(), start.w.toLong() * start.h)) pad = want
                     }
                     val input = current
                     val out = target(input.w + pad * 2, input.h + pad * 2)
@@ -285,8 +289,23 @@ object GpuEffects {
                     current = full
                 }
             }
-            val bytes = target(current.w, current.h, G.GL_RGBA8, G.GL_UNSIGNED_BYTE)
-            draw(current.id, bytes, 4)
+            return current to margin
+        }
+    }
+
+    private fun render(source: Bitmap, passes: List<Pass>, maxPixels: Int, lw: Float, lh: Float): EffectStackRunner.Effected? {
+        val owned = ArrayList<Tex>()
+        val inputId = intArrayOf(0)
+        val limit = IntArray(1).also { G.glGetIntegerv(G.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
+        val chain = Chain(program) { w, h, format, type -> create(w, h, format, type).also { owned.add(it); clear(it) } }
+        try {
+            inputId[0] = texture(source.width, source.height)
+            GLUtils.texImage2D(G.GL_TEXTURE_2D, 0, source, 0)
+            val first = chain.target(source.width, source.height)
+            chain.draw(inputId[0], first, 0)
+            val (current, margin) = chain.run(first, passes, maxPixels, limit)
+            val bytes = chain.target(current.w, current.h, G.GL_RGBA8, G.GL_UNSIGNED_BYTE)
+            chain.draw(current.id, bytes, 4)
             val buffer = ByteBuffer.allocateDirect(bytes.w * bytes.h * 4).order(ByteOrder.nativeOrder())
             G.glReadPixels(0, 0, bytes.w, bytes.h, G.GL_RGBA, G.GL_UNSIGNED_BYTE, buffer)
             if (G.glGetError() != G.GL_NO_ERROR) return null
@@ -296,8 +315,88 @@ object GpuEffects {
             val my = margin * lh / source.height
             return EffectStackRunner.Effected(result, mx, my, mx, my)
         } finally {
-            owned.forEach { G.glDeleteFramebuffers(1, intArrayOf(it.fbo), 0); G.glDeleteTextures(1, intArrayOf(it.id), 0) }
+            owned.forEach { delete(it) }
             G.glDeleteTextures(1, inputId, 0)
+        }
+    }
+
+    private val LIVE_IDS = setOf("kinetic.glow", "ec.blur.radial", "ec.blur.ccradial", "ec.blur.ccradialfast", "ec.blur.gaussian")
+
+    @Volatile private var liveBroken = false
+
+    fun isLive(stack: List<EffectInstance>): Boolean {
+        if (liveBroken) return false
+        val visual = EffectStackRunner.visualEffects(stack)
+        return visual.isNotEmpty() && visual.size <= 12 &&
+            visual.all { (EffectCatalog.find(it.effectId)?.renderId ?: it.effectId) in LIVE_IDS }
+    }
+
+    class LiveResult(val textureId: Int, val left: Float, val top: Float)
+
+    class Live {
+        private var program = 0
+        private val pool = ArrayList<Tex>()
+        private val used = HashSet<Tex>()
+
+        fun reset() {
+            program = 0
+            pool.clear()
+            used.clear()
+        }
+
+        fun begin() = used.clear()
+
+        fun end() {
+            val iterator = pool.iterator()
+            while (iterator.hasNext()) {
+                val tex = iterator.next()
+                if (tex !in used) {
+                    delete(tex)
+                    iterator.remove()
+                }
+            }
+        }
+
+        fun process(
+            effects: List<EffectInstance>, time: Float, width: Int, height: Int,
+            layerWidth: Float, layerHeight: Float, drawSource: () -> Unit
+        ): LiveResult? {
+            if (liveBroken || layerWidth <= 0f || layerHeight <= 0f) return null
+            return runCatching {
+                if (program == 0) {
+                    val ext = G.glGetString(G.GL_EXTENSIONS).orEmpty()
+                    check("color_buffer_half_float" in ext || "color_buffer_float" in ext)
+                    program = link()
+                }
+                val scale = width / layerWidth
+                val passes = EffectStackRunner.visualEffects(effects)
+                    .map { checkNotNull(parse(it, time, scale, layerWidth, layerHeight)) }
+                val limit = IntArray(1).also { G.glGetIntegerv(G.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
+                val chain = Chain(program) { w, h, format, type ->
+                    val tex = pool.firstOrNull { it.w == w && it.h == h && it.format == format && it !in used }
+                        ?: create(w, h, format, type).also { pool.add(it) }
+                    used.add(tex)
+                    clear(tex)
+                    tex
+                }
+                val first = chain.target(width, height, G.GL_RGBA8, G.GL_UNSIGNED_BYTE)
+                G.glViewport(0, 0, width, height)
+                drawSource()
+                G.glBindVertexArray(0)
+                G.glDisable(G.GL_BLEND)
+                val (result, margin) = chain.run(first, passes, width * height * 2, limit)
+                check(G.glGetError() == G.GL_NO_ERROR)
+                LiveResult(result.id, margin * layerWidth / width, margin * layerHeight / height)
+            }.onFailure {
+                liveBroken = true
+                android.util.Log.e("KineticGpu", "Live effects unavailable", it)
+                while (G.glGetError() != G.GL_NO_ERROR) Unit
+            }.also {
+                G.glActiveTexture(G.GL_TEXTURE1)
+                G.glBindTexture(G.GL_TEXTURE_2D, 0)
+                G.glActiveTexture(G.GL_TEXTURE0)
+                G.glBindFramebuffer(G.GL_FRAMEBUFFER, 0)
+            }.getOrNull()
         }
     }
 

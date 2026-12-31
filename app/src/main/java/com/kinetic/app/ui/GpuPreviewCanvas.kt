@@ -74,6 +74,7 @@ import com.kinetic.app.model.speedAt
 import com.kinetic.app.model.layerMatrix
 import com.kinetic.app.model.EffectInstance
 import com.kinetic.app.engine.EffectStackRunner
+import com.kinetic.app.engine.GpuEffects
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import android.net.Uri
@@ -389,14 +390,13 @@ private fun GpuCompositionPreviewCanvas(
     // Effect-bearing clips are intentionally excluded and decoded to bounded
     // bitmaps so the independent native CPU engine can process their pixels.
     val videoLayers = activeVideoLayers
-        .filter { !it.reverse && failedVideoSources[it.id] != it.uri && !EffectStackRunner.hasPictureEffects(it.effectStack) }
+        .filter { !it.reverse && failedVideoSources[it.id] != it.uri && canStayOnGpu(it) }
         .take(decoderLimit)
     val warmVideoLayers = if (editor.playing) {
         editor.previewLayers.filter {
             it.visible && it.type == LayerType.VIDEO && it.uri != null &&
                 it.start > editor.time && it.start - editor.time < 0.6f &&
-                !it.reverse && failedVideoSources[it.id] != it.uri &&
-                !EffectStackRunner.hasPictureEffects(it.effectStack)
+                !it.reverse && failedVideoSources[it.id] != it.uri && canStayOnGpu(it)
         }.take((decoderLimit - videoLayers.size).coerceAtLeast(0))
     } else emptyList()
     val textureVideoIds = (videoLayers + warmVideoLayers).mapTo(HashSet<String>()) { it.id }
@@ -444,7 +444,7 @@ private fun GpuCompositionPreviewCanvas(
 
     // Untouched video uses SurfaceTexture as a GPU source texture. Effect-bearing
     // video uses the bitmap path above so effects never depend on a GPU shader.
-    val hasEffectVideo = activeVideoLayers.any { layer -> EffectStackRunner.hasPictureEffects(layer.effectStack) }
+    val hasEffectVideo = activeVideoLayers.any { layer -> !canStayOnGpu(layer) }
     // Keep native CPU effects below the decoder's maximum sample rate on
     // constrained devices; the GL thread remains free to composite each frame.
     // Videos beyond the hardware-decoder limit are decoded to CPU bitmaps.
@@ -484,6 +484,7 @@ private fun GpuCompositionPreviewCanvas(
     }
     val effectSampleFps = minOf(adaptiveEffectFps, layerLoadFps)
     val latestTimelineTime = androidx.compose.runtime.rememberUpdatedState(editor.time)
+    val latestTextureIds = androidx.compose.runtime.rememberUpdatedState(textureVideoIds)
     val latestPlaying = androidx.compose.runtime.rememberUpdatedState(editor.playing)
 
     // Bound the CPU-side fallback/still bitmap cache as well as the GL texture
@@ -721,7 +722,12 @@ private fun GpuCompositionPreviewCanvas(
                     effectMargins.remove(layer.id)
                     continue
                 }
-                // Clips and images use their decoded frame; text and shapes their raster.
+                if (layer.id in latestTextureIds.value && GpuEffects.isLive(layer.effectStack)) {
+                    effectedFrames.remove(layer.id)
+                    effectFrameKeys.remove(layer.id)
+                    effectMargins.remove(layer.id)
+                    continue
+                }
                 val source = frames[layer.id]
                     ?: textTextures[layer.id]?.second?.takeIf { !it.isRecycled && (layer.type == LayerType.TEXT || layer.type == LayerType.SHAPE) }
                     ?: continue
@@ -988,6 +994,9 @@ private fun GpuCompositionPreviewCanvas(
     }
 }
 
+private fun canStayOnGpu(layer: com.kinetic.app.model.Layer): Boolean =
+    !EffectStackRunner.hasPictureEffects(layer.effectStack) || GpuEffects.isLive(layer.effectStack)
+
 @Composable
 private fun GpuVideoPlayerLayer(
     editor: EditorState,
@@ -1246,6 +1255,7 @@ private class CompositionGlRenderer(
     private var solidProgram = 0
     private var externalProgram = 0
     private val videoOutputs = HashMap<String, VideoOutput>()
+    private val liveEffects = GpuEffects.Live()
     // GPU source-frame texture cache: access-ordered and byte-budgeted. Inactive
     // textures remain warm for quick timeline revisits, but active scene textures
     // are protected from eviction while a frame is being composed.
@@ -1458,6 +1468,7 @@ private class CompositionGlRenderer(
         program = 0
         solidProgram = 0
         externalProgram = 0
+        liveEffects.reset()
         try {
             check(NativeRenderEngine.available && NativeRenderEngine.nativeGlInit()) {
                 "Native OpenGL renderer initialization failed"
@@ -1527,7 +1538,10 @@ private class CompositionGlRenderer(
             val offsetX = (viewportWidth - COMP_W * scale) / 2f
             val offsetY = (viewportHeight - COMP_H * scale) / 2f
 
+            liveEffects.begin()
+            sceneTime = current.time
             drawComposition(current.layers, scale, offsetX, offsetY)
+            liveEffects.end()
             checkGlErrors("composition draw")
             trimGpuTextureCache(activeTextureIds)
             current.selected?.let { drawSelection(it, scale, offsetX, offsetY) }
@@ -1557,6 +1571,48 @@ private class CompositionGlRenderer(
      * Draw the ordered scene using the established per-layer GLES calls.
      * This avoids the newer packed native batch/transform path.
      */
+    private var sceneTime = 0f
+
+    private fun drawLiveEffects(layer: GpuLayer, output: VideoOutput, scale: Float, ox: Float, oy: Float): Boolean {
+        if (layer.effectStack.isEmpty() || !GpuEffects.isLive(layer.effectStack)) return false
+        val maxEdge = if (MediaWorkers.isConstrainedDevice) 448f else 720f
+        val shrink = minOf(1f, maxEdge / maxOf(videoOutputWidth, videoOutputHeight))
+        val width = (videoOutputWidth * shrink).roundToInt().coerceAtLeast(16)
+        val height = (videoOutputHeight * shrink).roundToInt().coerceAtLeast(16)
+        val result = liveEffects.process(
+            layer.effectStack, sceneTime, width, height, layer.width, layer.height
+        ) {
+            NativeRenderEngine.nativeGlDrawExternalTexture(
+                output.textureId,
+                floatArrayOf(-1f, -1f, 0f, 0f, -1f, 1f, 0f, 1f, 1f, -1f, 1f, 0f, 1f, 1f, 1f, 1f),
+                1f, 0f, output.transform, 0
+            )
+        }
+        GLES20.glViewport(0, 0, viewportWidth, viewportHeight)
+        if (result == null) return false
+        val left = if (layer.mask) 0f else -result.left
+        val top = if (layer.mask) 0f else -result.top
+        val right = if (layer.mask) layer.width * 0.8f else layer.width + result.left
+        val bottom = if (layer.mask) layer.height * 0.8f else layer.height + result.top
+        val uvMax = if (layer.mask) 0.8f else 1f
+        val points = pointScratch
+        points[0] = left; points[1] = top
+        points[2] = left; points[3] = bottom
+        points[4] = right; points[5] = top
+        points[6] = right; points[7] = bottom
+        layer.matrix.mapPoints(points)
+        val data = quadScratch
+        data[0] = ndcX(points[0], scale, ox); data[1] = ndcY(points[1], scale, oy); data[2] = 0f; data[3] = 0f
+        data[4] = ndcX(points[2], scale, ox); data[5] = ndcY(points[3], scale, oy); data[6] = 0f; data[7] = uvMax
+        data[8] = ndcX(points[4], scale, ox); data[9] = ndcY(points[5], scale, oy); data[10] = uvMax; data[11] = 0f
+        data[12] = ndcX(points[6], scale, ox); data[13] = ndcY(points[7], scale, oy); data[14] = uvMax; data[15] = uvMax
+        NativeRenderEngine.nativeGlDrawTexture(
+            result.textureId, data, layer.opacity, if (layer.grayscale) 1f else 0f,
+            blendModeCode(layer.blend)
+        )
+        return true
+    }
+
     private fun drawComposition(layers: List<GpuLayer>, scale: Float, ox: Float, oy: Float) {
         for (layer in layers) {
             if (layer.isVideo) drawVideoLayer(layer, scale, ox, oy)
@@ -1600,6 +1656,7 @@ private class CompositionGlRenderer(
             if (layer.bitmap != null) drawBitmapLayer(layer, layer.bitmap, scale, ox, oy)
             return
         }
+        if (drawLiveEffects(layer, output, scale, ox, oy)) return
         val right = if (layer.mask) layer.width * 0.8f else layer.width
         val bottom = if (layer.mask) layer.height * 0.8f else layer.height
         val uvMax = if (layer.mask) 0.8f else 1f
