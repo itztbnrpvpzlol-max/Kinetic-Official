@@ -533,6 +533,10 @@ internal class GlFrameComposer(
     private val videos = HashMap<String, SurfaceVideoDecoder>()
     private val idle = ArrayList<Pair<String, SurfaceVideoDecoder>>()
     private val images = HashMap<String, Pair<Int, Bitmap>>()
+
+    init {
+        com.kinetic.app.engine.TextureLayers.publish(context, layers, fps)
+    }
     private val scratch = HashMap<String, Int>()
     private val signalThread = HandlerThread("KineticExportFrames").also { it.start() }
     private var lastThumbAt = 0L

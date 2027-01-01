@@ -58,6 +58,10 @@ internal class ExportFrameRenderer(
     private val decoders = HashMap<String, SequentialVideoFrameDecoder>()
     private val retrievers = HashMap<String, MediaMetadataRetriever>()
     private val images = HashMap<String, Bitmap>()
+
+    init {
+        com.kinetic.app.engine.TextureLayers.publish(context, layers, fps)
+    }
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val grayscale = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
 

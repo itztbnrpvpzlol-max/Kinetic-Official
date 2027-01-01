@@ -484,6 +484,8 @@ private fun GpuCompositionPreviewCanvas(
         else -> com.kinetic.app.model.MotionBlur.PREVIEW_MAX_SAMPLES
     }
     val effectSampleFps = minOf(adaptiveEffectFps, layerLoadFps)
+    val textureContext = androidx.compose.ui.platform.LocalContext.current
+    com.kinetic.app.engine.TextureLayers.publish(textureContext, editor.layers, compositionFps.toInt())
     val latestTimelineTime = androidx.compose.runtime.rememberUpdatedState(editor.time)
     val latestTextureIds = androidx.compose.runtime.rememberUpdatedState(textureVideoIds)
     val latestPlaying = androidx.compose.runtime.rememberUpdatedState(editor.playing)
@@ -746,6 +748,7 @@ private fun GpuCompositionPreviewCanvas(
                 var keyValue = System.identityHashCode(source).toLong()
                 keyValue = keyValue * 31L + activeEffects.hashCode().toLong()
                 keyValue = keyValue * 31L + timeBucket.toLong()
+                keyValue = keyValue * 31L + com.kinetic.app.engine.TextureLayers.stamp(activeEffects, at)
                 if (effectFrameKeys[layer.id] == keyValue) { effectedTimes[layer.id] = at; continue }
 
                 val maxPixels = (com.kinetic.app.data.PerfPrefs.effectScale * if (latestPlaying.value) {
@@ -1179,6 +1182,7 @@ private class GpuPreviewSurfaceView(
         setPreserveEGLContextOnPause(!MediaWorkers.isConstrainedDevice)
         setRenderer(gpuRenderer)
         renderMode = RENDERMODE_WHEN_DIRTY
+        com.kinetic.app.engine.TextureLayers.onReady = { requestRender() }
         setBackgroundColor(android.graphics.Color.BLACK)
     }
     fun submit(scene: GpuScene) {

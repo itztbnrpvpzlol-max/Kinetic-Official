@@ -1781,6 +1781,14 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         }
     }
 
+    fun setEffectText(layerId: String, effectId: String, key: String, value: String) {
+        updateLayer(layerId) { layer ->
+            layer.copy(effectStack = layer.effectStack.map {
+                if (it.id == effectId) it.copy(texts = if (value.isEmpty()) it.texts - key else it.texts + (key to value)) else it
+            })
+        }
+    }
+
     fun updateEffectParameter(layerId: String, effectId: String, parameter: String, value: Float) {
         val t = keyTime(layerId)
         updateLayer(layerId, push = false) { layer ->

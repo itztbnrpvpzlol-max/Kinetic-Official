@@ -33,6 +33,7 @@ internal object ProjectThumbnailRenderer {
         val compWidth = (comp?.width ?: 1920).toFloat().coerceAtLeast(1f)
         val compHeight = (comp?.height ?: 1080).toFloat().coerceAtLeast(1f)
         val fps = (comp?.fps ?: 30).coerceAtLeast(1)
+        com.kinetic.app.engine.TextureLayers.publish(context, saved.layers, fps)
         val visualLayers = saved.layers.filter { it.visible && it.type in setOf(
             LayerType.VIDEO, LayerType.IMAGE, LayerType.TEXT, LayerType.SHAPE, LayerType.PARTICULAR
         ) }

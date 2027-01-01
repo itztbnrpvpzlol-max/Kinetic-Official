@@ -203,7 +203,7 @@ object EffectStackRunner {
                     KineticCustomEffects.raster(current, listOf(effect), time, frameRate)
                 effect.effectId.startsWith("kinetic.temporal.") ->
                     KineticCustomEffects.temporal(current, listOf(effect), time, frameRate, historyScope)
-                effect.effectId == GLOW -> {
+                effect.effectId == GLOW || !effect.texts[TextureLayers.PARAM].isNullOrEmpty() -> {
                     val input = if (current.config == Bitmap.Config.ARGB_8888 && current.isPremultiplied) current
                         else current.copy(Bitmap.Config.ARGB_8888, true)
                     val result = GpuEffects.process(input, listOf(effect), time, layerWidth, layerHeight, 0, false)?.bitmap
@@ -267,7 +267,7 @@ object EffectStackRunner {
             // maxPixels 0 keeps the source size: these callers can't take grown margins.
             GpuEffects.process(source, nativeEffects, time, layerWidth, layerHeight, 0, adjustment, layerTime)?.let { return it.bitmap }
         }
-        val mixedGlow = nativeEffects.size > 1 && nativeEffects.any { it.effectId == GLOW }
+        val mixedGlow = nativeEffects.size > 1 && nativeEffects.any { it.effectId == GLOW || !it.texts[TextureLayers.PARAM].isNullOrEmpty() }
         if (mixedGlow || (nativeEffects.isNotEmpty() && (raster.isNotEmpty() || temporal.isNotEmpty())) ||
             (raster.isNotEmpty() && temporal.isNotEmpty())) {
             return processOrderedMixed(source, effects, time, layerTime, frameRate, layerWidth, layerHeight, historyScope)
@@ -357,7 +357,7 @@ object EffectStackRunner {
         }
         // Glow is ours and the rest may be native: run them in order, carrying the margins along.
         if (raster.isEmpty() && temporal.isEmpty() && nativeEffects.size > 1 &&
-            nativeEffects.any { it.effectId == GLOW } && !nativeEffects.all { it.effectId == GLOW }) {
+            nativeEffects.any { it.effectId == GLOW || !it.texts[TextureLayers.PARAM].isNullOrEmpty() } && !nativeEffects.all { it.effectId == GLOW }) {
             var image = source
             var width = layerWidth
             var height = layerHeight

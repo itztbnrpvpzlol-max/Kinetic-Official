@@ -10,8 +10,11 @@ internal object GpuFx3 {
         val k = p.v("textureContrast")
         val a = p.v("lightDirection") * 6.2831855f / 360f
         if (k == 0f) return FxOp(0f) { t, _ -> t }
-        return FxOp(0f) { t, _ ->
-            var map = shade(HEIGHT, t.w, t.h, f(0f, 0f, 0f, 0f), none, t)
+        val other = p.texture
+        val mode = p.v("texturePlacement").roundToInt().toFloat()
+        return FxOp(0f) { t, m ->
+            var map = if (other == null) shade(HEIGHT, t.w, t.h, f(0f, 0f, 0f, 0f), none, t)
+                else shade(PLACE, t.w, t.h, f(m.toFloat(), p.scale, mode, 0f, other.width, other.height, p.lw, p.lh), none, image(other))
             val soft = 0.7f * p.scale
             if (soft > 0.05f) map = fit(blur(map, soft, soft, true), t.w, t.h)
             shade(EMBOSS, t.w, t.h, f(k, cos(a), -sin(a), 0f), none, t, map)
@@ -58,6 +61,13 @@ internal object GpuFx3 {
     }
 
     private val HEIGHT = GpuFx.fx("color = vec4(vec3(luma(p.rgb)), 1.0);")
+
+    private val PLACE = GpuFx.fx("""vec2 at_ = (q - u[0].x) / u[0].y, os = u[1].xy, ls = u[1].zw;
+int mode = int(u[0].z);
+vec2 w = mode == 0 ? mod(at_, os) : (mode == 1 ? at_ + (os - ls) * 0.5 : at_ * os / ls);
+vec2 n = w / os;
+bool inside = n.x >= 0.0 && n.y >= 0.0 && n.x <= 1.0 && n.y <= 1.0;
+color = vec4(vec3(inside ? luma(textureLod(t0, n, 0.0).rgb) : 0.0), 1.0);""")
 
     private val EMBOSS = GpuFx.fx("""float gx = (F(t1, at + ivec2(1, 0)).r - F(t1, at - ivec2(1, 0)).r) * 0.5;
 float gy = (F(t1, at + ivec2(0, 1)).r - F(t1, at - ivec2(0, 1)).r) * 0.5;

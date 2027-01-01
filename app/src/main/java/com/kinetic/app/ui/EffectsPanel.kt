@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kinetic.app.engine.EcKind
+import com.kinetic.app.engine.TextureLayers
 import com.kinetic.app.engine.EcParam
 import com.kinetic.app.engine.EffectCatalog
 import com.kinetic.app.model.EditorState
@@ -156,6 +157,8 @@ fun EffectControlsPanel(editor: EditorState, layer: Layer, onBrowseEffects: () -
                             Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            if (EffectCatalog.find(effect.effectId)?.params?.any { it.id == TextureLayers.PARAM } == true)
+                                TextureLayerLine(editor, layer, liveEffect)
                             controlsFor(effect).forEach { spec ->
                                 val selected = editor.selectedEffectId == effect.id &&
                                     editor.selectedEffectParameter == spec.key
@@ -233,6 +236,30 @@ internal fun EffectRailMenu(editor: EditorState, layer: Layer) {
             MenuRow("Copy All Effects", IconKind.COPY, layer.effectStack.isNotEmpty()) { editor.copyEffects(layer.id); open = false }
             MenuRow(if (hasClip) "Paste Effect" else "No effect copied", IconKind.PASTE, hasClip) {
                 editor.pasteEffects(layer.id); open = false
+            }
+        }
+    }
+}
+
+@Composable
+private fun TextureLayerLine(editor: EditorState, layer: Layer, effect: EffectInstance) {
+    var open by remember(effect.id) { mutableStateOf(false) }
+    val choices = editor.layers.filter { it.id != layer.id && it.type in TextureLayers.choices }
+    val picked = choices.firstOrNull { it.id == effect.texts[TextureLayers.PARAM] }
+    Box {
+        Row(
+            Modifier.fillMaxWidth().height(38.dp).clickable { open = true }.padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Texture Layer", color = KColors.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Text(picked?.name ?: "This layer", color = KColors.Accent, fontSize = 11.sp, maxLines = 1)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            (listOf("" to "This layer") + choices.map { it.id to it.name }).forEach { (id, name) ->
+                DropdownMenuItem(text = { Text(name, fontSize = 12.sp) }, onClick = {
+                    editor.setEffectText(layer.id, effect.id, TextureLayers.PARAM, id)
+                    open = false
+                })
             }
         }
     }

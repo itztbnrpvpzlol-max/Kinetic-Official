@@ -4,7 +4,7 @@ import kotlin.math.*
 
 internal class FxIn(
     val v: (String) -> Float, val col: (String) -> FloatArray, val pt: (String) -> Pair<Float, Float>,
-    val scale: Float, val lw: Float, val lh: Float, val time: Float, val seed: Int
+    val scale: Float, val lw: Float, val lh: Float, val time: Float, val seed: Int, val texture: TextureLayers.Picked?
 )
 
 internal interface FxHost {
@@ -12,6 +12,7 @@ internal interface FxHost {
     fun blur(input: GpuEffects.Tex, sx: Float, sy: Float, repeat: Boolean): GpuEffects.Tex
     fun boxed(input: GpuEffects.Tex, radius: Float, x: Boolean, y: Boolean, repeat: Boolean): GpuEffects.Tex
     fun fit(input: GpuEffects.Tex, w: Int, h: Int): GpuEffects.Tex
+    fun image(picked: TextureLayers.Picked): GpuEffects.Tex
     fun previous(key: Int, input: GpuEffects.Tex, time: Float): Pair<GpuEffects.Tex, Float>?
 }
 

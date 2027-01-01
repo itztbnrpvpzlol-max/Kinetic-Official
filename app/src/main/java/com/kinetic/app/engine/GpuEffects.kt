@@ -8,6 +8,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import android.opengl.GLUtils
 import kotlin.math.*
 
 /**
@@ -51,6 +52,7 @@ object GpuEffects {
 
     private val extras = HashMap<String, Int>()
     private val past = HashMap<Int, Held>()
+    private val images = HashMap<String, Pair<Bitmap, Tex>>()
 
     private const val GLOW_GAIN = 8f
     private const val TAU = 6.2831855f
@@ -60,13 +62,13 @@ object GpuEffects {
         if (effects.isEmpty() || (adjustment && effects.any { it.effectId != "kinetic.glow" }) || ready == false || layerWidth <= 0f ||
             source.config != Bitmap.Config.ARGB_8888 || !source.isPremultiplied) return null
         val scale = source.width / layerWidth
-        val passes = effects.map { parse(it, time, layerTime, scale, layerWidth, layerHeight) ?: return null }
+        val passes = effects.map { parse(it, time, layerTime, scale, layerWidth, layerHeight, true) ?: return null }
         return runCatching {
             thread.submit(Callable { if (init()) render(source, passes, maxPixels, layerWidth, layerHeight) else null }).get()
         }.getOrNull()
     }
 
-    private fun parse(effect: EffectInstance, time: Float, layerTime: Float, scale: Float, layerWidth: Float, layerHeight: Float): Pass? {
+    private fun parse(effect: EffectInstance, time: Float, layerTime: Float, scale: Float, layerWidth: Float, layerHeight: Float, wait: Boolean): Pass? {
         val spec = EffectCatalog.find(effect.effectId) ?: return null
         val id = spec.renderId ?: effect.effectId
         fun v(name: String): Float? = spec.params.firstOrNull { it.id == name }?.components?.firstOrNull()
@@ -234,7 +236,8 @@ object GpuEffects {
                 fun color(name: String) = spec.params.firstOrNull { it.id == name }?.components
                     ?.map { effect.parameterAt(it.key, time, it.default) }?.toFloatArray() ?: floatArrayOf(1f, 1f, 1f, 1f)
                 GpuFx.parse(id, FxIn({ v(it) ?: 0f }, ::color, { point(it) ?: (0f to 0f) }, scale, layerWidth, layerHeight,
-                    layerTime, effect.seed))?.let { Custom(it) }
+                    layerTime, effect.seed,
+                    effect.texts[TextureLayers.PARAM]?.let { TextureLayers.frame(it, time, wait) }))?.let { Custom(it) }
             }
         }
     }
@@ -300,7 +303,20 @@ object GpuEffects {
 
     private class Chain(val program: Int, val warp: Int, val style: Int, val alloc: (Int, Int, Int, Int) -> Tex,
                         val keep: (String, Int, Int) -> Pair<Tex, Boolean>, val programs: HashMap<String, Int>,
-                        val history: HashMap<Int, Held>) : FxHost {
+                        val history: HashMap<Int, Held>,
+                        val uploads: HashMap<String, Pair<Bitmap, Tex>>) : FxHost {
+        override fun image(picked: TextureLayers.Picked): Tex {
+            val old = uploads[picked.id]
+            if (old?.first === picked.bitmap) return old.second
+            old?.let { delete(it.second) }
+            val tex = create(picked.bitmap.width, picked.bitmap.height, G.GL_RGBA8, G.GL_UNSIGNED_BYTE)
+            G.glActiveTexture(G.GL_TEXTURE0)
+            G.glBindTexture(G.GL_TEXTURE_2D, tex.id)
+            GLUtils.texSubImage2D(G.GL_TEXTURE_2D, 0, 0, 0, picked.bitmap)
+            uploads[picked.id] = picked.bitmap to tex
+            return tex
+        }
+
         override fun previous(key: Int, input: Tex, time: Float): Pair<Tex, Float>? {
             fun copy(into: Tex) = into.also { draw(input.id, it, 0) }
             fun fresh() = create(input.w, input.h, G.GL_RGBA16F, G.GL_HALF_FLOAT)
@@ -596,7 +612,7 @@ object GpuEffects {
         val inputId = intArrayOf(0)
         val limit = IntArray(1).also { G.glGetIntegerv(G.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
         val make = { w: Int, h: Int, format: Int, type: Int -> create(w, h, format, type).also { owned.add(it); clear(it) } }
-        val chain = Chain(program, warpProgram, styleProgram, make, { _, w, h -> make(w, h, G.GL_RGBA16F, G.GL_HALF_FLOAT) to true }, extras, past)
+        val chain = Chain(program, warpProgram, styleProgram, make, { _, w, h -> make(w, h, G.GL_RGBA16F, G.GL_HALF_FLOAT) to true }, extras, past, images)
         try {
             inputId[0] = texture(source.width, source.height)
             GLUtils.texImage2D(G.GL_TEXTURE_2D, 0, source, 0)
@@ -651,6 +667,7 @@ object GpuEffects {
         private val usedMaps = HashSet<String>()
         private val programs = HashMap<String, Int>()
         private val history = HashMap<Int, Held>()
+        private val uploads = HashMap<String, Pair<Bitmap, Tex>>()
 
         private fun prepare() {
             if (program != 0) return
@@ -673,6 +690,7 @@ object GpuEffects {
             style = 0
             programs.clear()
             history.clear()
+            uploads.clear()
             maps.clear()
             usedMaps.clear()
             pool.clear()
@@ -708,7 +726,7 @@ object GpuEffects {
                 prepare()
                 val scale = width / layerWidth
                 val passes = EffectStackRunner.visualEffects(effects)
-                    .map { checkNotNull(parse(it, time, layerTime, scale, layerWidth, layerHeight)) }
+                    .map { checkNotNull(parse(it, time, layerTime, scale, layerWidth, layerHeight, false)) }
                 val keep = { key: String, w: Int, h: Int ->
                     usedMaps.add(key)
                     maps[key]?.let { it to false } ?: create(w, h, G.GL_RGBA16F, G.GL_HALF_FLOAT).also { maps[key] = it; clear(it) }.let { it to true }
@@ -720,7 +738,7 @@ object GpuEffects {
                     clear(tex)
                     tex
                 }
-                val chain = Chain(program, warp, style, alloc, keep, programs, history)
+                val chain = Chain(program, warp, style, alloc, keep, programs, history, uploads)
                 val first = chain.target(width, height, G.GL_RGBA8, G.GL_UNSIGNED_BYTE)
                 G.glViewport(0, 0, width, height)
                 drawSource()
