@@ -69,6 +69,14 @@ fun SettingsScreen(
                     Switch(checked = settings.loop, onCheckedChange = { settings.updateLoop(it) },
                         colors = SwitchDefaults.colors(checkedTrackColor = KColors.Accent, checkedThumbColor = Color.White))
                 }
+                Row(Modifier.fillMaxWidth().clickable { settings.updateAutoCloseMediaImport(!settings.autoCloseMediaImport) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Auto-close downloaded clips", color = Color.White, fontSize = 15.sp)
+                        Text("Close the media panel after a clip is added", color = Muted, fontSize = 12.sp)
+                    }
+                    Switch(checked = settings.autoCloseMediaImport, onCheckedChange = { settings.updateAutoCloseMediaImport(it) },
+                        colors = SwitchDefaults.colors(checkedTrackColor = KColors.Accent, checkedThumbColor = Color.White))
+                }
             }
             Section("Export") {
                 val choices = listOf("Full" to 1f, "Balanced" to 0.67f, "Fast" to 0.5f)
