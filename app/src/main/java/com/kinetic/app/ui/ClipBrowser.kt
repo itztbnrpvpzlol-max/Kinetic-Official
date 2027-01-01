@@ -106,7 +106,8 @@ internal fun ClipBrowser(
     onDismiss: () -> Unit,
     title: String = "Anime & movie clips",
     sites: List<ClipSite> = clipSites,
-    initial: ClipSite? = null
+    initial: ClipSite? = null,
+    onAutoClose: () -> Unit = onDismiss
 ) {
     val context = LocalContext.current
     var site by remember { mutableStateOf(initial) }
@@ -118,7 +119,7 @@ internal fun ClipBrowser(
     LaunchedEffect(downloader.completed, busy) {
         if (ClipPrefs.autoClose && downloader.completed > startCount && !busy) {
             delay(1200)
-            onDismiss()
+            onAutoClose()
         }
     }
     DisposableEffect(Unit) { onDispose { downloader.abortAllBlobs() } }

@@ -38,6 +38,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import com.kinetic.app.data.ClipDownloader
+import com.kinetic.app.data.ClipPrefs
 import com.kinetic.app.data.MediaLoader
 import com.kinetic.app.model.LayerType
 import kotlinx.coroutines.Dispatchers
@@ -74,6 +75,7 @@ fun MediaImportSheet(
     var hasPermission by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { ClipPrefs.load(context) }
     var showClips by remember { mutableStateOf(false) }
     var audioSource by remember { mutableIntStateOf(0) }
     var soundSite by remember { mutableStateOf<ClipSite?>(null) }
@@ -230,7 +232,11 @@ fun MediaImportSheet(
                             scope.launch {
                                 try {
                                     onImport(item, trim.start, trim.endInclusive)
-                                    onDismiss()
+                                    if (ClipPrefs.autoClose) onDismiss() else {
+                                        player.pause()
+                                        playingAudio = null
+                                        selected = null
+                                    }
                                 } finally { isImporting = false }
                             }
                         }
@@ -406,8 +412,8 @@ fun MediaImportSheet(
             }
         }
     }
-    if (showClips) ClipBrowser(downloader, { showClips = false })
-    soundSite?.let { ClipBrowser(downloader, { soundSite = null }, "Audio online", soundSites, it) }
+    if (showClips) ClipBrowser(downloader, { showClips = false }, onAutoClose = onDismiss)
+    soundSite?.let { ClipBrowser(downloader, { soundSite = null }, "Audio online", soundSites, it, onDismiss) }
 }
 
 @Composable
