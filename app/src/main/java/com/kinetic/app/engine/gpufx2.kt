@@ -17,7 +17,7 @@ internal object GpuFx2 {
         val v = p.v
         val scale = p.scale
         return when (id) {
-            "ec.time.pixelmotionblur" -> same
+            "ec.time.pixelmotionblur" -> GpuFx3.motion(p)
             "ec.obsolete.gaussianlegacy" -> {
                 val s = max(v("blurriness"), 0f) * 0.5f * scale
                 val dims = v("blurDimensions").roundToInt()

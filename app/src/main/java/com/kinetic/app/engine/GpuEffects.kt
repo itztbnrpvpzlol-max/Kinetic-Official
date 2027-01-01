@@ -44,7 +44,13 @@ object GpuEffects {
     private class Tiles(val across: Float, val down: Float) : Pass(0f)
     private class Custom(val op: FxOp) : Pass(op.pad)
 
+    internal class Held(var time: Float, var now: Tex) {
+        var before: Tex? = null
+        var gap = 0f
+    }
+
     private val extras = HashMap<String, Int>()
+    private val past = HashMap<Int, Held>()
 
     private const val GLOW_GAIN = 8f
     private const val TAU = 6.2831855f
@@ -293,7 +299,32 @@ object GpuEffects {
     }
 
     private class Chain(val program: Int, val warp: Int, val style: Int, val alloc: (Int, Int, Int, Int) -> Tex,
-                        val keep: (String, Int, Int) -> Pair<Tex, Boolean>, val programs: HashMap<String, Int>) : FxHost {
+                        val keep: (String, Int, Int) -> Pair<Tex, Boolean>, val programs: HashMap<String, Int>,
+                        val history: HashMap<Int, Held>) : FxHost {
+        override fun previous(key: Int, input: Tex, time: Float): Pair<Tex, Float>? {
+            fun copy(into: Tex) = into.also { draw(input.id, it, 0) }
+            fun fresh() = create(input.w, input.h, G.GL_RGBA16F, G.GL_HALF_FLOAT)
+            var held = history[key]
+            if (held != null && (held.now.w != input.w || held.now.h != input.h)) {
+                delete(held.now)
+                held.before?.let { delete(it) }
+                held = null
+            }
+            if (held == null) {
+                history[key] = Held(time, copy(fresh()))
+                return null
+            }
+            if (abs(time - held.time) > 1e-4f) {
+                val spare = held.before ?: fresh()
+                held.before = held.now
+                held.now = copy(spare)
+                held.gap = time - held.time
+                held.time = time
+            } else copy(held.now)
+            val before = held.before ?: return null
+            return if (held.gap > 0f && held.gap <= 0.25f) before to held.gap else null
+        }
+
         override fun shade(body: String, w: Int, h: Int, u: FloatArray, s: IntArray, vararg t: Tex): Tex {
             val id = programs.getOrPut(body) { link(body) }
             val dst = target(w, h)
@@ -565,7 +596,7 @@ object GpuEffects {
         val inputId = intArrayOf(0)
         val limit = IntArray(1).also { G.glGetIntegerv(G.GL_MAX_TEXTURE_SIZE, it, 0) }[0]
         val make = { w: Int, h: Int, format: Int, type: Int -> create(w, h, format, type).also { owned.add(it); clear(it) } }
-        val chain = Chain(program, warpProgram, styleProgram, make, { _, w, h -> make(w, h, G.GL_RGBA16F, G.GL_HALF_FLOAT) to true }, extras)
+        val chain = Chain(program, warpProgram, styleProgram, make, { _, w, h -> make(w, h, G.GL_RGBA16F, G.GL_HALF_FLOAT) to true }, extras, past)
         try {
             inputId[0] = texture(source.width, source.height)
             GLUtils.texImage2D(G.GL_TEXTURE_2D, 0, source, 0)
@@ -619,6 +650,7 @@ object GpuEffects {
         private val maps = HashMap<String, Tex>()
         private val usedMaps = HashSet<String>()
         private val programs = HashMap<String, Int>()
+        private val history = HashMap<Int, Held>()
 
         private fun prepare() {
             if (program != 0) return
@@ -640,6 +672,7 @@ object GpuEffects {
             warp = 0
             style = 0
             programs.clear()
+            history.clear()
             maps.clear()
             usedMaps.clear()
             pool.clear()
@@ -687,7 +720,7 @@ object GpuEffects {
                     clear(tex)
                     tex
                 }
-                val chain = Chain(program, warp, style, alloc, keep, programs)
+                val chain = Chain(program, warp, style, alloc, keep, programs, history)
                 val first = chain.target(width, height, G.GL_RGBA8, G.GL_UNSIGNED_BYTE)
                 G.glViewport(0, 0, width, height)
                 drawSource()

@@ -12,6 +12,7 @@ internal interface FxHost {
     fun blur(input: GpuEffects.Tex, sx: Float, sy: Float, repeat: Boolean): GpuEffects.Tex
     fun boxed(input: GpuEffects.Tex, radius: Float, x: Boolean, y: Boolean, repeat: Boolean): GpuEffects.Tex
     fun fit(input: GpuEffects.Tex, w: Int, h: Int): GpuEffects.Tex
+    fun previous(key: Int, input: GpuEffects.Tex, time: Float): Pair<GpuEffects.Tex, Float>?
 }
 
 internal class FxOp(val pad: Float, val run: FxHost.(GpuEffects.Tex, Int) -> GpuEffects.Tex)
@@ -50,7 +51,9 @@ internal object GpuFx {
         val v = p.v
         val scale = p.scale
         return when (id) {
-            "ec.blur.camerashakedeblur", "ec.noise.matchgrain", "ec.stylize.texturize" -> same
+            "ec.blur.camerashakedeblur" -> GpuFx3.deblur(p)
+            "ec.stylize.texturize" -> GpuFx3.texturize(p)
+            "ec.noise.matchgrain" -> grainAdd(p, if (v("viewingMode").roundToInt() == 0) 0 else 2)
             "ec.blur.bilateral" -> {
                 val r = v("radius") * scale
                 if (r < 0.5f) same else simple(EDGE, f(r, v("threshold") / 100f, 0f, num(!flag(v("colorize")))))
@@ -121,7 +124,7 @@ internal object GpuFx {
                 }
             }
             "ec.noise.removegrain" -> grainRemove(p)
-            "ec.noise.addgrain" -> grainAdd(p)
+            "ec.noise.addgrain" -> grainAdd(p, v("viewingMode").roundToInt())
             "ec.noise.noise" -> {
                 val amount = v("amount") / 100f
                 if (amount == 0f) same else simple(NOISE, f(amount, num(flag(v("color"))), num(flag(v("clip"))), 0f),
@@ -367,7 +370,7 @@ internal object GpuFx {
         }
     }
 
-    private fun grainAdd(p: FxIn): FxOp {
+    private fun grainAdd(p: FxIn, view: Int): FxOp {
         val v = p.v
         val preset = v("preset").roundToInt()
         val k = when (preset) {
@@ -378,7 +381,6 @@ internal object GpuFx {
             5 -> floatArrayOf(1.6f, 1.4f, 0.3f, 1f)
             else -> floatArrayOf(1f, 1f, 0f, 1f)
         }
-        val view = v("viewingMode").roundToInt()
         val intensity = v("tweaking/intensity") * k[0]
         if (intensity <= 0f && view != 1) return same
         val mono = flag(v("color/monochromatic")) || preset == 5
