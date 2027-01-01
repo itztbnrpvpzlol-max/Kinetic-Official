@@ -36,7 +36,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path as AndroidPath
 
-private val maskTools = listOf("Select", "Pen", "Rect", "Ellipse", "Star", "Roto Brush")
+private val maskTools = listOf("Roto Brush", "Select", "Pen", "Rect", "Ellipse", "Star")
 
 @Composable
 fun MaskingPanel(

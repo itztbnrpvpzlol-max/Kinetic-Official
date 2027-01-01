@@ -800,6 +800,7 @@ private fun EditingDock(
         !hasSelection -> emptyList()
         textSelected -> listOf(
             "Properties" to IconKind.SLIDERS,
+            "Masking" to IconKind.MASK,
             "Edit" to IconKind.EDIT,
             "Animate" to IconKind.MOTION,
             "Effects" to IconKind.EFFECTS
@@ -807,6 +808,7 @@ private fun EditingDock(
         particlesSelected -> listOf(
             "Particles" to IconKind.LAYERS,
             "Properties" to IconKind.SLIDERS,
+            "Masking" to IconKind.MASK,
             "Effects" to IconKind.EFFECTS,
             "Blending" to IconKind.BLEND
         )
@@ -816,6 +818,7 @@ private fun EditingDock(
         )
         else -> listOf(
             "Properties" to IconKind.SLIDERS,
+            "Masking" to IconKind.MASK,
             "Speed" to IconKind.STOPWATCH,
             "Volume" to IconKind.VOLUME,
             "Effects" to IconKind.EFFECTS,
