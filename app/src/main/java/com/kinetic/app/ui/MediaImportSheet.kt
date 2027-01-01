@@ -75,6 +75,8 @@ fun MediaImportSheet(
     var isImporting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var showClips by remember { mutableStateOf(false) }
+    var audioSource by remember { mutableIntStateOf(0) }
+    var soundSite by remember { mutableStateOf<ClipSite?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -210,10 +212,12 @@ fun MediaImportSheet(
                 ImportIconButton(IconKind.MUSIC, "Audio", { tab = 1 },
                     selected = tab == 1, buttonSize = 38.dp)
                 ImportIconButton(IconKind.LIBRARY, "All media", {
+                    audioSource = 0
                     folderMode = false
                     folder = null
                 }, selected = !folderMode && folder == null, buttonSize = 38.dp)
                 ImportIconButton(IconKind.FOLDER, "Folders", {
+                    audioSource = 0
                     folderMode = !folderMode
                     folder = null
                 }, selected = folderMode, buttonSize = 38.dp)
@@ -236,6 +240,24 @@ fun MediaImportSheet(
                 )
             }
 
+            if (tab == 1) {
+                Row(
+                    Modifier.fillMaxWidth().background(KColors.Surface).padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("Device audio", "Audio online").forEachIndexed { index, label ->
+                        ImportTab(label, audioSource == index) {
+                            audioSource = index
+                            folderMode = false
+                            folder = null
+                            selected = null
+                            player.pause()
+                            playingAudio = null
+                        }
+                    }
+                }
+            }
+
             if (folderMode) {
                 androidx.compose.foundation.lazy.LazyRow(
                     Modifier.fillMaxWidth().background(KColors.Surface2).padding(vertical = 8.dp),
@@ -250,7 +272,17 @@ fun MediaImportSheet(
                 }
             }
 
-            if (!hasPermission) {
+            if (tab == 1 && audioSource == 1) {
+                androidx.compose.foundation.lazy.LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(soundSites.size) { index ->
+                        SiteRow(soundSites[index], IconKind.WAVEFORM) { soundSite = soundSites[index] }
+                    }
+                }
+            } else if (!hasPermission) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("Allow media access to browse files", color = KColors.Muted,
                         modifier = Modifier.clickable {
@@ -374,7 +406,8 @@ fun MediaImportSheet(
             }
         }
     }
-    if (showClips) ClipBrowser(downloader) { showClips = false }
+    if (showClips) ClipBrowser(downloader, { showClips = false })
+    soundSite?.let { ClipBrowser(downloader, { soundSite = null }, "Audio online", soundSites, it) }
 }
 
 @Composable

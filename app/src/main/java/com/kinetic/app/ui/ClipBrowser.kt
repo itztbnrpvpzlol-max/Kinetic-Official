@@ -36,12 +36,19 @@ import com.kinetic.app.data.ClipDownloader
 import com.kinetic.app.data.ClipPrefs
 import kotlinx.coroutines.delay
 
-private data class ClipSite(val name: String, val url: String, val note: String)
+internal data class ClipSite(val name: String, val url: String, val note: String)
 
-private val clipSites = listOf(
+internal val clipSites = listOf(
     ClipSite("animeclips.online", "https://animeclips.online/clips/", "Pre-cut 1080p anime scenes, original frame rate, no logos"),
     ClipSite("Tsukyio", "https://tsukyio.com/", "Raw clips, precuts, flow clips, vocals and SFX"),
     ClipSite("Suits Scenepacks", "https://suitstmscenepacks.com/", "4K and 1080p anime, movie and series scene packs")
+)
+
+internal val soundSites = listOf(
+    ClipSite("Tsukyio", "https://tsukyio.com/", "Anime SFX and vocals for editors, ad-free"),
+    ClipSite("L4PACKS", "https://l4packs.com/", "Character voice lines and SFX"),
+    ClipSite("Uppbeat", "https://uppbeat.io/sfx/category/anime", "Anime combat, voices and whooshes, credit required on free plan"),
+    ClipSite("ZapSplat", "https://www.zapsplat.com/sound-effect-category/anime/", "Normal and anime SFX, free account needed")
 )
 
 private const val CLIP_SCRIPT = """
@@ -92,9 +99,15 @@ private class ClipBridge(private val downloader: ClipDownloader, private val vie
 
 @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
 @Composable
-fun ClipBrowser(downloader: ClipDownloader, onDismiss: () -> Unit) {
+internal fun ClipBrowser(
+    downloader: ClipDownloader,
+    onDismiss: () -> Unit,
+    title: String = "Anime clips",
+    sites: List<ClipSite> = clipSites,
+    initial: ClipSite? = null
+) {
     val context = LocalContext.current
-    var site by remember { mutableStateOf<ClipSite?>(null) }
+    var site by remember { mutableStateOf(initial) }
     var web by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableStateOf(false) }
     val startCount = remember { downloader.completed }
@@ -110,7 +123,7 @@ fun ClipBrowser(downloader: ClipDownloader, onDismiss: () -> Unit) {
     fun back() {
         val view = web
         if (site != null && view != null && view.canGoBack()) view.goBack()
-        else if (site != null) { downloader.abortAllBlobs(); site = null; web = null; loading = false }
+        else if (site != null && initial == null) { downloader.abortAllBlobs(); site = null; web = null; loading = false }
         else onDismiss()
     }
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -122,15 +135,15 @@ fun ClipBrowser(downloader: ClipDownloader, onDismiss: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 ClipButton(IconKind.CLOSE, onDismiss)
-                if (site != null) ClipButton(IconKind.PREV) { back() }
-                Text(site?.name ?: "Anime clips", color = KColors.Text, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                if (site != null && initial == null) ClipButton(IconKind.PREV) { back() }
+                Text(site?.name ?: title, color = KColors.Text, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
                 Text("Auto close", color = KColors.Muted, fontSize = 11.sp)
                 Switch(
                     checked = ClipPrefs.autoClose,
                     onCheckedChange = { ClipPrefs.update(context, it) },
                     colors = SwitchDefaults.colors(checkedTrackColor = KColors.Accent, checkedThumbColor = Color.White)
                 )
-                if (site != null) ClipButton(IconKind.CLIPS) { downloader.abortAllBlobs(); site = null; web = null; loading = false }
+                if (site != null && initial == null) ClipButton(IconKind.LIBRARY) { downloader.abortAllBlobs(); site = null; web = null; loading = false }
             }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = KColors.Accent, trackColor = KColors.Surface2)
             Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -141,22 +154,8 @@ fun ClipBrowser(downloader: ClipDownloader, onDismiss: () -> Unit) {
                         contentPadding = PaddingValues(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(clipSites) { entry ->
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(KColors.Surface2)
-                                    .clickable { site = entry }.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(KColors.Bg), contentAlignment = Alignment.Center) {
-                                    KIcon(IconKind.CLIPS, KColors.Accent, Modifier.size(22.dp))
-                                }
-                                Column(Modifier.weight(1f)) {
-                                    Text(entry.name, color = KColors.Text, fontSize = 14.sp)
-                                    Text(entry.note, color = KColors.Dim, fontSize = 11.sp)
-                                }
-                                KIcon(IconKind.NEXT, KColors.Muted, Modifier.size(18.dp))
-                            }
+                        items(sites) { entry ->
+                            SiteRow(entry, if (sites === soundSites) IconKind.WAVEFORM else IconKind.CLIPS) { site = entry }
                         }
                     }
                 } else {
@@ -255,5 +254,24 @@ private fun ClipButton(icon: IconKind, onClick: () -> Unit) {
     Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(KColors.Surface2)
         .border(1.dp, KColors.Line, RoundedCornerShape(10.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         KIcon(icon, KColors.Text, Modifier.size(20.dp))
+    }
+}
+
+@Composable
+internal fun SiteRow(entry: ClipSite, icon: IconKind, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(KColors.Surface2)
+            .clickable(onClick = onClick).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(KColors.Bg), contentAlignment = Alignment.Center) {
+            KIcon(icon, KColors.Accent, Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(entry.name, color = KColors.Text, fontSize = 14.sp)
+            Text(entry.note, color = KColors.Dim, fontSize = 11.sp)
+        }
+        KIcon(IconKind.NEXT, KColors.Muted, Modifier.size(18.dp))
     }
 }
