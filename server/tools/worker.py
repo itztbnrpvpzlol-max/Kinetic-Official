@@ -188,7 +188,7 @@ else:
         for frame_path in sorted(glob.glob(f"{frame_dir}/*.png")):
             with Image.open(frame_path) as frame:
                 processed = run(frame.convert("RGB"))
-            processed.save(frame_path, format="PNG", compress_level=1)
+            processed.save(frame_path, format="PNG", compress_level=3)
 
         ffmpeg(
             "-framerate",
