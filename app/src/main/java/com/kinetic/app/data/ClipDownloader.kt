@@ -31,7 +31,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import java.util.zip.ZipInputStream
+import java.util.zip.ZipFile
 
 class ClipJob(val id: String, name: String) {
     var name by mutableStateOf(name)
@@ -181,16 +181,24 @@ class ClipDownloader(private val context: Context, private val scope: CoroutineS
             job.progress = -1f
             ClipPrefs.load(context)
             var zipped = false
+            var skipped = 0
+            var badSize = -1L
             val saved = withContext(Dispatchers.IO) {
                 val extension = extensionFor(file, job.name, mime)
-                if (extension == "zip") { zipped = true; unzip(file) }
+                if (extension == "zip") {
+                    zipped = true
+                    val unpacked = unzip(file)
+                    skipped = unpacked.skipped
+                    badSize = unpacked.firstBadSize
+                    unpacked.clips
+                }
                 else {
                     if (extension.isEmpty()) error("Not a media file")
                     val base = if (job.name.lowercase().endsWith(".$extension")) job.name else job.name + "." + extension
                     listOf(save(file, base, extension))
                 }
             }
-            if (saved.isEmpty()) error("No media in this zip")
+            if (saved.isEmpty()) error(if (skipped > 0) "$skipped unreadable (${badSize / 1024} KB)" else "No media in this zip")
             completed++
             if (zipped && !ClipPrefs.addZips) {
                 job.status = "${saved.size} clips saved to library"
@@ -214,6 +222,10 @@ class ClipDownloader(private val context: Context, private val scope: CoroutineS
                 if (added == 0) error("Import failed")
                 job.status = if (added < saved.size) "$added of ${saved.size} added" else if (added == 1) "Added to timeline" else "$added clips added"
             }
+            if (skipped > 0) {
+                job.status = job.status + ", $skipped skipped"
+                job.failed = true
+            }
             job.progress = 1f
             job.active = false
         } catch (cancel: CancellationException) {
@@ -223,22 +235,29 @@ class ClipDownloader(private val context: Context, private val scope: CoroutineS
         } finally { file.delete() }
     }
 
-    private fun unzip(zip: File): List<ImportMediaEntry> {
+    private class Unpacked(val clips: List<ImportMediaEntry>, val skipped: Int, val firstBadSize: Long)
+
+    private fun unzip(zip: File): Unpacked {
         val found = mutableListOf<ImportMediaEntry>()
-        ZipInputStream(zip.inputStream().buffered()).use { input ->
-            while (true) {
-                val entry = input.nextEntry ?: break
+        var skipped = 0
+        var firstBadSize = -1L
+        val archive = runCatching { ZipFile(zip) }.getOrElse { error("Zip is incomplete, download again") }
+        archive.use { opened ->
+            for (entry in opened.entries()) {
                 val name = clean(entry.name)
                 val extension = name.substringAfterLast('.', "").lowercase()
-                if (entry.isDirectory || entry.name.startsWith("__MACOSX") || extension !in videoTypes.keys + audioTypes.keys + imageTypes.keys) continue
+                if (entry.isDirectory || entry.name.startsWith("__MACOSX") || name.startsWith("._") || extension !in videoTypes.keys + audioTypes.keys + imageTypes.keys) continue
                 val part = tempFile()
                 try {
-                    part.outputStream().use { input.copyTo(it) }
+                    opened.getInputStream(entry).use { input -> part.outputStream().use { input.copyTo(it) } }
                     found.add(save(part, name, extension))
+                } catch (error: Exception) {
+                    if (skipped == 0) firstBadSize = part.length()
+                    skipped++
                 } finally { part.delete() }
             }
         }
-        return found
+        return Unpacked(found, skipped, firstBadSize)
     }
 
     private fun save(source: File, name: String, extension: String): ImportMediaEntry {
