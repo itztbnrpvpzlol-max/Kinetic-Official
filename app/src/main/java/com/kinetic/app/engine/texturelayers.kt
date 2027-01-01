@@ -8,6 +8,7 @@ import android.net.Uri
 import com.kinetic.app.model.EffectInstance
 import com.kinetic.app.model.Layer
 import com.kinetic.app.model.LayerType
+import com.kinetic.app.model.sourceTimeAt
 import com.kinetic.app.ui.LayerRaster
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
