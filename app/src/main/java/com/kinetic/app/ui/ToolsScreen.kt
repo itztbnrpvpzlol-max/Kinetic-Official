@@ -118,7 +118,7 @@ internal fun ToolsScreen(onDetail: (Boolean) -> Unit) {
                 Text("%d:%02d elapsed".format(seconds / 60, seconds % 60), color = ToolMuted, fontSize = 13.sp)
                 Text("Keep this screen open.", color = ToolMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                 Spacer(Modifier.height(32.dp))
-                WideButton("Stop waiting", ToolCard, Color.White) { job?.cancel(); job = null }
+                WideButton("Cancel processing", ToolCard, Color.White) { job?.cancel(); job = null }
             }
             done != null -> {
                 Box(Modifier.fillMaxWidth().height(380.dp).clip(RoundedCornerShape(18.dp)).background(ToolCard), contentAlignment = Alignment.Center) {
