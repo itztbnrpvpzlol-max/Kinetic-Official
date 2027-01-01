@@ -42,21 +42,38 @@ object ToolsApi {
             json()
         }
         val id = job.getString("id")
-        while (true) {
-            kotlinx.coroutines.delay(3000)
-            val state = try { open(context, "/v1/tools/jobs/$id").json() }
-                catch (e: java.io.IOException) { status("Reconnecting\u2026"); continue }
-            when (state.getString("status")) {
-                "done" -> break
-                "failed" -> error(state.optString("error", "Processing failed."))
-                "queued" -> status("Waiting in line\u2026")
-                else -> status("Processing on the server\u2026")
+        try {
+            while (true) {
+                kotlinx.coroutines.delay(3000)
+                val state = try { open(context, "/v1/tools/jobs/$id").json() }
+                    catch (e: java.io.IOException) { status("Reconnecting\\u2026"); continue }
+                when (state.getString("status")) {
+                    "done" -> break
+                    "failed" -> error(state.optString("error", "Processing failed."))
+                    "cancelled", "cancelling" -> error("Processing cancelled.")
+                    "queued" -> status("Waiting in line\\u2026")
+                    else -> status("Processing on the server\\u2026")
+                }
+            }
+            status("Downloading\\u2026")
+            val file = File(context.cacheDir, "exports/$id.${job.getString("ext")}").apply { parentFile?.mkdirs() }
+            open(context, "/v1/tools/jobs/$id/result").inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
+            return file
+        } finally {
+            // CancellationException is delivered when the user taps Stop waiting.
+            // Run DELETE even while the calling coroutine is being cancelled.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                runCatching {
+                    open(context, "/v1/tools/jobs/$id").apply {
+                        requestMethod = "DELETE"
+                        connectTimeout = 5000
+                        readTimeout = 5000
+                        responseCode
+                        disconnect()
+                    }
+                }
             }
         }
-        status("Downloading\u2026")
-        val file = File(context.cacheDir, "exports/$id.${job.getString("ext")}").apply { parentFile?.mkdirs() }
-        open(context, "/v1/tools/jobs/$id/result").inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
-        return file
     }
 
 }
