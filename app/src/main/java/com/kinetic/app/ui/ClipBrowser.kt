@@ -117,7 +117,7 @@ internal fun ClipBrowser(
     val busy = downloader.jobs.any { it.active }
     LaunchedEffect(Unit) { ClipPrefs.load(context) }
     LaunchedEffect(downloader.completed, busy) {
-        if (ClipPrefs.autoClose && downloader.completed > startCount && !busy) {
+        if (ClipPrefs.autoClose && downloader.completed > startCount && !busy && downloader.jobs.none { it.failed }) {
             delay(1200)
             onAutoClose()
         }
@@ -140,15 +140,15 @@ internal fun ClipBrowser(
                 ClipButton(IconKind.CLOSE, onDismiss)
                 if (site != null && initial == null) ClipButton(IconKind.PREV) { back() }
                 Text(site?.name ?: title, color = KColors.Text, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                if (site == null) AutoCloseSwitch()
                 if (site != null && initial == null) ClipButton(IconKind.LIBRARY) { downloader.abortAllBlobs(); site = null; web = null; loading = false }
             }
-            if (site != null) {
-                Row(
-                    Modifier.fillMaxWidth().background(KColors.Surface).padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
-                ) { AutoCloseSwitch() }
+            Row(
+                Modifier.fillMaxWidth().background(KColors.Surface).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+            ) {
+                ClipSwitch("Add all from zip", ClipPrefs.addZips) { ClipPrefs.updateZips(context, it) }
+                ClipSwitch("Auto close", ClipPrefs.autoClose) { ClipPrefs.update(context, it) }
             }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = KColors.Accent, trackColor = KColors.Surface2)
             Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -259,12 +259,11 @@ internal fun ClipBrowser(
 }
 
 @Composable
-private fun AutoCloseSwitch() {
-    val context = LocalContext.current
-    Text("Auto close", color = KColors.Muted, fontSize = 11.sp)
+private fun ClipSwitch(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Text(label, color = KColors.Muted, fontSize = 11.sp)
     Switch(
-        checked = ClipPrefs.autoClose,
-        onCheckedChange = { ClipPrefs.update(context, it) },
+        checked = on,
+        onCheckedChange = onChange,
         colors = SwitchDefaults.colors(checkedTrackColor = KColors.Accent, checkedThumbColor = Color.White)
     )
 }

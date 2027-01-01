@@ -179,9 +179,11 @@ class ClipDownloader(private val context: Context, private val scope: CoroutineS
         try {
             job.status = "Saving"
             job.progress = -1f
+            ClipPrefs.load(context)
+            var zipped = false
             val saved = withContext(Dispatchers.IO) {
                 val extension = extensionFor(file, job.name, mime)
-                if (extension == "zip") unzip(file)
+                if (extension == "zip") { zipped = true; unzip(file) }
                 else {
                     if (extension.isEmpty()) error("Not a media file")
                     val base = if (job.name.lowercase().endsWith(".$extension")) job.name else job.name + "." + extension
@@ -190,15 +192,27 @@ class ClipDownloader(private val context: Context, private val scope: CoroutineS
             }
             if (saved.isEmpty()) error("No media in this zip")
             completed++
-            if (saved.size > 12) {
+            if (zipped && !ClipPrefs.addZips) {
                 job.status = "${saved.size} clips saved to library"
             } else {
-                job.status = "Importing"
+                var added = 0
                 importLock.withLock {
                     val add = importer ?: error("Editor closed")
-                    saved.forEach { add(it, 0f, it.duration) }
+                    saved.forEachIndexed { index, entry ->
+                        job.status = "Adding ${index + 1}/${saved.size}"
+                        job.progress = index.toFloat() / saved.size
+                        try {
+                            add(entry, 0f, entry.duration)
+                            added++
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (error: Exception) {
+                            job.failed = true
+                        }
+                    }
                 }
-                job.status = if (saved.size == 1) "Added to timeline" else "${saved.size} clips added"
+                if (added == 0) error("Import failed")
+                job.status = if (added < saved.size) "$added of ${saved.size} added" else if (added == 1) "Added to timeline" else "$added clips added"
             }
             job.progress = 1f
             job.active = false

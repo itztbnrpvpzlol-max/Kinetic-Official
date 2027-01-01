@@ -73,6 +73,7 @@ fun SettingsScreen(
             Section("Media import") {
                 val clipContext = androidx.compose.ui.platform.LocalContext.current
                 androidx.compose.runtime.LaunchedEffect(Unit) { com.kinetic.app.data.ClipPrefs.load(clipContext) }
+                Toggle("Add all clips from zips", com.kinetic.app.data.ClipPrefs.addZips) { com.kinetic.app.data.ClipPrefs.updateZips(clipContext, it) }
                 Toggle("Auto close after import", com.kinetic.app.data.ClipPrefs.autoClose) { com.kinetic.app.data.ClipPrefs.update(clipContext, it) }
             }
             Section("Export") {
