@@ -830,7 +830,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             val scale = minOf(COMP_W / w, COMP_H / h)
             layerWidth = w * scale; layerHeight = h * scale
         }
-        val layer = newLayer(type, name, insertionTime.coerceIn(0f, duration.coerceAtLeast(0f)), duration, layerWidth, layerHeight, uri,
+        val layer = newLayer(type, name, insertionTime.coerceAtLeast(0f), duration, layerWidth, layerHeight, uri,
             sourceLength ?: Float.POSITIVE_INFINITY).copy(srcOffset = if (type == LayerType.IMAGE) 0f else startOffset)
         addLayer(layer)
     }
