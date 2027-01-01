@@ -816,7 +816,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         select(audio.id)
     }
 
-    fun addMediaTrimmed(type: LayerType, name: String, uri: String, w: Int, h: Int, sourceLength: Float?, trimStart: Float, trimEnd: Float) {
+    fun addMediaTrimmed(type: LayerType, name: String, uri: String, w: Int, h: Int, sourceLength: Float?, trimStart: Float, trimEnd: Float, insertionTime: Float = time) {
         val startOffset = trimStart.coerceAtLeast(0f)
         val endOffset = trimEnd.coerceAtLeast(startOffset + 0.1f)
         val duration = (endOffset - startOffset).coerceAtLeast(0.1f)
@@ -830,7 +830,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             val scale = minOf(COMP_W / w, COMP_H / h)
             layerWidth = w * scale; layerHeight = h * scale
         }
-        val layer = newLayer(type, name, time, duration, layerWidth, layerHeight, uri,
+        val layer = newLayer(type, name, insertionTime.coerceIn(0f, duration.coerceAtLeast(0f)), duration, layerWidth, layerHeight, uri,
             sourceLength ?: Float.POSITIVE_INFINITY).copy(srcOffset = if (type == LayerType.IMAGE) 0f else startOffset)
         addLayer(layer)
     }
