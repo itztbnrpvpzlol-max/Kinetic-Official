@@ -842,8 +842,7 @@ private fun EditingDock(
                         val color = if (active == label) Color.White else if (label == "Extract audio") Color(0xFF438BFF) else KColors.Muted
                         DockItem(label, icon, color, active == label) { onSelect(label) }
                     }
-                    if (tools.isNotEmpty()) Box(Modifier.padding(horizontal = 7.dp).width(1.dp).height(34.dp).background(KColors.Dim))
-                    layerTools.forEach { (key, label, icon) ->
+                    if (!hasSelection) layerTools.forEach { (key, label, icon) ->
                         DockItem(label, icon, KColors.Muted, false) { onSelect(key) }
                     }
                 }
