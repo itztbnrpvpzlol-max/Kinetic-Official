@@ -41,12 +41,14 @@ internal data class ClipSite(val name: String, val url: String, val note: String
 internal val clipSites = listOf(
     ClipSite("animeclips.online", "https://animeclips.online/clips/", "Pre-cut 1080p anime scenes, original frame rate, no logos"),
     ClipSite("Tsukyio", "https://tsukyio.com/", "Raw clips, precuts, flow clips, vocals and SFX"),
-    ClipSite("Suits Scenepacks", "https://suitstmscenepacks.com/", "4K and 1080p anime, movie and series scene packs")
+    ClipSite("Suits Scenepacks", "https://suitstmscenepacks.com/", "4K and 1080p anime, movie and series scene packs"),
+    ClipSite("EditPacks", "https://editpacks.org/", "Anime, movie and show scene packs with previews"),
+    ClipSite("L4PACKS", "https://l4packs.com/movies", "Movie, series and anime scene packs up to 4K")
 )
 
 internal val soundSites = listOf(
     ClipSite("Tsukyio", "https://tsukyio.com/", "Anime SFX and vocals for editors, ad-free"),
-    ClipSite("L4PACKS", "https://l4packs.com/", "Character voice lines and SFX"),
+    ClipSite("L4PACKS", "https://l4packs.com/", "Over 1,000 edit SFX plus a few voice lines"),
     ClipSite("Uppbeat", "https://uppbeat.io/sfx/category/anime", "Anime combat, voices and whooshes, credit required on free plan"),
     ClipSite("ZapSplat", "https://www.zapsplat.com/sound-effect-category/anime/", "Normal and anime SFX, free account needed")
 )
@@ -102,7 +104,7 @@ private class ClipBridge(private val downloader: ClipDownloader, private val vie
 internal fun ClipBrowser(
     downloader: ClipDownloader,
     onDismiss: () -> Unit,
-    title: String = "Anime clips",
+    title: String = "Anime & movie clips",
     sites: List<ClipSite> = clipSites,
     initial: ClipSite? = null
 ) {
@@ -137,13 +139,15 @@ internal fun ClipBrowser(
                 ClipButton(IconKind.CLOSE, onDismiss)
                 if (site != null && initial == null) ClipButton(IconKind.PREV) { back() }
                 Text(site?.name ?: title, color = KColors.Text, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                Text("Auto close", color = KColors.Muted, fontSize = 11.sp)
-                Switch(
-                    checked = ClipPrefs.autoClose,
-                    onCheckedChange = { ClipPrefs.update(context, it) },
-                    colors = SwitchDefaults.colors(checkedTrackColor = KColors.Accent, checkedThumbColor = Color.White)
-                )
+                if (site == null) AutoCloseSwitch()
                 if (site != null && initial == null) ClipButton(IconKind.LIBRARY) { downloader.abortAllBlobs(); site = null; web = null; loading = false }
+            }
+            if (site != null) {
+                Row(
+                    Modifier.fillMaxWidth().background(KColors.Surface).padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                ) { AutoCloseSwitch() }
             }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = KColors.Accent, trackColor = KColors.Surface2)
             Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -164,6 +168,10 @@ internal fun ClipBrowser(
                             modifier = Modifier.fillMaxSize(),
                             factory = { viewContext ->
                                 WebView(viewContext).apply {
+                                    layoutParams = android.view.ViewGroup.LayoutParams(
+                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                    )
                                     setBackgroundColor(android.graphics.Color.BLACK)
                                     settings.javaScriptEnabled = true
                                     settings.domStorageEnabled = true
@@ -250,6 +258,17 @@ internal fun ClipBrowser(
 }
 
 @Composable
+private fun AutoCloseSwitch() {
+    val context = LocalContext.current
+    Text("Auto close", color = KColors.Muted, fontSize = 11.sp)
+    Switch(
+        checked = ClipPrefs.autoClose,
+        onCheckedChange = { ClipPrefs.update(context, it) },
+        colors = SwitchDefaults.colors(checkedTrackColor = KColors.Accent, checkedThumbColor = Color.White)
+    )
+}
+
+@Composable
 private fun ClipButton(icon: IconKind, onClick: () -> Unit) {
     Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(KColors.Surface2)
         .border(1.dp, KColors.Line, RoundedCornerShape(10.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
@@ -265,8 +284,8 @@ internal fun SiteRow(entry: ClipSite, icon: IconKind, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(KColors.Bg), contentAlignment = Alignment.Center) {
-            KIcon(icon, KColors.Accent, Modifier.size(22.dp))
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+            KIcon(icon, Color.Black, Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(entry.name, color = KColors.Text, fontSize = 14.sp)

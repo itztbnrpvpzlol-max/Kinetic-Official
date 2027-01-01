@@ -202,7 +202,7 @@ fun MediaImportSheet(
                 ImportIconButton(IconKind.CLOSE, "Cancel", onDismiss, buttonSize = 38.dp)
                 Text(if (tab == 0) "Media" else "Audio", color = KColors.Text, fontSize = 15.sp,
                     modifier = Modifier.weight(1f), maxLines = 1)
-                ImportIconButton(IconKind.CLIPS, "Anime clips", {
+                ImportIconButton(IconKind.CLIPS, "Anime and movie clips", {
                     player.pause()
                     playingAudio = null
                     showClips = true
