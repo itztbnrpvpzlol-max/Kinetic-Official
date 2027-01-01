@@ -140,6 +140,10 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
     var showImport by remember { mutableStateOf(false) }
+    var importStartTime by remember { mutableFloatStateOf(editor.time) }
+    val mediaImportPrefs = remember(ctx) { ctx.getSharedPreferences("kinetic_prefs", Context.MODE_PRIVATE) }
+    val autoCloseMediaImport = mediaImportPrefs.getBoolean("autoCloseMediaImport", false)
+    fun openMediaImport() { importStartTime = editor.time; showImport = true }
     var showAddWheel by remember { mutableStateOf(false) }
     var show3DMenu by remember { mutableStateOf(false) }
     var showCompSettings by remember { mutableStateOf(false) }
@@ -645,10 +649,10 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                         showShapePanel = activeLayer == null
                     }
                     "Layers" -> showLayers = true
-                    "Import" -> showImport = true
+                    "Import" -> openMediaImport()
                     "Open wheel" -> showAddWheel = true
                     "Close wheel" -> showAddWheel = false
-                    "Media" -> { showAddWheel = false; showImport = true }
+                    "Media" -> { showAddWheel = false; openMediaImport() }
                     "Layers" -> { showAddWheel = false; showLayers = true }
                     "3D" -> { showAddWheel = false; show3DMenu = true }
                 }
@@ -762,6 +766,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     if (showImport) {
         MediaImportSheet(
                 onDismiss = { showImport = false },
+                autoCloseAfterImport = autoCloseMediaImport,
                 onImport = { item, trimIn, trimOut ->
                     // Finish media inspection and audio decoder preparation before
                     // the clip is inserted into the timeline.
@@ -786,7 +791,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                         if (info.width > 0) info.width else item.width,
                         if (info.height > 0) info.height else item.height,
                         if (item.type == LayerType.IMAGE) null else item.duration,
-                        trimIn, trimOut)
+                        trimIn, trimOut, importStartTime)
                 }
         )
     }
