@@ -70,6 +70,11 @@ fun SettingsScreen(
                         colors = SwitchDefaults.colors(checkedTrackColor = KColors.Accent, checkedThumbColor = Color.White))
                 }
             }
+            Section("Anime clips") {
+                val clipContext = androidx.compose.ui.platform.LocalContext.current
+                androidx.compose.runtime.LaunchedEffect(Unit) { com.kinetic.app.data.ClipPrefs.load(clipContext) }
+                Toggle("Auto close after download", com.kinetic.app.data.ClipPrefs.autoClose) { com.kinetic.app.data.ClipPrefs.update(clipContext, it) }
+            }
             Section("Export") {
                 val choices = listOf("Full" to 1f, "Balanced" to 0.67f, "Fast" to 0.5f)
                 Dropdown("Effect quality", choices.firstOrNull { it.second == settings.exportEffectScale }?.first ?: "Balanced",

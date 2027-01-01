@@ -37,6 +37,7 @@ import androidx.core.content.ContextCompat
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
+import com.kinetic.app.data.ClipDownloader
 import com.kinetic.app.data.MediaLoader
 import com.kinetic.app.model.LayerType
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +56,7 @@ data class ImportMediaEntry(
 
 @Composable
 fun MediaImportSheet(
+    downloader: ClipDownloader,
     onDismiss: () -> Unit,
     onImport: suspend (ImportMediaEntry, Float, Float) -> Unit
 ) {
@@ -72,6 +74,7 @@ fun MediaImportSheet(
     var hasPermission by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var showClips by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -92,7 +95,7 @@ fun MediaImportSheet(
         if (!hasPermission) permissionLauncher.launch(required)
     }
 
-    LaunchedEffect(tab, hasPermission) {
+    LaunchedEffect(tab, hasPermission, downloader.completed) {
         if (!hasPermission) return@LaunchedEffect
         entries = withContext(Dispatchers.IO) {
             val resolver = context.contentResolver
@@ -197,6 +200,11 @@ fun MediaImportSheet(
                 ImportIconButton(IconKind.CLOSE, "Cancel", onDismiss, buttonSize = 38.dp)
                 Text(if (tab == 0) "Media" else "Audio", color = KColors.Text, fontSize = 15.sp,
                     modifier = Modifier.weight(1f), maxLines = 1)
+                ImportIconButton(IconKind.CLIPS, "Anime clips", {
+                    player.pause()
+                    playingAudio = null
+                    showClips = true
+                }, buttonSize = 38.dp)
                 ImportIconButton(IconKind.VIDEO, "Videos and images", { tab = 0 },
                     selected = tab == 0, buttonSize = 38.dp)
                 ImportIconButton(IconKind.MUSIC, "Audio", { tab = 1 },
@@ -366,6 +374,7 @@ fun MediaImportSheet(
             }
         }
     }
+    if (showClips) ClipBrowser(downloader) { showClips = false }
 }
 
 @Composable

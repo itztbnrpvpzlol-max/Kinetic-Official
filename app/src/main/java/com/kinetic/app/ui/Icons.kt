@@ -37,7 +37,7 @@ enum class IconKind {
     LOCK, UNLOCK, SETTINGS, EXPORT, IMPORT, DELETE, CUT, SPLIT, CROP, ROTATE, FLIP,
     COPY, DUPLICATE, TRIM_START, TRIM_END, BRING_TO_PLAYHEAD, BRING_TO_PLAYHEAD_LEFT, EXTEND_TO_PLAYHEAD, EXTEND_TO_PLAYHEAD_LEFT, MORE, ZOOM_IN, ZOOM_OUT, EFFECTS, FILTER, MASK, BLEND, WAVEFORM, SEARCH,
     BACK, FRAME_BACK, FRAME_FORWARD, SKIP_START, SKIP_END, CLOSE, CHECK, SHARE, FOLDER, HOME, MIC, MUTE, VOLUME, GRID, ALIGN, FIT,
-    FULLSCREEN, DOWNLOAD, UPLOAD, INFO, GRAPH, MOTION, MORE_V, PASTE, SOLID, CAMERA, VECTOR, EDIT, MOTION_BLUR, THREE_D, ALIGN_L, ALIGN_C, ALIGN_R, CLOCK
+    FULLSCREEN, DOWNLOAD, UPLOAD, INFO, GRAPH, MOTION, MORE_V, PASTE, SOLID, CAMERA, VECTOR, EDIT, MOTION_BLUR, THREE_D, ALIGN_L, ALIGN_C, ALIGN_R, CLOCK, CLIPS
 }
 
 private fun importedIcon(kind: IconKind): Int? = when (kind) {
@@ -264,6 +264,14 @@ private fun KIconCanvas(kind: IconKind, tint: Color, modifier: Modifier) {
                 line(pt(.84f,.16f),pt(.84f,.42f))
             }
             IconKind.UPLOAD -> { line(pt(.5f,.68f),pt(.5f,.14f)); drawPath(poly(false,pt(.28f,.36f),pt(.5f,.14f),pt(.72f,.36f)),tint,style=st); line(pt(.18f,.72f),pt(.18f,.88f)); line(pt(.18f,.88f),pt(.82f,.88f)); line(pt(.82f,.88f),pt(.82f,.72f)) }
+            IconKind.CLIPS -> {
+                drawPath(poly(false,pt(.52f,.38f),pt(.1f,.38f),pt(.1f,.86f),pt(.86f,.86f),pt(.86f,.58f)),tint,style=st)
+                drawPath(poly(true,pt(.1f,.38f),pt(.08f,.22f),pt(.52f,.12f),pt(.55f,.28f)),tint,style=st)
+                line(pt(.22f,.19f),pt(.32f,.33f))
+                line(pt(.38f,.15f),pt(.47f,.3f))
+                drawPath(poly(true,pt(.36f,.5f),pt(.56f,.62f),pt(.36f,.74f)),tint)
+                drawPath(poly(true,pt(.78f,.08f),pt(.83f,.25f),pt(.98f,.3f),pt(.83f,.35f),pt(.78f,.52f),pt(.73f,.35f),pt(.58f,.3f),pt(.73f,.25f)),tint)
+            }
             IconKind.IMPORT, IconKind.DOWNLOAD -> { line(pt(.5f,.14f),pt(.5f,.68f)); drawPath(poly(false,pt(.28f,.46f),pt(.5f,.68f),pt(.72f,.46f)),tint,style=st); line(pt(.18f,.72f),pt(.18f,.88f)); line(pt(.18f,.88f),pt(.82f,.88f)); line(pt(.82f,.88f),pt(.82f,.72f)) }
             IconKind.DELETE -> { rect(.24f,.28f,.52f,.62f,.04f); line(pt(.16f,.22f),pt(.84f,.22f)); line(pt(.38f,.12f),pt(.62f,.12f)); line(pt(.42f,.4f),pt(.42f,.78f)); line(pt(.58f,.4f),pt(.58f,.78f)) }
             IconKind.CUT -> { outlinedCircle(.28f,.25f,.13f); outlinedCircle(.28f,.75f,.13f); line(pt(.38f,.32f),pt(.84f,.82f)); line(pt(.38f,.68f),pt(.84f,.18f)) }

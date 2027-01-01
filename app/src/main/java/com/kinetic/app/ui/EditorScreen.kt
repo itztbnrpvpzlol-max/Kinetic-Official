@@ -75,6 +75,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -85,6 +86,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import android.os.SystemClock
+import com.kinetic.app.data.ClipDownloader
 import com.kinetic.app.engine.NativePlaybackEngine
 import com.kinetic.app.engine.KreEngine
 import com.kinetic.app.engine.EffectCatalog
@@ -759,20 +761,15 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
             }
         )
     }
-    if (showImport) {
-        MediaImportSheet(
-                onDismiss = { showImport = false },
-                onImport = { item, trimIn, trimOut ->
-                    // Finish media inspection and audio decoder preparation before
-                    // the clip is inserted into the timeline.
+    val clipScope = rememberCoroutineScope()
+    val clipDownloader = remember { ClipDownloader(ctx.applicationContext, clipScope) }
+    val importMedia: suspend (ImportMediaEntry, Float, Float) -> Unit = { item, trimIn, trimOut ->
                     runCatching {
                         ctx.contentResolver.takePersistableUriPermission(
                             item.uri,
                             android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
                         )
                     }
-                    // Copy provider-owned content into Kinetic's persistent workspace so
-                    // cloud project packages always carry the source media with them.
                     val stableUri = withContext(Dispatchers.IO) {
                         MediaLoader.cacheMedia(ctx, item.uri)
                     }
@@ -788,6 +785,12 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                         if (item.type == LayerType.IMAGE) null else item.duration,
                         trimIn, trimOut)
                 }
+    SideEffect { clipDownloader.importer = importMedia }
+    if (showImport) {
+        MediaImportSheet(
+                downloader = clipDownloader,
+                onDismiss = { showImport = false },
+                onImport = importMedia
         )
     }
     if (showLayers) {
