@@ -56,8 +56,7 @@ data class ImportMediaEntry(
 @Composable
 fun MediaImportSheet(
     onDismiss: () -> Unit,
-    onImport: suspend (ImportMediaEntry, Float, Float) -> Unit,
-    autoCloseAfterImport: Boolean = false
+    onImport: suspend (ImportMediaEntry, Float, Float) -> Unit
 ) {
     val context = LocalContext.current
     val player = remember { ExoPlayer.Builder(context).build() }
@@ -219,7 +218,7 @@ fun MediaImportSheet(
                             scope.launch {
                                 try {
                                     onImport(item, trim.start, trim.endInclusive)
-                                    if (autoCloseAfterImport) onDismiss()
+                                    onDismiss()
                                 } finally { isImporting = false }
                             }
                         }
