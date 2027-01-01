@@ -142,15 +142,11 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
     var showImport by remember { mutableStateOf(false) }
-    var showAddWheel by remember { mutableStateOf(false) }
-    var show3DMenu by remember { mutableStateOf(false) }
     var showCompSettings by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     var showRenderMenu by remember { mutableStateOf(false) }
     var editVectorId by remember { mutableStateOf<String?>(null) }
     val vecState = remember(editVectorId) { VectorEditState() }
-    var showLayers by remember { mutableStateOf(false) }
-    var customizingDock by remember { mutableStateOf(false) }
     var panelTab by remember { mutableIntStateOf(0) }
     var showPropertiesPanel by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Layer?>(null) }
@@ -169,27 +165,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     var maskTool by remember { mutableStateOf("Pen") }
     var rotoForeground by remember { mutableStateOf(true) }
     var showEffectsScreen by remember { mutableStateOf(false) }
-    val dockPrefs = remember(ctx) { ctx.getSharedPreferences("kinetic_layer_type_dock", Context.MODE_PRIVATE) }
-    val dockLayerTypes = listOf("Text", "Solid", "Adjustment", "Null", "Shape", "Vector")
-    var customDockItems by remember {
-        mutableStateOf(dockPrefs.getString("items", "")!!.split("|").filter { it in dockLayerTypes }.distinct())
-    }
-    fun saveCustomDock(items: List<String>) {
-        customDockItems = items.distinct().filter { it in dockLayerTypes }
-        dockPrefs.edit().putString("items", customDockItems.joinToString("|")).apply()
-    }
-    var dockRootStartX by remember { mutableFloatStateOf(0f) }
-    var dockRootStartY by remember { mutableFloatStateOf(0f) }
-    var dockRootWidth by remember { mutableFloatStateOf(0f) }
-    var dockRootHeight by remember { mutableFloatStateOf(0f) }
-    fun pinLayerTypeToDock(type: String, dropX: Float, dropY: Float) {
-        if (type !in dockLayerTypes || type in customDockItems) return
-        if (dropY < dockRootStartY || dropY > dockRootStartY + dockRootHeight) return
-        val usableWidth = (dockRootWidth - 58.dp.value * density).coerceAtLeast(1f)
-        val fraction = ((dropX - dockRootStartX) / usableWidth).coerceIn(0f, 1f)
-        val insertion = (fraction * (customDockItems.size + 1)).toInt().coerceIn(0, customDockItems.size)
-        saveCustomDock(customDockItems.toMutableList().also { it.add(insertion, type) })
-    }
+    var pendingShapes by remember { mutableStateOf(false) }
     fun closeVector() {
         val id = editVectorId
         if (id != null) {
@@ -206,7 +182,8 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
     LaunchedEffect(editor.selectedId) {
         if (editVectorId != null && editor.selectedId != editVectorId) closeVector()
         showToolPanel = false
-        showShapePanel = false
+        showShapePanel = pendingShapes && editor.selectedId == null
+        pendingShapes = false
         if (editor.selectedId == null) {
             showPropertiesPanel = false
             dockTool = "Select"
@@ -305,7 +282,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
 
     val cloudApi = remember { KineticAuthApi() }
     LaunchedEffect(editor, authToken) {
-        snapshotFlow { listOf(editor.projectLayers, editor.duration, editor.compSettings, editor.projectName, editor.beatMarkers) }
+        snapshotFlow { listOf(editor.projectLayers, editor.duration, editor.compSettings, editor.projectName, editor.beatMarkers, editor.beatNames) }
             .collectLatest {
                 delay(2500)
                 withContext(Dispatchers.IO) {
@@ -440,6 +417,8 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
         val windowMaxHeight = maxHeight
         val compactHeight = windowMaxHeight < 520.dp
         val maxPreviewHeight = (windowMaxHeight.value * if (compactHeight) 0.30f else 0.48f).coerceAtLeast(100f)
+        val panelHeight = (windowMaxHeight.value * 0.36f).coerceIn(210f, 320f)
+        val maskPanelHeight = (windowMaxHeight.value * 0.46f).coerceIn(280f, 420f)
         val adaptivePreviewHeight = previewHeight.coerceIn(100f, maxPreviewHeight)
         Column(Modifier.widthIn(max = 1440.dp).fillMaxSize().align(Alignment.Center)
             .statusBarsPadding().navigationBarsPadding()) {
@@ -467,7 +446,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 }
             }
         } else {
-            val visiblePreviewHeight = if (showPropertiesPanel || showToolPanel || showShapePanel || editVectorId != null) minOf(adaptivePreviewHeight, 150f) else adaptivePreviewHeight
+            val visiblePreviewHeight = if (showPropertiesPanel || showToolPanel || showShapePanel || editVectorId != null) minOf(adaptivePreviewHeight, (windowMaxHeight.value * 0.24f).coerceIn(130f, 190f)) else adaptivePreviewHeight
             Box(Modifier.fillMaxWidth().height(visiblePreviewHeight.dp)) {
                 PreviewStage(editor, previewView, editVectorId == null && !(showToolPanel && dockTool == "Masking"), Modifier.fillMaxSize()) {
                     PreviewCanvas(editor, Modifier.fillMaxSize(), editor.settings.previewQualityIndex, playback = playback)
@@ -500,8 +479,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 TimelinePane(editor, Modifier.fillMaxSize())
             }
-            val panelOpen = !compactHeight && (if (activeLayer != null) (editVectorId != null || showPropertiesPanel || showToolPanel) else showShapePanel)
-            if (panelOpen) Spacer(Modifier.fillMaxWidth().height((overlayH / density).dp))
+            Spacer(Modifier.fillMaxWidth().height((overlayH / density).dp))
 
         }
         }
@@ -518,11 +496,11 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 if (!compactHeight && vectorId != null) {
                     VectorEditPanel(
                         editor, vectorId, vecState, onClose = { closeVector() },
-                        modifier = Modifier.fillMaxWidth().height((windowMaxHeight.value * 0.33f).coerceIn(220f, 290f).dp)
+                        modifier = Modifier.fillMaxWidth().height(panelHeight.dp)
                     )
                 } else if (!compactHeight && (showPropertiesPanel || showToolPanel)) {
                     // Every dock tool shares the Properties panel shell and workspace footprint.
-                    val adaptivePanelHeight = if (dockTool == "Masking") (windowMaxHeight.value * 0.43f).coerceIn(280f, 390f) else (windowMaxHeight.value * 0.27f).coerceIn(180f, 228f)
+                    val adaptivePanelHeight = if (dockTool == "Masking") maskPanelHeight else panelHeight
                     if (showPropertiesPanel) {
                         EditPanel(editor, activeLayer, panelTab, { panelTab = it }, { showPropertiesPanel = false },
                             onRename = { renameTarget = activeLayer }, onParent = { parentPicker = true },
@@ -539,7 +517,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                     }
                 }
             } else if (showShapePanel && !compactHeight) {
-                val adaptivePanelHeight = (windowMaxHeight.value * 0.27f).coerceIn(180f, 228f)
+                val adaptivePanelHeight = panelHeight
                 ShapeLibraryPanel(
                     onClose = { showShapePanel = false },
                     onDraw = {
@@ -558,27 +536,14 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                     modifier = Modifier.fillMaxWidth().height(adaptivePanelHeight.dp)
                 )
             }
-            FloatingEditingDock(
+            val panelOpen = !compactHeight && (if (activeLayer != null) (editVectorId != null || showPropertiesPanel || showToolPanel) else showShapePanel)
+            if (!panelOpen) EditingDock(
                 dockTool,
                 activeLayer != null,
                 activeLayer?.type == LayerType.CAMERA,
                 activeLayer?.type == LayerType.TEXT,
-                showAddWheel,
                 particlesSelected = activeLayer?.type == LayerType.PARTICULAR,
-                customItems = customDockItems,
-                onCustomize = { customizingDock = true; showLayers = true },
-                onReorderCustom = { from, to ->
-                    if (from in customDockItems.indices && to in customDockItems.indices) {
-                        val reordered = customDockItems.toMutableList()
-                        val moved = reordered.removeAt(from)
-                        reordered.add(to, moved)
-                        saveCustomDock(reordered)
-                    }
-                },
-                onRemoveCustom = { index ->
-                    if (index in customDockItems.indices) saveCustomDock(customDockItems.toMutableList().also { it.removeAt(index) })
-                },
-                onDockBounds = { left, top, width, height -> dockRootStartX = left; dockRootStartY = top; dockRootWidth = width; dockRootHeight = height }
+                onAdd = { editor.playing = false; showImport = true }
             ) { tool ->
                 dockTool = tool
                 when (tool) {
@@ -644,15 +609,21 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                     "Shapes" -> {
                         showToolPanel = false
                         showPropertiesPanel = false
-                        showShapePanel = activeLayer == null
+                        dockTool = "Select"
+                        if (activeLayer != null) {
+                            pendingShapes = true
+                            editor.select(null)
+                        } else showShapePanel = true
                     }
-                    "Layers" -> showLayers = true
-                    "Import" -> showImport = true
-                    "Open wheel" -> showAddWheel = true
-                    "Close wheel" -> showAddWheel = false
-                    "Media" -> { showAddWheel = false; showImport = true }
-                    "Layers" -> { showAddWheel = false; showLayers = true }
-                    "3D" -> { showAddWheel = false; show3DMenu = true }
+                    "New vector" -> {
+                        showToolPanel = false
+                        showPropertiesPanel = false
+                        showShapePanel = false
+                        editor.playing = false
+                        editVectorId = editor.addVectorLayer()
+                        dockTool = "Masking"
+                    }
+                    "New camera" -> { dockTool = "Select"; showCameraDialog = true }
                 }
             }
             }
@@ -690,67 +661,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
         }
     }
 
-    if (showAddWheel) {
-        AddWheelDialog(
-            onDismiss = { showAddWheel = false },
-            onChoose = { choice ->
-                when (choice) {
-                    "Media" -> { showAddWheel = false; showImport = true }
-                    "Layers" -> { showAddWheel = false; showLayers = true }
-                    "3D" -> { showAddWheel = false; show3DMenu = true }
-                }
-            }
-        )
-    }
-    if (show3DMenu) {
-        Dialog(
-            onDismissRequest = { show3DMenu = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Box(
-                Modifier.fillMaxSize().clickable(
-                    indication = null,
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                ) { show3DMenu = false },
-                contentAlignment = Alignment.Center
-            ) {
-                AnimatedVisibility(visible = true, enter = fadeIn() + scaleIn(initialScale = 0.82f)) {
-                    Box(Modifier.size(284.dp), contentAlignment = Alignment.Center) {
-                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                            val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
-                            val radius = size.minDimension / 2f
-                            for (index in 0 until 6) {
-                                drawArc(
-                                    color = if (index % 2 == 0) KColors.Row else KColors.Surface,
-                                    startAngle = -120f + index * 60f,
-                                    sweepAngle = 60f,
-                                    useCenter = true
-                                )
-                            }
-                            drawCircle(KColors.Line, radius, center,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
-                            drawCircle(KColors.Surface, 43.dp.toPx(), center)
-                            drawCircle(KColors.Line, 43.dp.toPx(), center,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
-                        }
-                        AddLayerWheelButton("Camera", IconKind.CAMERA,
-                            Modifier.align(Alignment.CenterStart).offset(x = 25.dp)) {
-                            show3DMenu = false
-                            showCameraDialog = true
-                        }
-                        Box(
-                            Modifier.size(58.dp).clip(CircleShape)
-                                .background(androidx.compose.ui.graphics.Color(0xFFE53935))
-                                .clickable(onClick = { show3DMenu = false }),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            KIcon(IconKind.CLOSE, KColors.Text, Modifier.size(27.dp))
-                        }
-                    }
-                }
-            }
-        }
-    }
     if (showCameraDialog) {
         CameraSettingsDialog(
             onDismiss = { showCameraDialog = false },
@@ -792,68 +702,6 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 onDismiss = { showImport = false },
                 onImport = importMedia
         )
-    }
-    if (showLayers) {
-        Dialog(
-            onDismissRequest = { showLayers = false; customizingDock = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-        ) {
-            Box(
-                Modifier.fillMaxSize().clickable(
-                    indication = null,
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                ) { showLayers = false; customizingDock = false },
-                contentAlignment = Alignment.Center
-            ) {
-                AnimatedVisibility(visible = true, enter = fadeIn() + scaleIn(initialScale = 0.82f)) {
-                    Box(Modifier.size(284.dp), contentAlignment = Alignment.Center) {
-                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                            val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
-                            val radius = size.minDimension / 2f
-                            val colors = listOf(KColors.Row, KColors.Surface, KColors.Row, KColors.Surface, KColors.Row, KColors.Surface)
-                            colors.forEachIndexed { index, color ->
-                                drawArc(color, -120f + index * 60f, 60f, true)
-                            }
-                            drawCircle(KColors.Line, radius, center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
-                            drawCircle(KColors.Surface, 43.dp.toPx(), center)
-                            drawCircle(KColors.Line, 43.dp.toPx(), center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
-                        }
-                        AddLayerWheelButton("Text", IconKind.TEXT, Modifier.align(Alignment.TopCenter).offset(y = 23.dp), onPin = if (customizingDock) ({ x, y -> pinLayerTypeToDock("Text", x, y) }) else null) {
-                            if (!customizingDock) { showLayers = false; pendingTextTool = "Edit"; editor.addText() }
-                        }
-                        AddLayerWheelButton("Solid", IconKind.SOLID, Modifier.align(Alignment.TopEnd).offset(x = (-26).dp, y = 68.dp), onPin = if (customizingDock) ({ x, y -> pinLayerTypeToDock("Solid", x, y) }) else null) {
-                            if (!customizingDock) { showLayers = false; editor.addSolid() }
-                        }
-                        AddLayerWheelButton("Adjustment", IconKind.ADJ, Modifier.align(Alignment.BottomEnd).offset(x = (-26).dp, y = (-68).dp), onPin = if (customizingDock) ({ x, y -> pinLayerTypeToDock("Adjustment", x, y) }) else null) {
-                            if (!customizingDock) { showLayers = false; editor.addAdjustment() }
-                        }
-                        AddLayerWheelButton("Null", IconKind.NULL, Modifier.align(Alignment.BottomCenter).offset(y = (-23).dp), onPin = if (customizingDock) ({ x, y -> pinLayerTypeToDock("Null", x, y) }) else null) {
-                            if (!customizingDock) { showLayers = false; editor.addNull() }
-                        }
-                        AddLayerWheelButton("Shape", IconKind.SHAPES, Modifier.align(Alignment.BottomStart).offset(x = 26.dp, y = (-68).dp), onPin = if (customizingDock) ({ x, y -> pinLayerTypeToDock("Shape", x, y) }) else null) {
-                            if (!customizingDock) {
-                            showLayers = false
-                            showToolPanel = false
-                            showPropertiesPanel = false
-                            dockTool = "Select"
-                            showShapePanel = true
-                            }
-                        }
-                        AddLayerWheelButton("Vector", IconKind.VECTOR, Modifier.align(Alignment.TopStart).offset(x = 26.dp, y = 68.dp), onPin = if (customizingDock) ({ x, y -> pinLayerTypeToDock("Vector", x, y) }) else null) {
-                            if (!customizingDock) { showLayers = false; editVectorId = editor.addVectorLayer() }
-                        }
-                        Box(
-                            Modifier.size(58.dp).clip(CircleShape)
-                                .background(androidx.compose.ui.graphics.Color(0xFFE53935))
-                                .clickable(onClick = { showLayers = false; customizingDock = false }),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            KIcon(IconKind.CLOSE, KColors.Text, Modifier.size(27.dp))
-                        }
-                    }
-                }
-            }
-        }
     }
     if (showExport) {
         androidx.compose.ui.window.Dialog(
@@ -927,22 +775,15 @@ private fun TopBar(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FloatingEditingDock(
+private fun EditingDock(
     active: String,
     hasSelection: Boolean,
     cameraSelected: Boolean,
     textSelected: Boolean,
-    wheelOpen: Boolean,
-    customItems: List<String>,
-    onCustomize: () -> Unit,
-    onReorderCustom: (Int, Int) -> Unit,
-    onRemoveCustom: (Int) -> Unit,
-    onDockBounds: (Float, Float, Float, Float) -> Unit,
-    particlesSelected: Boolean = false,
+    particlesSelected: Boolean,
+    onAdd: () -> Unit,
     onSelect: (String) -> Unit
 ) {
-    // Creation shortcuts move into the radial + wheel. Contextual controls for
-    // an already-selected layer remain visible in the dock.
     val tools = when {
         !hasSelection -> emptyList()
         textSelected -> listOf(
@@ -970,348 +811,69 @@ private fun FloatingEditingDock(
             "Extract audio" to IconKind.EXTRACT
         )
     }
+    val layerTools = listOf(
+        Triple("Text", "Text", IconKind.TEXT),
+        Triple("Solid", "Solid", IconKind.SOLID),
+        Triple("Adjustment", "Adjustment", IconKind.ADJ),
+        Triple("Null", "Null", IconKind.NULL),
+        Triple("Shapes", "Shape", IconKind.SHAPES),
+        Triple("New vector", "Vector", IconKind.VECTOR),
+        Triple("New camera", "3D Camera", IconKind.CUBE)
+    )
     val shape = RoundedCornerShape(32.dp)
-    val density = LocalDensity.current.density
-    var dockOpen by rememberSaveable { mutableStateOf(false) }
-    var dockMounted by remember { mutableStateOf(dockOpen) }
-    val progress = remember { Animatable(if (dockOpen) 1f else 0f) }
-    val dockScope = rememberCoroutineScope()
-    LaunchedEffect(dockOpen) { if (!dockOpen) onDockBounds(0f, 0f, 0f, 0f) }
-    fun toggleDock() {
-        dockOpen = !dockOpen
-        val target = if (dockOpen) 1f else 0f
-        dockScope.launch {
-            if (dockOpen) dockMounted = true
-            progress.animateTo(target, spring(dampingRatio = 0.56f, stiffness = 340f))
-            if (!dockOpen) dockMounted = false
-        }
-    }
-    LaunchedEffect(hasSelection) { if (hasSelection != dockOpen) toggleDock() }
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
-            Modifier.widthIn(max = 720.dp).fillMaxWidth().height(64.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End
-        ) {
-        Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
-        if (dockMounted) {
-        Row(
-            Modifier.fillMaxWidth().height(64.dp)
-                .graphicsLayer {
-                    val p = progress.value.coerceIn(0f, 1f)
-                    translationX = (1f - p) * size.width
-                    alpha = p
-                }
-                .onGloballyPositioned { coordinates ->
-                    onDockBounds(coordinates.positionOnScreen().x, coordinates.positionOnScreen().y, coordinates.size.width.toFloat(), coordinates.size.height.toFloat())
-                }
+            Modifier.widthIn(max = 720.dp).fillMaxWidth().height(64.dp)
                 .clip(shape)
                 .background(KColors.Row)
                 .border(1.dp, KColors.Line, shape)
-                .padding(horizontal = 6.dp, vertical = 5.dp),
+                .padding(start = 6.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (tools.isNotEmpty()) {
+            key(hasSelection) {
                 Row(
-                    Modifier.weight(1f).fillMaxHeight()
-                        .horizontalScroll(rememberScrollState()),
+                    Modifier.weight(1f).fillMaxHeight().horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     tools.forEach { (label, icon) ->
-                        val selected = active == label
-                        Column(
-                            Modifier.padding(horizontal = 6.dp).width(50.dp).height(38.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (selected) KColors.Accent else Color.Transparent)
-                                .clickable { onSelect(label) }
-                                .padding(vertical = 3.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            val itemColor = if (selected) Color.White
-                                else if (label == "Extract audio") Color(0xFF438BFF)
-                                else KColors.Muted
-                            KIcon(icon, itemColor, Modifier.size(20.dp))
-                            Text(
-                                label,
-                                color = itemColor,
-                                fontSize = 8.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        val color = if (active == label) Color.White else if (label == "Extract audio") Color(0xFF438BFF) else KColors.Muted
+                        DockItem(label, icon, color, active == label) { onSelect(label) }
                     }
-                }
-                Box(
-                    Modifier.padding(horizontal = 7.dp)
-                        .width(1.dp).height(34.dp)
-                        .background(KColors.Line)
-                )
-            } else {
-                Row(
-                    Modifier.weight(1f).fillMaxHeight()
-                        .combinedClickable(onClick = {}, onLongClick = onCustomize)
-                        .horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    if (customItems.isEmpty()) {
-                        Text("click and hold to customize the dock", color = KColors.Muted,
-                            fontSize = 10.sp, maxLines = 1,
-                            modifier = Modifier.animateContentSize())
-                    } else {
-                        val customIcons = mapOf(
-                            "Text" to IconKind.TEXT, "Solid" to IconKind.SOLID,
-                            "Adjustment" to IconKind.ADJ, "Null" to IconKind.NULL,
-                            "Shape" to IconKind.SHAPES, "Vector" to IconKind.VECTOR
-                        )
-                        customItems.forEachIndexed { index, label ->
-                            key(label) {
-                            var dragX by remember(label) { mutableFloatStateOf(0f) }
-                            var dragY by remember(label) { mutableFloatStateOf(0f) }
-                            var dragging by remember(label) { mutableStateOf(false) }
-                            var appeared by remember(label) { mutableStateOf(false) }
-                            LaunchedEffect(Unit) { appeared = true }
-                            var holdingToDelete by remember(label) { mutableStateOf(false) }
-                            val itemShift = remember(label) { Animatable(0f) }
-                            var previousIndex by remember(label) { mutableIntStateOf(index) }
-                            LaunchedEffect(index) {
-                                if (previousIndex != index) {
-                                    val oldIndex = previousIndex
-                                    previousIndex = index
-                                    // The stable key(label) keeps this Animatable attached to
-                                    // the same shortcut as its index changes. Start at the old
-                                    // slot and spring into the new slot; do not reset it from a
-                                    // cancellation finally block during rapid consecutive moves.
-                                    itemShift.snapTo((oldIndex - index) * 62.dp.value * density)
-                                    itemShift.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = 380f))
-                                }
-                            }
-                            val scale by animateFloatAsState(if (dragging || holdingToDelete) 1.18f else if (!appeared) 0.72f else 1f, spring(dampingRatio = 0.58f, stiffness = 420f), label = "dockItemScale")
-                            val elevation by animateFloatAsState(if (dragging || holdingToDelete) 9f else 0f, spring(stiffness = 420f), label = "dockItemElevation")
-                            val iconColor by animateColorAsState(if (holdingToDelete) Color(0xFFFF5555) else KColors.Muted, tween(180), label = "dockItemDeleteColor")
-                            Column(
-                                Modifier.width(62.dp).fillMaxHeight()
-                                    .graphicsLayer {
-                                        scaleX = scale
-                                        scaleY = scale
-                                        translationX = dragX + itemShift.value
-                                        translationY = dragY
-                                        shadowElevation = elevation
-                                        alpha = if (dragging) 0.92f else if (!appeared) 0.6f else 1f
-                                    }
-                                    .pointerInput(label, customItems) {
-                                        awaitEachGesture {
-                                            val down = awaitFirstDown(requireUnconsumed = false)
-                                            val startedAt = SystemClock.uptimeMillis()
-                                            var moved = false
-                                            var removed = false
-                                            var totalDragX = 0f
-                                            try {
-                                                dragX = 0f
-                                                dragY = 0f
-                                                dragging = false
-                                                holdingToDelete = false
-                                                while (true) {
-                                                    val event = withTimeoutOrNull(60L) { awaitPointerEvent() }
-                                                    val heldFor = SystemClock.uptimeMillis() - startedAt
-                                                    if (event == null) {
-                                                        if (!moved && heldFor >= 500L) holdingToDelete = true
-                                                        if (!moved && heldFor >= 1000L) {
-                                                            onRemoveCustom(index)
-                                                            removed = true
-                                                            break
-                                                        }
-                                                        continue
-                                                    }
-                                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                                    val delta = change.positionChange()
-                                                    if (delta != Offset.Zero) {
-                                                        moved = true
-                                                        dragging = true
-                                                        totalDragX += delta.x
-                                                        dragX = totalDragX
-                                                        dragY += delta.y
-                                                        change.consume()
-                                                    }
-                                                    if (!moved && heldFor >= 500L) holdingToDelete = true
-                                                    if (!moved && heldFor >= 1000L) {
-                                                        onRemoveCustom(index)
-                                                        removed = true
-                                                        break
-                                                    }
-                                                    if (!change.pressed) break
-                                                }
-                                                if (moved && !removed) {
-                                                    val step = 62.dp.toPx()
-                                                    val steps = (totalDragX / step).toInt()
-                                                    val target = (index + steps).coerceIn(0, customItems.lastIndex)
-                                                    if (target != index) onReorderCustom(index, target)
-                                                }
-                                            } finally {
-                                                // Gesture cancellation (for example, the wheel opening or
-                                                // item removal) must always return the shortcut to rest.
-                                                dragX = 0f
-                                                dragY = 0f
-                                                dragging = false
-                                                holdingToDelete = false
-                                            }
-                                        }
-                                    }
-                                    .clickable { onSelect(if (label == "Shape") "Shapes" else label) },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                KIcon(customIcons[label] ?: IconKind.GRID, iconColor, Modifier.size(21.dp))
-                                Text(label, color = KColors.Muted, fontSize = 8.sp, maxLines = 1)
-                            }
-                            }
-                        }
+                    if (tools.isNotEmpty()) Box(Modifier.padding(horizontal = 7.dp).width(1.dp).height(34.dp).background(KColors.Dim))
+                    layerTools.forEach { (key, label, icon) ->
+                        DockItem(label, icon, KColors.Muted, false) { onSelect(key) }
                     }
                 }
             }
-        }
-        }
-        }
-        Box(
-            Modifier.padding(start = 8.dp)
-                .graphicsLayer { rotationZ = progress.value * 360f }
-                .size(48.dp).clip(CircleShape)
-                .background(KColors.Fab)
-                .border(1.dp, KColors.Line, CircleShape)
-                .combinedClickable(
-                    onClick = { toggleDock() },
-                    onLongClick = { onSelect(if (wheelOpen) "Close wheel" else "Open wheel") }
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            KIcon(IconKind.PLUS, KColors.Text, Modifier.size(23.dp))
-        }
-        }
-    }
-}
-
-@Composable
-@OptIn(ExperimentalFoundationApi::class)
-private fun AddLayerWheelButton(
-    label: String,
-    icon: IconKind,
-    modifier: Modifier = Modifier,
-    onPin: ((Float, Float) -> Unit)? = null,
-    onClick: () -> Unit
-) {
-    var dragging by remember(label, onPin) { mutableStateOf(false) }
-    var dragOffset by remember(label, onPin) { mutableStateOf(Offset.Zero) }
-    var rootLeft by remember(label, onPin) { mutableFloatStateOf(0f) }
-    var itemTop by remember(label, onPin) { mutableFloatStateOf(0f) }
-    var itemWidth by remember(label, onPin) { mutableFloatStateOf(0f) }
-    var itemHeight by remember(label, onPin) { mutableFloatStateOf(0f) }
-    val scale by animateFloatAsState(if (dragging) 1.22f else 1f, spring(dampingRatio = 0.52f, stiffness = 360f), label = "wheelItemScale")
-    val lift by animateFloatAsState(if (dragging) 10f else 0f, spring(dampingRatio = 0.62f, stiffness = 360f), label = "wheelItemLift")
-    var dragModifier: Modifier = Modifier
-    if (onPin != null) {
-        dragModifier = Modifier.onGloballyPositioned {
-            rootLeft = it.positionOnScreen().x
-            itemTop = it.positionOnScreen().y
-            itemWidth = it.size.width.toFloat()
-            itemHeight = it.size.height.toFloat()
-        }.pointerInput(label, onPin) {
-            detectDragGesturesAfterLongPress(
-                onDragStart = { dragging = true; dragOffset = Offset.Zero },
-                onDragEnd = {
-                    if (dragging && dragOffset.getDistance() > 70.dp.toPx()) onPin(rootLeft + itemWidth / 2f + dragOffset.x, itemTop + itemHeight / 2f + dragOffset.y)
-                    dragging = false
-                    dragOffset = Offset.Zero
-                },
-                onDragCancel = { dragging = false; dragOffset = Offset.Zero },
-                onDrag = { change, amount -> change.consume(); dragOffset += amount }
-            )
-        }
-    }
-    Column(modifier.size(width = 76.dp, height = 58.dp).then(dragModifier)
-        .graphicsLayer { scaleX = scale; scaleY = scale; translationX = dragOffset.x; translationY = dragOffset.y - lift; shadowElevation = if (dragging) 14f else 0f }
-        .clip(CircleShape).clickable(enabled = !dragging, onClick = onClick).padding(horizontal = 2.dp, vertical = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        KIcon(icon, KColors.Text, Modifier.size(25.dp))
-        Spacer(Modifier.height(3.dp))
-        Text(label, color = KColors.Text, fontSize = 9.sp, lineHeight = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
-    }
-}
-@Composable
-private fun AddWheelDialog(
-    onDismiss: () -> Unit,
-    onChoose: (String) -> Unit
-) {
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entered = true }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            Modifier.fillMaxSize().clickable(
-                indication = null,
-                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-            ) { onDismiss() }
-        ) {
-            // Compact menu sits directly above the dock control and stays on-screen.
-            AnimatedVisibility(
-                visible = entered,
-                enter = fadeIn() + scaleIn(initialScale = 0.88f),
-                modifier = Modifier.align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 24.dp)
+            Box(
+                Modifier.padding(start = 8.dp).size(48.dp).clip(CircleShape)
+                    .background(KColors.Fab)
+                    .border(1.dp, KColors.Line, CircleShape)
+                    .clickable(onClick = onAdd),
+                contentAlignment = Alignment.Center
             ) {
-                Column(
-                    modifier = Modifier.width(216.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AddWheelSectorItem("Media", IconKind.VIDEO) { onChoose("Media") }
-                        AddWheelSectorItem("Layers", IconKind.NEW_LAYER) { onChoose("Layers") }
-                        AddWheelSectorItem("3D", IconKind.CUBE) { onChoose("3D") }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Box(
-                        Modifier.align(Alignment.End).size(62.dp).clip(CircleShape)
-                            .background(Color(0xFFE53935))
-                            .border(1.dp, KColors.Line, CircleShape)
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        KIcon(IconKind.CLOSE, Color.White, Modifier.size(29.dp))
-                    }
-                }
+                KIcon(IconKind.PLUS, KColors.Text, Modifier.size(23.dp))
             }
         }
     }
 }
 
 @Composable
-private fun AddWheelSectorItem(
-    label: String,
-    icon: IconKind,
-    onClick: () -> Unit
-) {
+private fun DockItem(label: String, icon: IconKind, color: Color, selected: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.size(width = 64.dp, height = 66.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(KColors.Surface)
-            .border(1.dp, KColors.Line, RoundedCornerShape(12.dp))
+        Modifier.padding(horizontal = 4.dp).width(54.dp).height(42.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) KColors.Accent else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(4.dp),
+            .padding(vertical = 3.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        KIcon(icon, KColors.Text, Modifier.size(24.dp))
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = KColors.Text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        KIcon(icon, color, Modifier.size(20.dp))
+        Text(label, color = color, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

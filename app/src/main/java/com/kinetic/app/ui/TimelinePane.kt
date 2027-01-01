@@ -158,6 +158,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     var paneW by remember { mutableIntStateOf(0) }
     var paneH by remember { mutableIntStateOf(0) }
     var paneRootY by remember { mutableFloatStateOf(0f) }
+    var renamingBeat by remember { mutableStateOf<Float?>(null) }
     var leftWidth by remember { mutableFloatStateOf(160f) }
     // Never let the layer column cover the transport center; the playhead must remain visible there.
     val maxLeftWidth = (paneW / dens / 2f - 28f).coerceAtLeast(152f).coerceAtMost(320f)
@@ -248,12 +249,12 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                             )
                         }
                     }
-                    Ruler(editor, pps, contentW, leadingPad)
+                    Ruler(editor, pps, contentW, leadingPad) { renamingBeat = it }
                 }
                 val railWidth = rememberUpdatedState(leftW)
                 LazyColumn(
                 Modifier.weight(1f).fillMaxWidth()
-                    .railSelection(editor, layerListState, hScroll, railWidth, rememberUpdatedState(pps), rememberUpdatedState(leadingPad)),
+                    .railSelection(editor, layerListState, hScroll, railWidth, rememberUpdatedState(pps), rememberUpdatedState(leadingPad), rememberUpdatedState(paneW)),
                 state = layerListState,
                 contentPadding = PaddingValues(bottom = 84.dp),
                 // Stable item keys let Compose retain only the visible layer rows.
@@ -320,7 +321,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
             }
             if (x >= leftPx - 1f && x <= size.width) {
                 val c = lerp(PlayheadBlue, BeatYellow, mix)
-                val label = (editor.time / editor.frame).roundToInt().coerceAtLeast(0).toString()
+                val label = hitTime?.let { editor.beatNames[it] } ?: (editor.time / editor.frame).roundToInt().coerceAtLeast(0).toString()
                 val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = if (mix > 0.5f) 0xFF161100.toInt() else android.graphics.Color.WHITE
                     textSize = 11.sp.toPx()
@@ -348,7 +349,13 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 .offset(x = (paneW / dens / 2f - 26f).dp, y = 0.dp)
                 .size(52.dp, 36.dp)
                 .pointerInput(editor, pps) {
-                    detectTapGestures { editor.toggleBeatMarkerAtPlayhead() }
+                    detectTapGestures(
+                        onLongPress = {
+                            editor.playing = false
+                            renamingBeat = editor.beatMarkers.firstOrNull { kotlin.math.abs(it - editor.time) <= editor.frame / 2f }
+                        },
+                        onTap = { editor.toggleBeatMarkerAtPlayhead() }
+                    )
                 }
                 .pointerInput(pps, dens) {
                     detectHorizontalDragGestures { change, drag ->
@@ -364,11 +371,40 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 }
         )
     }
+    renamingBeat?.let { marker ->
+        BeatNameDialog(editor.beatNames[marker].orEmpty(), onDismiss = { renamingBeat = null }) {
+            editor.renameBeatMarker(marker, it)
+            renamingBeat = null
+        }
+    }
+}
+
+@Composable
+private fun BeatNameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(current) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KColors.Surface).padding(16.dp)) {
+            Text("Rename beat marker", color = KColors.Text, fontSize = 15.sp)
+            androidx.compose.foundation.text.BasicTextField(
+                value = name,
+                onValueChange = { name = it.take(24) },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = KColors.Text, fontSize = 14.sp),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(KColors.Accent),
+                modifier = Modifier.padding(vertical = 14.dp).fillMaxWidth().clip(RoundedCornerShape(9.dp))
+                    .background(KColors.Surface2).padding(12.dp)
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Text("Cancel", color = KColors.Muted, fontSize = 13.sp, modifier = Modifier.clickable(onClick = onDismiss).padding(10.dp))
+                Text("Save", color = KColors.Accent, fontSize = 13.sp, modifier = Modifier.clickable { onSave(name) }.padding(10.dp))
+            }
+        }
+    }
 }
 
 
 @Composable
-private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp) {
+private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp, onRenameBeat: (Float) -> Unit) {
     val dens = LocalDensity.current.density
     val appContext = LocalContext.current
     val frameTypeface = remember(appContext) { ResourcesCompat.getFont(appContext, R.font.inter_variable) }
@@ -379,11 +415,18 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp)
     Canvas(
         Modifier.width(contentW).fillMaxHeight()
             .pointerInput(pps, leadingPad) {
-                detectTapGestures { o ->
-                    val t = ((o.x / dens - leadingPad.value) / pps).coerceAtLeast(0f)
-                    editor.playing = false
-                    editor.seek(t)
-                }
+                detectTapGestures(
+                    onLongPress = { o ->
+                        val t = (o.x / dens - leadingPad.value) / pps
+                        editor.beatMarkers.minByOrNull { kotlin.math.abs(it - t) }
+                            ?.takeIf { kotlin.math.abs(it - t) * pps <= 18f }
+                            ?.let { editor.playing = false; onRenameBeat(it) }
+                    },
+                    onTap = { o ->
+                        editor.playing = false
+                        editor.seek(((o.x / dens - leadingPad.value) / pps).coerceAtLeast(0f))
+                    }
+                )
             }
     ) {
         textPaint.textSize = 10.sp.toPx()
@@ -447,7 +490,8 @@ private fun Modifier.railSelection(
     hScroll: androidx.compose.foundation.ScrollState,
     railWidth: State<Dp>,
     pps: State<Float>,
-    leadingPad: State<Dp>
+    leadingPad: State<Dp>,
+    paneWidth: State<Int>
 ): Modifier {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     return pointerInput(editor) {
@@ -459,7 +503,7 @@ private fun Modifier.railSelection(
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val x = down.position.x - hScroll.value
             val rail = railWidth.value.toPx()
-            if (x < 0f) return@awaitEachGesture
+            if (x < 0f || x > paneWidth.value - 32.dp.toPx()) return@awaitEachGesture
             val sidePanel = x <= rail
             if (sidePanel && railWidth.value >= RailMinW && x < RailMinW.toPx()) return@awaitEachGesture
             val item = list.layoutInfo.visibleItemsInfo.firstOrNull { down.position.y >= it.offset && down.position.y < it.offset + it.size }
@@ -576,10 +620,10 @@ private fun LayerRow(
     val paneHeightPxForDrag = paneRootY + paneHeightPx
     val reorderScope = rememberCoroutineScope()
     Column(modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(ROW_H)) {
         Row(
             Modifier
-                .fillMaxWidth()
-                .height(ROW_H)
+                .fillMaxSize()
                 .padding(vertical = 1.dp)
                 .background(if (highlighted) KColors.RowSel else KColors.Row)
         ) {
@@ -599,40 +643,6 @@ private fun LayerRow(
                         if (layer.visible) KColors.ClipText else KColors.Dim
                     )
                 }
-                Box(
-                    Modifier.size(28.dp).onGloballyPositioned { handleRootY = it.positionInRoot().y }
-                        .pointerInput(layer.id, paneWidthPx) {
-                            detectDragGestures(
-                                onDragStart = { acc = 0f; editor.beginEdit() },
-                                onDragEnd = { acc = 0f },
-                                onDragCancel = { acc = 0f }
-                            ) { change, d ->
-                                change.consume()
-                                val pointerY = handleRootY + change.position.y
-                                val edge = 40.dp.toPx()
-                                if (pointerY < paneRootY + edge) listState.dispatchRawDelta(-22.dp.toPx())
-                                else if (pointerY > paneHeightPxForDrag - edge) listState.dispatchRawDelta(22.dp.toPx())
-                                acc += d.y
-                                val step = ROW_H.toPx()
-                                if (acc > step) {
-                                    editor.moveLayer(layer.id, 1); acc -= step
-                                    val target = editor.layers.indexOfFirst { it.id == layer.id }
-                                    val visible = listState.layoutInfo.visibleItemsInfo
-                                    if (target >= (visible.lastOrNull()?.index ?: target) - 1) {
-                                        reorderScope.launch { listState.animateScrollToItem(target.coerceAtMost(editor.layers.lastIndex)) }
-                                    }
-                                } else if (acc < -step) {
-                                    editor.moveLayer(layer.id, -1); acc += step
-                                    val target = editor.layers.indexOfFirst { it.id == layer.id }
-                                    val visible = listState.layoutInfo.visibleItemsInfo
-                                    if (target <= (visible.firstOrNull()?.index ?: target) + 1) {
-                                        reorderScope.launch { listState.animateScrollToItem(target.coerceAtLeast(0)) }
-                                    }
-                                }
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) { KIcon(IconKind.HANDLE, KColors.Dim) }
                 Box(
                     Modifier.size(32.dp).pointerInput(layer.id) {
                         detectDragGesturesAfterLongPress(
@@ -695,6 +705,44 @@ private fun LayerRow(
             ) {
                 Clip(editor, layer, pps, selected, leadingPad, hScroll, paneWidthPx, leftColumnPx)
             }
+        }
+                Box(
+                    Modifier.offset { androidx.compose.ui.unit.IntOffset(hScroll.value + paneWidthPx - 30.dp.roundToPx(), 0) }
+                    .width(30.dp).fillMaxHeight().zIndex(2f)
+                    .background(if (highlighted) KColors.RowSel else KColors.Row)
+                    .onGloballyPositioned { handleRootY = it.positionInRoot().y }
+                        .pointerInput(layer.id, paneWidthPx) {
+                            detectDragGestures(
+                                onDragStart = { acc = 0f; editor.beginEdit() },
+                                onDragEnd = { acc = 0f },
+                                onDragCancel = { acc = 0f }
+                            ) { change, d ->
+                                change.consume()
+                                val pointerY = handleRootY + change.position.y
+                                val edge = 40.dp.toPx()
+                                if (pointerY < paneRootY + edge) listState.dispatchRawDelta(-22.dp.toPx())
+                                else if (pointerY > paneHeightPxForDrag - edge) listState.dispatchRawDelta(22.dp.toPx())
+                                acc += d.y
+                                val step = ROW_H.toPx()
+                                if (acc > step) {
+                                    editor.moveLayer(layer.id, 1); acc -= step
+                                    val target = editor.layers.indexOfFirst { it.id == layer.id }
+                                    val visible = listState.layoutInfo.visibleItemsInfo
+                                    if (target >= (visible.lastOrNull()?.index ?: target) - 1) {
+                                        reorderScope.launch { listState.animateScrollToItem(target.coerceAtMost(editor.layers.lastIndex)) }
+                                    }
+                                } else if (acc < -step) {
+                                    editor.moveLayer(layer.id, -1); acc += step
+                                    val target = editor.layers.indexOfFirst { it.id == layer.id }
+                                    val visible = listState.layoutInfo.visibleItemsInfo
+                                    if (target <= (visible.firstOrNull()?.index ?: target) + 1) {
+                                        reorderScope.launch { listState.animateScrollToItem(target.coerceAtLeast(0)) }
+                                    }
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) { KIcon(IconKind.HANDLE, KColors.Dim) }
         }
         if (selected && hasLayerKeyframes) {
             if (hasPositionKeyframes) {

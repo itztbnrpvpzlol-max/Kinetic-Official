@@ -299,9 +299,12 @@ fun MediaImportSheet(
                         }.padding(20.dp))
                 }
             } else if (tab == 0) {
-                Column(Modifier.fillMaxWidth().wrapContentHeight().clipToBounds().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                    val wide = maxWidth > maxHeight
+                    val preview: @Composable (Modifier) -> Unit = { previewModifier ->
+                Column(previewModifier.clipToBounds()) {
                     Box(
-                        Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        (if (wide) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                             .clip(RoundedCornerShape(12.dp)).background(KColors.Surface2),
                         contentAlignment = Alignment.Center
                     ) {
@@ -342,9 +345,11 @@ fun MediaImportSheet(
                             modifier = Modifier.padding(vertical = 8.dp))
                     }
                 }
+                    }
+                    val grid: @Composable (Modifier) -> Unit = { gridModifier ->
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(104.dp),
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier = gridModifier,
                     contentPadding = PaddingValues(8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -371,6 +376,15 @@ fun MediaImportSheet(
                                 }
                             }
                         }
+                    }
+                }
+                    }
+                    if (wide) Row(Modifier.fillMaxSize()) {
+                        preview(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp, vertical = 8.dp))
+                        grid(Modifier.weight(1f).fillMaxHeight())
+                    } else Column(Modifier.fillMaxSize()) {
+                        preview(Modifier.fillMaxWidth().wrapContentHeight().padding(horizontal = 12.dp, vertical = 8.dp))
+                        grid(Modifier.fillMaxWidth().weight(1f))
                     }
                 }
             } else {

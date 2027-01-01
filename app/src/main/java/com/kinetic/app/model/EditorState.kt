@@ -104,6 +104,8 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     var playing by mutableStateOf(false)
     var beatMarkers by mutableStateOf<List<Float>>(emptyList())
         private set
+    var beatNames by mutableStateOf<Map<Float, String>>(emptyMap())
+        private set
     var selectedId by mutableStateOf<String?>(null)
     var selectedProp by mutableStateOf<PropId?>(null)
     var selectedKey by mutableIntStateOf(-1)
@@ -139,7 +141,8 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         savedLayers: List<Layer>,
         savedTime: Float = 0f,
         savedComp: CompSettings? = null,
-        savedBeatMarkers: List<Float> = emptyList()
+        savedBeatMarkers: List<Float> = emptyList(),
+        savedBeatNames: Map<Float, String> = emptyMap()
     ) {
         if (savedComp != null) {
             val c = savedComp.sanitized()
@@ -153,6 +156,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         timelinePath = emptyList()
         layers = savedLayers.map(::syncPositionKeyframes).map(::syncRotationKeyframes)
         beatMarkers = savedBeatMarkers.filter { it.isFinite() && it >= 0f }.distinct().sorted()
+        beatNames = savedBeatNames.filterKeys { it in beatMarkers }
         selectedId = null; selectedProp = null; selectedKey = -1
         selectedEffectId = null; selectedEffectParameter = null; selectedEffectKey = -1
         undoStack.clear(); redoStack.clear(); sync()
@@ -567,7 +571,14 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         val existing = beatMarkers.indexOfFirst { abs(it - marker) <= frame / 2f }
         beatMarkers = if (existing >= 0) beatMarkers.filterIndexed { index, _ -> index != existing }
             else (beatMarkers + marker).distinct().sorted()
+        beatNames = beatNames.filterKeys { it in beatMarkers }
         return marker
+    }
+
+    fun renameBeatMarker(marker: Float, name: String) {
+        if (marker !in beatMarkers) return
+        val clean = name.trim().take(24)
+        beatNames = if (clean.isEmpty()) beatNames - marker else beatNames + (marker to clean)
     }
 
     fun previousBeatMarker(): Float? = beatMarkers.lastOrNull { it < time - frame / 2f }
