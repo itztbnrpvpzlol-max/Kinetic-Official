@@ -69,7 +69,7 @@ fun taFormat(id: PropId, v: Float): String? = when (id) {
     PropId.TEXT_FIRST_MARGIN, PropId.TEXT_LAST_MARGIN -> fmt("%.1f px", v)
     else -> taLookup[id]?.let { fmt(it.format, v) }
 }
-fun taClamp(id: PropId, v: Float): Float? = taLookup[id]?.let { v.coerceIn(it.min, it.max) }
+fun taClamp(id: PropId, v: Float): Float? = taLookup[id]?.let { v }
 val PropId.isTextProp: Boolean get() = taLookup.containsKey(this) || this == PropId.TEXT_FIRST_MARGIN || this == PropId.TEXT_LAST_MARGIN
 
 /**

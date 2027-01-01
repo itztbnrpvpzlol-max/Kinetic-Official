@@ -14,14 +14,15 @@
 pub mod catalog;
 pub mod convert;
 pub mod process;
+pub mod roto;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use jni::JNIEnv;
 use std::cell::RefCell;
 
-use jni::objects::{JByteBuffer, JClass, JFloatArray, JIntArray, JString};
-use jni::sys::{jboolean, jdouble, jint, jstring};
+use jni::objects::{JByteArray, JByteBuffer, JClass, JFloatArray, JIntArray, JString};
+use jni::sys::{jboolean, jbyteArray, jdouble, jint, jstring};
 
 thread_local! {
     /// The grown result of the last `nativeProcessImageGrow` call on this thread, waiting for
@@ -217,6 +218,34 @@ pub extern "system" fn Java_com_kinetic_app_engine_EffectCraftNative_nativeProce
         return -1;
     }
     applied as jint
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kinetic_app_engine_EffectCraftNative_nativeRotoFrame<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    current: JByteArray<'l>,
+    width: jint,
+    height: jint,
+    options: JString<'l>,
+    previous: JByteArray<'l>,
+    previous_seg: JByteArray<'l>,
+) -> jbyteArray {
+    let null = std::ptr::null_mut();
+    if width <= 0 || height <= 0 {
+        return null;
+    }
+    let Some(json) = read_string(&mut env, &options) else { return null };
+    let Ok(cur) = env.convert_byte_array(&current) else { return null };
+    let prev = if previous.is_null() { None } else { env.convert_byte_array(&previous).ok() };
+    let seg = if previous_seg.is_null() { None } else { env.convert_byte_array(&previous_seg).ok() };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        roto::run(&cur, width as u32, height as u32, &json, prev.as_deref(), seg.as_deref())
+    }));
+    match result {
+        Ok(Some(bytes)) => env.byte_array_from_slice(&bytes).map(|a| a.into_raw()).unwrap_or(null),
+        _ => null,
+    }
 }
 
 #[cfg(test)]

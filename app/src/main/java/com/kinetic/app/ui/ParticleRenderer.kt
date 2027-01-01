@@ -164,7 +164,7 @@ internal object ParticleRenderer {
         val turbulenceSpeed = v(PropId.PARTICLE_TURBULENCE_SPEED)
         val speed = v(PropId.PARTICLE_VELOCITY)
         val speedRandom = v(PropId.PARTICLE_VELOCITY_RANDOM) / 100f
-        val spread = Math.toRadians(v(PropId.PARTICLE_SPREAD).coerceIn(0f, 360f).toDouble()).toFloat() / 2f
+        val spread = Math.toRadians(v(PropId.PARTICLE_SPREAD).toDouble()).toFloat() / 2f
         val tilt = Math.toRadians(v(PropId.PARTICLE_DIRECTION_TILT).toDouble()).toFloat()
         val spin = Math.toRadians(v(PropId.PARTICLE_DIRECTION_SPIN).toDouble()).toFloat()
         val size = v(PropId.PARTICLE_SIZE)

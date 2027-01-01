@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         TextEngine.installBrandTypeface(this)
+        com.kinetic.app.engine.RotoEngine.attach(this)
         imagecache.init(this)
         social.init(this)
         Thread { runCatching { com.kinetic.app.engine.EffectCatalog.effects } }

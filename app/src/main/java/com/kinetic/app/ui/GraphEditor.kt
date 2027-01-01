@@ -413,7 +413,7 @@ private fun CurveEditor(
                                 } else {
                                     val delta = latestShown[s + 1].v - latestShown[s].v
                                     if (abs(delta) < 0.0001f) 0.5f
-                                    else ((g.unValue(pos.y) - latestShown[s].v) / delta).coerceIn(-2f, 3f)
+                                    else ((g.unValue(pos.y) - latestShown[s].v) / delta).coerceIn(-1000f, 1000f)
                                 }
                                 val sy = snap(ny, floatArrayOf(0f, 1f), 0.035f)
                                 val sx = snap(nx, floatArrayOf(1f / 3f, 0.5f, 2f / 3f), 0.02f)

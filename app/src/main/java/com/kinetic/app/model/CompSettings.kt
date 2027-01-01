@@ -13,10 +13,10 @@ data class CompSettings(
         name = name.trim().ifEmpty { "Comp 1" },
         width = width.coerceIn(MIN_SIZE, MAX_SIZE),
         height = height.coerceIn(MIN_SIZE, MAX_SIZE),
-        fps = fps.coerceIn(1, 240),
-        duration = if (duration.isFinite()) duration.coerceIn(0.1f, MAX_DURATION) else 5f,
+        fps = fps.coerceAtLeast(1),
+        duration = if (duration.isFinite()) duration.coerceAtLeast(0.1f) else 5f,
         background = background or 0xFF000000L,
-        shutterAngle = if (shutterAngle.isFinite()) shutterAngle.coerceIn(0f, 360f) else 180f
+        shutterAngle = if (shutterAngle.isFinite()) shutterAngle.coerceAtLeast(0f) else 180f
     )
 
     data class Preset(val label: String, val width: Int, val height: Int, val fps: Int)

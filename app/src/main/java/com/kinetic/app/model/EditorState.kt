@@ -646,8 +646,8 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     fun addVectorPoint(layerId: String, x: Float, y: Float, smooth: Boolean) {
         updateLayer(layerId, push = true) { layer ->
             val index = layer.vectorPoints.size
-            val cx = x.coerceIn(0f, 1f)
-            val cy = y.coerceIn(0f, 1f)
+            val cx = x
+            val cy = y
             var props = layer.props
             PropId.vectorPoint(index, 'X')?.let { props = props + (it to Prop(cx)) }
             PropId.vectorPoint(index, 'Y')?.let { props = props + (it to Prop(cy)) }
@@ -664,8 +664,8 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         updateLayer(layerId, push = push) { layer ->
             if (index !in layer.vectorPoints.indices) layer else {
                 val old = layer.vectorPoints[index]
-                val nx = x.coerceIn(0f, 1f)
-                val ny = y.coerceIn(0f, 1f)
+                val nx = x
+                val ny = y
                 var props = layer.props
                 val xi = PropId.vectorPoint(index, 'X')
                 val yi = PropId.vectorPoint(index, 'Y')
@@ -727,11 +727,11 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
                 var nextProps = layer.props
                 x?.let { value ->
                     val id = PropId.vectorPoint(index, 'X')
-                    if (id != null) nextProps = nextProps + (id to (nextProps[id] ?: Prop(old.x)).withValueAt(t, value.coerceIn(0f, 1f), eps))
+                    if (id != null) nextProps = nextProps + (id to (nextProps[id] ?: Prop(old.x)).withValueAt(t, value, eps))
                 }
                 y?.let { value ->
                     val id = PropId.vectorPoint(index, 'Y')
-                    if (id != null) nextProps = nextProps + (id to (nextProps[id] ?: Prop(old.y)).withValueAt(t, value.coerceIn(0f, 1f), eps))
+                    if (id != null) nextProps = nextProps + (id to (nextProps[id] ?: Prop(old.y)).withValueAt(t, value, eps))
                 }
                 val baseX = PropId.vectorPoint(index, 'X')?.let { nextProps[it]?.base } ?: old.x
                 val baseY = PropId.vectorPoint(index, 'Y')?.let { nextProps[it]?.base } ?: old.y
@@ -745,43 +745,22 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         }
     }
 
-    // ---------- masks ----------
-    fun createMask(layerId: String, kind: String) {
-        updateLayer(layerId) { layer ->
-            layer.copy(maskEnabled = true, maskPath = LayerMask(kind = kind))
-        }
-    }
-
-    fun updateMask(layerId: String, mask: LayerMask, push: Boolean = false) {
+    fun updateMasks(layerId: String, push: Boolean = true, f: (List<LayerMask>) -> List<LayerMask>) {
         updateLayer(layerId, push = push) { layer ->
-            layer.copy(maskEnabled = true, maskPath = mask)
+            val next = f(layer.masks)
+            layer.copy(maskEnabled = next.isNotEmpty(), masks = next)
         }
     }
 
-    fun addMaskPoint(layerId: String, point: VectorPoint) {
-        updateLayer(layerId) { layer ->
-            val mask = layer.maskPath ?: LayerMask(kind = "Pen")
-            layer.copy(maskEnabled = true, maskPath = mask.copy(
-                kind = "Pen",
-                points = (mask.points + point).take(128),
-                closed = false
-            ))
+    fun editMask(layerId: String, maskId: String, push: Boolean = true, f: (LayerMask) -> LayerMask) {
+        updateLayer(layerId, push = push) { layer ->
+            layer.copy(maskEnabled = true, masks = layer.masks.map { if (it.id == maskId) f(it) else it })
         }
     }
 
-    fun addMaskStroke(layerId: String, stroke: MaskStroke) {
-        if (stroke.points.size < 2) return
-        updateLayer(layerId) { layer ->
-            val mask = layer.maskPath ?: LayerMask(kind = "Draw")
-            layer.copy(maskEnabled = true, maskPath = mask.copy(
-                kind = mask.kind,
-                strokes = (mask.strokes + stroke).takeLast(120)
-            ))
-        }
-    }
-
-    fun clearMask(layerId: String) {
-        updateLayer(layerId) { it.copy(maskEnabled = false, maskPath = null) }
+    fun addMask(layerId: String, mask: LayerMask): String {
+        updateMasks(layerId) { list -> list + mask.copy(name = "Mask ${list.size + 1}") }
+        return mask.id
     }
 
     fun addMedia(type: LayerType, name: String, uri: String, w: Int, h: Int, length: Float?) {
@@ -1309,8 +1288,8 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         val owner = selectedLayer.linkedLayerId?.let { sourceId ->
             layers.firstOrNull { it.id == sourceId }
         } ?: selectedLayer
-        val targetSpeed = requestedSpeed.takeIf { it.isFinite() }?.coerceIn(0.01f, 1000f) ?: return
-        val oldSpeed = owner.speedAt(time).coerceIn(0.01f, 1000f)
+        val targetSpeed = requestedSpeed.takeIf { it.isFinite() }?.coerceAtLeast(0.000001f) ?: return
+        val oldSpeed = owner.speedAt(time)
         val requestedFactor = targetSpeed / oldSpeed
         if (!requestedFactor.isFinite() || requestedFactor <= 0f ||
             abs(requestedFactor - 1f) < 0.0001f
@@ -1417,7 +1396,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             val owner = selectedLayer.linkedLayerId?.let { sourceId ->
                 layers.firstOrNull { it.id == sourceId }
             } ?: selectedLayer
-            val target = value.takeIf { it.isFinite() }?.coerceIn(0.01f, 1000f) ?: return
+            val target = value.takeIf { it.isFinite() }?.coerceAtLeast(0.000001f) ?: return
             val speedProp = owner.p(PropId.SPEED)
             if (speedProp.keys.isNotEmpty()) {
                 // Animated time-remap edits are keyframe value edits, not global
@@ -1439,38 +1418,12 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             }
             return
         }
-        val v = when {
-            id == PropId.OPACITY -> value.coerceIn(0f, 100f)
-            id.isVectorPoint -> value.coerceIn(0f, 1f)
-            id == PropId.CAM_ZOOM -> value.coerceAtLeast(1f)
-            id == PropId.CAM_FOCUS -> value.coerceAtLeast(0f)
-            id == PropId.CAM_APERTURE -> value.coerceAtLeast(0f)
-            id == PropId.CAM_BLUR -> value.coerceIn(0f, 1000f)
-            id == PropId.PARTICLE_RATE -> value.coerceIn(0f, 10000f)
-            id == PropId.PARTICLE_PREROLL -> value.coerceIn(0f, 10000f)
-            id == PropId.PARTICLE_LIFETIME -> value.coerceIn(0.01f, 30f)
-            id == PropId.PARTICLE_DRAG || id == PropId.PARTICLE_LIFE_RANDOM ||
-                id == PropId.PARTICLE_VELOCITY_RANDOM || id == PropId.PARTICLE_SIZE_RANDOM ||
-                id == PropId.PARTICLE_OPACITY || id == PropId.PARTICLE_END_OPACITY ||
-                id == PropId.PARTICLE_FADE_IN || id == PropId.PARTICLE_FADE_OUT ||
-                id == PropId.PARTICLE_FEATHER || id == PropId.PARTICLE_TAIL_TAPER ||
-                id == PropId.PARTICLE_TAIL_OPACITY -> value.coerceIn(0f, 100f)
-            id == PropId.PARTICLE_SIZE || id == PropId.PARTICLE_END_SIZE ||
-                id == PropId.PARTICLE_TAIL_WIDTH -> value.coerceIn(0f, 500f)
-            id == PropId.PARTICLE_SPREAD -> value.coerceIn(0f, 360f)
-            id == PropId.PARTICLE_TURBULENCE -> value.coerceIn(0f, 500f)
-            id == PropId.PARTICLE_DIRECTION_TILT -> value.coerceIn(-90f, 90f)
-            id == PropId.PARTICLE_DIRECTION_SPIN || id == PropId.PARTICLE_ROTATION -> value.coerceIn(-360f, 360f)
-            id == PropId.PARTICLE_ROTATION_RANDOM || id == PropId.PARTICLE_SPIN_RANDOM -> value.coerceIn(0f, 720f)
-            id == PropId.PARTICLE_SPIN -> value.coerceIn(-720f, 720f)
-            id == PropId.PARTICLE_TURBULENCE_SPEED -> value.coerceIn(0f, 20f)
-            id == PropId.PARTICLE_TAIL_LENGTH -> value.coerceIn(0f, 10000f)
-            id == PropId.PARTICLE_TAIL_SEGMENTS -> value.coerceIn(1f, 32f)
-            id == PropId.PARTICLE_RANDOM_SEED -> value.coerceIn(0f, 100000f)
-            id == PropId.PARTICLE_MOTION_STRETCH -> value.coerceIn(0f, 1000f)
-            id == PropId.PARTICLE_WIND_X || id == PropId.PARTICLE_WIND_Y || id == PropId.PARTICLE_WIND_Z ||
-                id == PropId.PARTICLE_GRAVITY -> value.coerceIn(-1000f, 1000f)
-            taClamp(id, value) != null -> taClamp(id, value)!!
+        if (!value.isFinite()) return
+        val v = when (id) {
+            PropId.CAM_ZOOM -> value.coerceAtLeast(0.001f)
+            PropId.PARTICLE_LIFETIME -> value.coerceAtLeast(0.001f)
+            PropId.PARTICLE_TAIL_SEGMENTS -> value.coerceAtLeast(1f)
+            PropId.PARTICLE_RATE, PropId.PARTICLE_PREROLL -> value.coerceAtLeast(0f)
             else -> value
         }
         val t = keyTime(layerId)
@@ -1605,7 +1558,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             .forEach { relatedIds += it.id }
         val minTimeScale = layers.filter { it.id in relatedIds }
             .maxOfOrNull { frame / it.duration.coerceAtLeast(frame) } ?: 0.01f
-        val timeScale = requestedTimeScale.coerceIn(minTimeScale, 10f)
+        val timeScale = requestedTimeScale.coerceAtLeast(minTimeScale)
         if (!timeScale.isFinite() || timeScale <= 0f) return
 
         val anchor = owner.start
@@ -1947,21 +1900,21 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
 }
 
 private fun multiplyOpacity(parent: Prop, child: Prop): Prop {
-    val base = (parent.base * child.base / 100f).coerceIn(0f, 100f)
+    val base = (parent.base * child.base / 100f).coerceAtLeast(0f)
     val times = (parent.keys.map { it.t } + child.keys.map { it.t }).distinct().sorted()
     if (times.isEmpty()) return Prop(base)
     return Prop(base, times.map { t ->
-        Keyframe(t, (parent.valueAt(t) * child.valueAt(t) / 100f).coerceIn(0f, 100f))
+        Keyframe(t, (parent.valueAt(t) * child.valueAt(t) / 100f))
     })
 }
 
 /** Multiplies nested pre-comp playback rates while preserving animated speed keyframes. */
 private fun multiplySpeed(parent: Prop, child: Prop): Prop {
-    val base = (parent.base * child.base).coerceIn(0.01f, 1000f)
+    val base = (parent.base * child.base).coerceAtLeast(0.000001f)
     val times = (parent.keys.map { it.t } + child.keys.map { it.t }).distinct().sorted()
     if (times.isEmpty()) return Prop(base)
     return Prop(base, times.map { t ->
-        Keyframe(t, (parent.valueAt(t) * child.valueAt(t)).coerceIn(0.01f, 1000f))
+        Keyframe(t, (parent.valueAt(t) * child.valueAt(t)).coerceAtLeast(0.000001f))
     })
 }
 

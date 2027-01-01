@@ -148,8 +148,8 @@ object GpuEffects {
                 Bloom(
                     threshold = (v("threshold") ?: 40f) / 100f,
                     smooth = (v("smooth") ?: 40f) / 100f,
-                    sigma = (v("radius") ?: 60f).coerceIn(0f, 100f) * 1.1f * scale,
-                    falloff = (v("falloff") ?: 15f).coerceIn(0f, 100f) / 100f,
+                    sigma = (v("radius") ?: 60f).coerceAtLeast(0f) * 1.1f * scale,
+                    falloff = (v("falloff") ?: 15f).coerceAtLeast(0f) / 100f,
                     // Curved so that high exposure brightens without turning letters into a blob.
                     gain = ((v("exposure") ?: 140f).coerceAtLeast(0f) / 140f).pow(0.4f) * GLOW_GAIN,
                     tint = floatArrayOf(channel("r"), channel("g"), channel("b")),
@@ -168,7 +168,7 @@ object GpuEffects {
             "ec.blur.ccradial" -> {
                 val (cx, cy) = point("center") ?: return null
                 Radial(7, cx, cy, v("amount") ?: return null, (v("type") ?: 1f).roundToInt(),
-                    (v("quality") ?: 50f).coerceIn(1f, 100f))
+                    (v("quality") ?: 50f).coerceAtLeast(1f))
             }
             "ec.blur.ccradialfast" -> {
                 val (cx, cy) = point("center") ?: return null

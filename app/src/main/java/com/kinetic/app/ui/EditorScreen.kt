@@ -578,20 +578,32 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                         showShapePanel = false
                         showToolPanel = true
                     }
-                    "Masking", "Vector" -> if (activeLayer?.type == LayerType.TEXT) {
-                        showPropertiesPanel = false
-                        showShapePanel = false
-                        editor.playing = false
-                        dockTool = "Masking"
-                        showToolPanel = true
-                    } else {
-                        showPropertiesPanel = false
-                        showToolPanel = false
-                        showShapePanel = false
-                        editor.playing = false
-                        val current = activeLayer
-                        editVectorId = if (current != null && current.isVector) current.id else editor.addVectorLayer()
-                        dockTool = "Masking"
+                    "Masking", "Vector" -> when {
+                        activeLayer == null -> {
+                            showPropertiesPanel = false
+                            showToolPanel = false
+                            showShapePanel = false
+                            editor.playing = false
+                            editVectorId = editor.addVectorLayer()
+                            dockTool = "Masking"
+                        }
+                        activeLayer.isVector && tool == "Vector" -> {
+                            showPropertiesPanel = false
+                            showToolPanel = false
+                            showShapePanel = false
+                            editor.playing = false
+                            editVectorId = activeLayer.id
+                            dockTool = "Masking"
+                        }
+                        activeLayer.type == LayerType.AUDIO || activeLayer.type == LayerType.CAMERA ->
+                            Toast.makeText(ctx, "This layer cannot be masked", Toast.LENGTH_SHORT).show()
+                        else -> {
+                            showPropertiesPanel = false
+                            showShapePanel = false
+                            editor.playing = false
+                            dockTool = "Masking"
+                            showToolPanel = true
+                        }
                     }
                     "Speed", "Volume", "Effects", "Blending" -> {
                         if (activeLayer != null) {

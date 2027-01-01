@@ -4,7 +4,6 @@ import com.kinetic.app.ui.applyBlend
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
@@ -30,7 +29,6 @@ import com.kinetic.app.model.layerMatrix
 import com.kinetic.app.model.sourceTimeAt
 import com.kinetic.app.ui.CompositeSnapshot
 import com.kinetic.app.ui.LayerRaster
-import com.kinetic.app.ui.buildMaskContour
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -283,53 +281,10 @@ internal class ExportFrameRenderer(
             }
             paint.colorFilter = if ("Grayscale" in layer.effects) grayscale else null
             canvas.drawBitmap(piece.bitmap, null, piece.dest, paint)
-            if (mask != null) applyMask(layer, mask)
+            if (mask != null) com.kinetic.app.ui.MaskRenderer.apply(canvas, layer, time, 2048)
         } finally {
             canvas.restoreToCount(checkpoint)
             paint.reset()
-        }
-    }
-
-    private fun applyMask(layer: Layer, mask: com.kinetic.app.model.LayerMask) {
-        val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.WHITE
-            alpha = (mask.opacity * 2.55f).toInt().coerceIn(0, 255)
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-            if (mask.feather > 0f) maskFilter = BlurMaskFilter(mask.feather.coerceIn(0f, 100f), BlurMaskFilter.Blur.NORMAL)
-        }
-        val shape = buildMaskContour(mask.points, layer.width, layer.height, mask.closed)
-        if (mask.inverted || mask.mode == "Subtract") shape.fillType = Path.FillType.INVERSE_WINDING
-        if ((mask.kind == "Pen" || mask.kind == "Ellipse") && mask.points.size >= 3 && mask.closed) {
-            if (mask.expansion != 0f) {
-                maskPaint.style = Paint.Style.FILL_AND_STROKE
-                maskPaint.strokeWidth = mask.expansion.coerceIn(-100f, 100f) * 2f
-                maskPaint.strokeJoin = Paint.Join.ROUND
-            }
-            canvas.drawPath(shape, maskPaint)
-        } else if ((mask.kind == "Draw" || mask.kind == "Roto Brush") && mask.strokes.isNotEmpty()) {
-            val foreground = Path()
-            val background = Path()
-            mask.strokes.forEach { stroke ->
-                if (stroke.points.size > 1) {
-                    val target = if (stroke.foreground) foreground else background
-                    stroke.points.forEachIndexed { i, p ->
-                        val x = p.x * layer.width
-                        val y = p.y * layer.height
-                        if (i == 0) target.moveTo(x, y) else target.lineTo(x, y)
-                    }
-                }
-            }
-            val brush = Paint(maskPaint).apply {
-                style = Paint.Style.STROKE
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-                strokeWidth = (mask.brushSize * min(layer.width, layer.height)).coerceAtLeast(2f)
-            }
-            if (!foreground.isEmpty) canvas.drawPath(foreground, brush)
-            if (!background.isEmpty) {
-                brush.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
-                canvas.drawPath(background, brush)
-            }
         }
     }
 

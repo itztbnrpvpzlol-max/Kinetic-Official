@@ -46,4 +46,8 @@ object EffectCraftNative {
 
     /** Applies an audio-effect stack to interleaved stereo float samples, in place. */
     @JvmStatic external fun nativeProcessAudio(samples: FloatArray, rate: Int, startSeconds: Double, stackJson: String): Int
+
+    @JvmStatic external fun nativeRotoFrame(
+        current: ByteArray, width: Int, height: Int, options: String, previous: ByteArray?, previousSeg: ByteArray?
+    ): ByteArray?
 }

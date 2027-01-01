@@ -381,7 +381,7 @@ private fun EffectParameterLine(
                         selected = selected, onSelect = onSelect,
                         minValue = spec.min * scale, maxValue = spec.max * scale, valueFormat = valueFormat,
                         onScrubStart = { onSelect(); editor.beginEdit() }) { value ->
-                        editor.updateEffectParameter(layer.id, effect.id, spec.key, (value / scale).coerceIn(spec.min, spec.max))
+                        editor.updateEffectParameter(layer.id, effect.id, spec.key, value / scale)
                     }
                 }
             }

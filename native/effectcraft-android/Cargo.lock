@@ -422,6 +422,7 @@ dependencies = [
  "effectcraft-keyframe",
  "effectcraft-project",
  "effectcraft-raster",
+ "effectcraft-track",
  "jni",
  "serde_json",
 ]

@@ -840,7 +840,7 @@ private fun GpuCompositionPreviewCanvas(
                     ((((layer.text.hashCode() * 31 + layer.color) * 31 +
                         logicalWidth * 7 + logicalHeight) * 31 + layer.textStyle.hashCode()) * 31 +
                         layer.textAnimators.hashCode() + layer.textPropsHash()) * 31 +
-                        (if (layer.textStyle.pathOnMask) layer.maskPath.hashCode() else 0) * 7 +
+                        (if (layer.textStyle.pathOnMask) layer.masks.hashCode() else 0) * 7 +
                         (if (layer.textIsAnimated) (editor.time * 30f).toInt() else 0)
                 else (((layer.color * 31 + logicalWidth * 7 + logicalHeight) * 31 +
                     layer.shapeKind.hashCode()) * 31 + layer.vectorPointsAt(editor.time).hashCode() * 31 +

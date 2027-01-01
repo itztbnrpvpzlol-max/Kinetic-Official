@@ -458,26 +458,6 @@ data class Prop(val base: Float, val keys: List<Keyframe> = emptyList(), val exp
 
 data class VectorPoint(val x: Float, val y: Float)
 
-data class MaskStroke(
-    val points: List<VectorPoint>,
-    val width: Float = 0.045f,
-    val foreground: Boolean = true
-)
-
-data class LayerMask(
-    val kind: String = "Pen",
-    val points: List<VectorPoint> = emptyList(),
-    val closed: Boolean = false,
-    val inverted: Boolean = false,
-    val mode: String = "Add",
-    val opacity: Float = 100f,
-    val feather: Float = 0f,
-    val expansion: Float = 0f,
-    val brushSize: Float = 0.045f,
-    val strokes: List<MaskStroke> = emptyList(),
-    val frozen: Boolean = false
-)
-
 data class EffectInstance(
     val id: String = UUID.randomUUID().toString(),
     /** Display name (the EffectCraft effect's name). */
@@ -583,11 +563,13 @@ data class Layer(
     val vectorPoints: List<VectorPoint> = emptyList(),
     val vectorSmooth: List<Boolean> = emptyList(),
     val vectorClosed: Boolean = true,
-    val maskPath: LayerMask? = null,
+    val masks: List<LayerMask> = emptyList(),
     /** Child layers stored inside a pre-composition. */
     val precompLayers: List<Layer> = emptyList()
 ) {
     val end: Float get() = start + duration
+    val maskPath: LayerMask? get() = masks.firstOrNull()
+    fun maskTime(t: Float): Float = t - start + srcOffset
     val particles: ParticleSettings get() = particleSettings ?: ParticleSettings()
     fun p(id: PropId): Prop = props[id] ?: Prop(
         when (id) {
@@ -634,11 +616,11 @@ data class Layer(
             else -> taDefault(id) ?: if (id.isVectorPoint) 0.5f else 0f
         }
     )
-    fun maskAt(t: Float): LayerMask? = maskPath?.let { mask -> mask.copy(opacity = (props[PropId.MASK_OPACITY]?.valueAt(t) ?: mask.opacity).coerceIn(0f, 100f), feather = (props[PropId.MASK_FEATHER]?.valueAt(t) ?: mask.feather).coerceIn(0f, 100f), expansion = (props[PropId.MASK_EXPANSION]?.valueAt(t) ?: mask.expansion).coerceIn(-50f, 50f), brushSize = (props[PropId.MASK_BRUSH_SIZE]?.valueAt(t) ?: mask.brushSize * 100f).coerceIn(1f, 18f) / 100f) }
+    fun maskAt(t: Float): LayerMask? = maskPath?.resolved(maskTime(t))
     fun vectorPointsAt(t: Float): List<VectorPoint> = vectorPoints.mapIndexed { index, point ->
         val x = PropId.vectorPoint(index, 'X')?.let { props[it]?.valueAt(t) } ?: point.x
         val y = PropId.vectorPoint(index, 'Y')?.let { props[it]?.valueAt(t) } ?: point.y
-        VectorPoint(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
+        VectorPoint(x, y)
     }
     fun activeAt(t: Float): Boolean = t >= start && t < end
     val isVector: Boolean get() = type == LayerType.SHAPE && shapeKind == "Vector"
@@ -1261,14 +1243,14 @@ fun isDescendantOf(candidate: Layer, ancestorId: String, byId: Map<String, Layer
 }
 
 
-fun Layer.speedAt(t: Float): Float = p(PropId.SPEED).valueAt(t).coerceIn(0.01f, 1000f)
+fun Layer.speedAt(t: Float): Float = p(PropId.SPEED).valueAt(t).coerceAtLeast(0.000001f)
 
 /** Integrates animated playback rate over clip-local time using bounded segment sampling. */
 fun Layer.sourceElapsedAt(t: Float): Float {
     val end = (t - start).coerceIn(0f, duration)
     if (end <= 0f) return 0f
     val speedProp = p(PropId.SPEED)
-    if (speedProp.keys.isEmpty()) return end * speedProp.base.coerceIn(0.01f, 1000f)
+    if (speedProp.keys.isEmpty()) return end * speedProp.base.coerceAtLeast(0.000001f)
     val boundaries = (listOf(0f, end) + speedProp.keys.map { it.t - start }.filter { it > 0f && it < end }).distinct().sorted()
     var elapsed = 0f
     for (index in 0 until boundaries.lastIndex) {
@@ -1297,7 +1279,7 @@ fun Layer.sourceTimeAt(t: Float, frameDuration: Float = 1f / 30f): Float {
         .coerceIn(srcOffset.coerceAtLeast(0f), lastFrameStart)
 }
 
-fun Layer.volumeAt(t: Float): Float = p(PropId.VOLUME).valueAt(t).coerceIn(0f, 2f)
+fun Layer.volumeAt(t: Float): Float = p(PropId.VOLUME).valueAt(t).coerceAtLeast(0f)
 
 /** Speed-changed or reversed clips play silently. */
 val Layer.audioMuted: Boolean

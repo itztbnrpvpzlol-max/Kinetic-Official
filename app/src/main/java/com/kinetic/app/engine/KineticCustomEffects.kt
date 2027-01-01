@@ -134,8 +134,8 @@ internal object KineticCustomEffects {
             (channel("background",'g',0f) * 255f).roundToInt(),
             (channel("background",'b',0f) * 255f).roundToInt()
         )
-        val smooth = value(effect, "edge_smooth", time, 2f).coerceIn(0f, 20f)
-        val brightness = value(effect, "brightness", time, 100f).coerceIn(0f, 300f) / 100f
+        val smooth = value(effect, "edge_smooth", time, 2f).coerceAtLeast(0f)
+        val brightness = value(effect, "brightness", time, 100f).coerceAtLeast(0f) / 100f
         val rotation = value(effect, "rotate_colors", time, 0f) * (PI.toFloat() / 180f)
         val blend = value(effect, "blend_original", time, 0f).coerceIn(0f, 100f) / 100f
         val threshold = (0.035f / (1f + smooth * 0.55f)).coerceAtLeast(0.001f)
@@ -385,7 +385,7 @@ internal object KineticCustomEffects {
         val w = source.width
         val h = source.height
         val samples = value(effect, "samples", time, 8f).toInt().coerceIn(2, 24)
-        val shutter = value(effect, "shutter", time, 180f).coerceIn(0f, 360f)
+        val shutter = value(effect, "shutter", time, 180f).coerceAtLeast(0f)
         val currentZ = value(effect, "z_dist", time, 1f).coerceAtLeast(0.001f)
         val currentRotate = value(effect, "rotate", time, 0f)
         val currentX = value(effect, "shift_x", time, 0f)

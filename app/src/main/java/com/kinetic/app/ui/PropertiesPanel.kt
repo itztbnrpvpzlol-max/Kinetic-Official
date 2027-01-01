@@ -218,7 +218,7 @@ fun ScrubValueBar(
                     val raw = dragStartValue + dragTotal * step
                     val increment = snapStep?.takeIf { it.isFinite() && it > 0f }
                     val next = if (increment != null) kotlin.math.round(raw / increment) * increment else raw
-                    latestChange(next.coerceIn(minValue, maxValue))
+                    if (next.isFinite()) latestChange(next)
                 }
             },
         contentAlignment = Alignment.Center
@@ -230,7 +230,7 @@ fun ScrubValueBar(
             title = label.ifBlank { "Value" },
             initial = fmt("%.4f", value),
             onDone = { input ->
-                input.trim().toFloatOrNull()?.takeIf { it.isFinite() }?.let { latestChange(it.coerceIn(minValue, maxValue)) }
+                input.trim().toFloatOrNull()?.takeIf { it.isFinite() }?.let { latestChange(it) }
                 editingValue = false
             },
             onDismiss = { editingValue = false }
