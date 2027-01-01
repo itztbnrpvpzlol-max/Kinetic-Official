@@ -34,6 +34,7 @@ class AppSettings(context: Context) {
     var lastComp by mutableStateOf(loadComp()); private set
     var snap by mutableStateOf(prefs.getBoolean("snap", true)); private set
     var loop by mutableStateOf(prefs.getBoolean("loop", false)); private set
+    var autoCloseMediaImport by mutableStateOf(prefs.getBoolean("autoCloseMediaImport", false)); private set
     var previewQualityIndex by mutableIntStateOf(prefs.getInt("previewQualityIndex", 0).coerceIn(0, 3)); private set
     var showPreviewDiagnostics by mutableStateOf(prefs.getBoolean("showPreviewDiagnostics", false)); private set
     var interfaceScale by mutableStateOf(prefs.getFloat("interfaceScale", 1f).coerceIn(0.70f, 1.30f)); private set
@@ -97,6 +98,7 @@ class AppSettings(context: Context) {
     }
     fun updateSnap(v: Boolean) { snap = v; prefs.edit().putBoolean("snap", v).apply() }
     fun updateLoop(v: Boolean) { loop = v; prefs.edit().putBoolean("loop", v).apply() }
+    fun updateAutoCloseMediaImport(v: Boolean) { autoCloseMediaImport = v; prefs.edit().putBoolean("autoCloseMediaImport", v).apply() }
     fun updatePreviewQuality(i: Int) { previewQualityIndex = i.coerceIn(0, 3); prefs.edit().putInt("previewQualityIndex", previewQualityIndex).apply() }
     var pinchZoom by mutableStateOf(prefs.getBoolean("pinchZoom", true)); private set
     var gridOn by mutableStateOf(prefs.getBoolean("gridOn", false)); private set
