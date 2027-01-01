@@ -242,6 +242,24 @@ internal fun EffectRailMenu(editor: EditorState, layer: Layer) {
 }
 
 @Composable
+internal fun GraphRailMenu(editor: EditorState) {
+    var open by remember { mutableStateOf(false) }
+    val ready = editor.graphTarget != null
+    val hasClip = editor.graphClipboard != null
+    Box {
+        Box(Modifier.padding(vertical = 2.dp).size(34.dp).clip(RoundedCornerShape(7.dp)).clickable { open = true },
+            contentAlignment = Alignment.Center) { KIcon(IconKind.MORE_V, KColors.Muted, Modifier.size(18.dp)) }
+        kmenu(expanded = open, onDismissRequest = { open = false }) {
+            MenuRow("Copy Graph", IconKind.COPY, ready) { editor.copyGraph(); open = false }
+            MenuRow(if (hasClip) "Paste Graph" else "No graph copied", IconKind.PASTE, ready && hasClip) {
+                editor.pasteGraph(); open = false
+            }
+            MenuRow("Clear Graph", IconKind.DELETE, ready) { editor.clearGraph(); open = false }
+        }
+    }
+}
+
+@Composable
 private fun TextureLayerLine(editor: EditorState, layer: Layer, effect: EffectInstance) {
     var open by remember(effect.id) { mutableStateOf(false) }
     val choices = editor.layers.filter { it.id != layer.id && it.type in TextureLayers.choices }

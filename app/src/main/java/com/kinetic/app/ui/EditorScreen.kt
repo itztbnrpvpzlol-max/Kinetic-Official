@@ -1403,9 +1403,9 @@ private fun ToolEditPanel(
                         editor.toggleKeyAtTime(layer.id, animatedProp)
                     }
                 }
-                if (tool == "Effects") {
+                if (tool == "Effects" || showGraph) {
                     Spacer(Modifier.weight(1f))
-                    EffectRailMenu(editor, layer)
+                    if (showGraph) GraphRailMenu(editor) else EffectRailMenu(editor, layer)
                 }
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -1856,6 +1856,10 @@ private fun EditPanel(
                 Box(Modifier.padding(vertical = 5.dp).width(24.dp).height(1.dp).background(KColors.Line))
                 RailAction(if (hasKey) IconKind.DIAMOND_FILLED else IconKind.DIAMOND, hasKey, enabled = activeProp != null) {
                     activeProp?.let { editor.toggleKeyAtTime(layer.id, it) }
+                }
+                if (tab != 0 && hasLayerKeys) {
+                    Spacer(Modifier.weight(1f))
+                    GraphRailMenu(editor)
                 }
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {

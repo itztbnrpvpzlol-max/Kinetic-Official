@@ -1,5 +1,8 @@
 package com.kinetic.app.ui
 
+import com.kinetic.app.model.GraphTarget
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -187,6 +190,8 @@ fun GraphPanel(editor: EditorState, layer: Layer, modifier: Modifier = Modifier)
         }
     }
 
+    PublishGraph(editor, if (segment >= 0) GraphTarget(layer.id, segment, prop = selected) else null)
+
     Box(modifier.fillMaxSize().background(KColors.Surface).padding(6.dp)) {
         if (keys.size < 2) {
             NoCurveHint(if (keys.isEmpty()) "No keyframes on ${selected.label}" else "Add a second keyframe to shape a transition")
@@ -227,6 +232,8 @@ fun EffectGraphPanel(editor: EditorState, layer: Layer, modifier: Modifier = Mod
         }
     }
 
+    PublishGraph(editor, if (segment >= 0) GraphTarget(layer.id, segment, effectId = effect.id, parameter = spec.key) else null)
+
     Box(modifier.fillMaxSize().background(KColors.Surface).padding(6.dp)) {
         if (keys.size < 2) {
             NoCurveHint(if (keys.isEmpty()) "No keyframes on " + spec.label else "Add a second keyframe to shape a transition")
@@ -239,6 +246,12 @@ fun EffectGraphPanel(editor: EditorState, layer: Layer, modifier: Modifier = Mod
             )
         }
     }
+}
+
+@Composable
+private fun PublishGraph(editor: EditorState, target: GraphTarget?) {
+    SideEffect { editor.graphTarget = target }
+    DisposableEffect(Unit) { onDispose { editor.graphTarget = null } }
 }
 
 @Composable

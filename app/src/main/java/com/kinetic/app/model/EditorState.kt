@@ -16,6 +16,11 @@ data class TimelineTab(val path: List<String>, val name: String)
 
 private data class TimelineFrame(val precompId: String, val parentLayers: List<Layer>)
 
+data class GraphTarget(
+    val layerId: String, val segment: Int, val prop: PropId? = null,
+    val effectId: String? = null, val parameter: String? = null
+)
+
 /** One open composition. A new instance is always empty. */
 class EditorState(val settings: AppSettings, val projectId: String = UUID.randomUUID().toString(), var projectName: String = "Untitled") {
     var compSettings by mutableStateOf(settings.lastComp)
@@ -1722,6 +1727,39 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     var effectClipboard by mutableStateOf<List<EffectInstance>>(emptyList())
+    var graphClipboard by mutableStateOf<Keyframe?>(null)
+    var graphTarget by mutableStateOf<GraphTarget?>(null)
+
+    private fun graphKeys(target: GraphTarget): List<Keyframe> {
+        val layer = layers.firstOrNull { it.id == target.layerId } ?: return emptyList()
+        return if (target.prop != null) layer.p(target.prop).keys
+        else layer.effectStack.firstOrNull { it.id == target.effectId }?.parameterKeys?.get(target.parameter).orEmpty()
+    }
+
+    private fun setEasing(easing: Keyframe) {
+        val target = graphTarget ?: return
+        val key = graphKeys(target).getOrNull(target.segment) ?: return
+        val next = key.copy(type = easing.type, x1 = easing.x1, y1 = easing.y1, x2 = easing.x2, y2 = easing.y2,
+            p1 = easing.p1, p2 = easing.p2)
+        if (next == key) return
+        beginEdit()
+        if (target.prop != null) replaceKey(target.layerId, target.prop, target.segment, next, push = false)
+        else if (target.effectId != null && target.parameter != null)
+            replaceEffectParameterKey(target.layerId, target.effectId, target.parameter, target.segment, next)
+    }
+
+    fun copyGraph() {
+        val target = graphTarget ?: return
+        graphClipboard = graphKeys(target).getOrNull(target.segment) ?: return
+    }
+
+    fun pasteGraph() {
+        setEasing(graphClipboard ?: return)
+    }
+
+    fun clearGraph() {
+        setEasing(Keyframe(0f, 0f, KeyType.LINEAR))
+    }
 
     fun copyEffects(layerId: String, effectId: String? = null) {
         val stack = layers.firstOrNull { it.id == layerId }?.effectStack ?: return
