@@ -117,8 +117,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.sample
 import kotlin.random.Random
+import androidx.compose.runtime.DisposableEffect
+import com.kinetic.app.model.KeyTrack
+import androidx.compose.ui.layout.positionInParent
 
-private val ROW_H = 30.dp
+private val ROW_H = 34.dp
 
 fun clipColor(t: LayerType): Color = when (t) {
     LayerType.TEXT -> Color(0xFF9C4A4A)
@@ -318,13 +321,13 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 if (mx >= leftPx && mx <= size.width) {
                     val m = if (flashed != null && kotlin.math.abs(marker - flashed) < 0.0001f) mix else 0f
                     drawLine(
-                        BeatYellow.copy(alpha = lerp(0.5f, 1f, m)), Offset(mx, trackTop), Offset(mx, size.height),
+                        beatColor(editor, marker).copy(alpha = lerp(0.5f, 1f, m)), Offset(mx, trackTop), Offset(mx, size.height),
                         lerp(2f, 5f, m).dp.toPx(), pathEffect = if (m > 0.05f) null else dash
                     )
                 }
             }
             if (x >= leftPx - 1f && x <= size.width) {
-                val c = lerp(PlayheadBlue, BeatYellow, mix)
+                val c = lerp(PlayheadBlue, lastHit?.let { beatColor(editor, it) } ?: BeatYellow, mix)
                 val label = hitTime?.let { editor.beatNames[it] } ?: (editor.time / editor.frame).roundToInt().coerceAtLeast(0).toString()
                 val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = if (mix > 0.5f) 0xFF161100.toInt() else android.graphics.Color.WHITE
@@ -376,19 +379,20 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
         )
     }
     renamingBeat?.let { marker ->
-        BeatNameDialog(editor.beatNames[marker].orEmpty(), onDismiss = { renamingBeat = null }) {
-            editor.renameBeatMarker(marker, it)
+        BeatNameDialog(editor.beatNames[marker].orEmpty(), editor.beatColors[marker] ?: BeatColors.first(), onDismiss = { renamingBeat = null }) { name, color ->
+            editor.renameBeatMarker(marker, name, color)
             renamingBeat = null
         }
     }
 }
 
 @Composable
-private fun BeatNameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+private fun BeatNameDialog(current: String, currentColor: Long, onDismiss: () -> Unit, onSave: (String, Long) -> Unit) {
     var name by remember { mutableStateOf(current) }
+    var color by remember { mutableStateOf(currentColor) }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(KColors.Surface).padding(16.dp)) {
-            Text("Rename beat marker", color = KColors.Text, fontSize = 15.sp)
+            Text("Beat marker", color = KColors.Text, fontSize = 15.sp)
             androidx.compose.foundation.text.BasicTextField(
                 value = name,
                 onValueChange = { name = it.take(24) },
@@ -398,9 +402,18 @@ private fun BeatNameDialog(current: String, onDismiss: () -> Unit, onSave: (Stri
                 modifier = Modifier.padding(vertical = 14.dp).fillMaxWidth().clip(RoundedCornerShape(9.dp))
                     .background(KColors.Surface2).padding(12.dp)
             )
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                BeatColors.forEach { option ->
+                    Box(
+                        Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).background(Color(option))
+                            .border(if (option == color) 3.dp else 0.dp, if (option == color) KColors.Text else Color.Transparent, RoundedCornerShape(14.dp))
+                            .clickable { color = option }
+                    )
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Text("Cancel", color = KColors.Muted, fontSize = 13.sp, modifier = Modifier.clickable(onClick = onDismiss).padding(10.dp))
-                Text("Save", color = KColors.Accent, fontSize = 13.sp, modifier = Modifier.clickable { onSave(name) }.padding(10.dp))
+                Text("Save", color = KColors.Accent, fontSize = 13.sp, modifier = Modifier.clickable { onSave(name, color) }.padding(10.dp))
             }
         }
     }
@@ -452,17 +465,18 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp,
         val endX = originX + editor.duration * pps * dens
         if (endX < size.width) drawRect(Color(0x55000000), Offset(endX, 0f), Size(size.width - endX, size.height))
         editor.beatMarkers.forEach { marker ->
+            val tint = beatColor(editor, marker)
             val x = originX + marker * pps * dens
             if (x in 0f..size.width) {
-                drawLine(BeatYellow, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
-                drawRoundRect(BeatYellow, Offset(x - 5.5.dp.toPx(), 0f), Size(11.dp.toPx(), 10.dp.toPx()), CornerRadius(3.dp.toPx()))
+                drawLine(tint, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+                drawRoundRect(tint, Offset(x - 5.5.dp.toPx(), 0f), Size(11.dp.toPx(), 10.dp.toPx()), CornerRadius(3.dp.toPx()))
                 val tip = Path().apply {
                     moveTo(x - 4.dp.toPx(), 9.dp.toPx())
                     lineTo(x + 4.dp.toPx(), 9.dp.toPx())
                     lineTo(x, 14.dp.toPx())
                     close()
                 }
-                drawPath(tip, BeatYellow)
+                drawPath(tip, tint)
             }
         }
         var frameIndex = 0
@@ -579,6 +593,85 @@ private fun Modifier.railSelection(
     }
 }
 private val BeatYellow = Color(0xFFFFC83D)
+private val BeatColors = listOf(0xFFFFC83DL, 0xFFFF5A5FL, 0xFFFF8A3DL, 0xFF3DDC84L, 0xFF3DD6D0L, 0xFF438BFFL, 0xFFA66BFFL, 0xFFFF6FB5L)
+private fun beatColor(editor: EditorState, marker: Float): Color = editor.beatColors[marker]?.let { Color(it) } ?: BeatYellow
+
+@Composable
+private fun KeyframeArea(
+    editor: EditorState, layer: Layer, pps: Float, hScroll: ScrollState, leftW: Dp, leadingPad: Dp,
+    content: @Composable (MutableMap<KeyTrack, ClosedFloatingPointRange<Float>>) -> Unit
+) {
+    val bounds = remember(layer.id) { mutableMapOf<KeyTrack, ClosedFloatingPointRange<Float>>() }
+    var anchor by remember(layer.id) { mutableStateOf<Offset?>(null) }
+    var corner by remember(layer.id) { mutableStateOf<Offset?>(null) }
+    var menu by remember(layer.id) { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val zero = with(density) { (leftW + leadingPad).toPx() }
+    val second = pps * density.density
+    fun time(x: Float) = ((x - zero) / second).coerceAtLeast(0f)
+    Box(
+        Modifier.fillMaxWidth()
+            .pointerInput(layer.id, zero, second) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { anchor = it; corner = it; menu = false; editor.playing = false }
+                ) { change, _ ->
+                    change.consume()
+                    corner = change.position
+                }
+            }
+            .pointerInput(layer.id) { detectTapGestures { anchor = null; corner = null; menu = false } }
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            content(bounds)
+            Box(Modifier.fillMaxWidth().height(26.dp).background(KColors.Bg), contentAlignment = Alignment.CenterStart) {
+                Text(
+                    "Hold and drag to select keys", color = KColors.Dim, fontSize = 9.sp, maxLines = 1,
+                    modifier = Modifier.graphicsLayer { translationX = hScroll.value.toFloat() }.padding(start = 8.dp)
+                )
+            }
+        }
+        val a = anchor
+        val b = corner
+        if (a != null && b != null) {
+            val left = minOf(a.x, b.x)
+            val right = maxOf(a.x, b.x)
+            val top = minOf(a.y, b.y)
+            val bottom = maxOf(a.y, b.y)
+            Canvas(Modifier.matchParentSize()) {
+                drawRect(KColors.Accent.copy(alpha = 0.18f), Offset(left, top), Size(right - left, bottom - top))
+                drawRect(KColors.Accent, Offset(left, top), Size(right - left, bottom - top), style = Stroke(1.dp.toPx()))
+            }
+            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(right.toInt(), top.toInt()) }) {
+                Box(
+                    Modifier.size(26.dp).clip(RoundedCornerShape(13.dp)).background(KColors.Accent).clickable { menu = true },
+                    contentAlignment = Alignment.Center
+                ) { Text("⋮", color = Color.White, fontSize = 15.sp) }
+                androidx.compose.material3.DropdownMenu(menu, { menu = false }, Modifier.background(KColors.Surface2)) {
+                    Text("Copy", color = KColors.Text, fontSize = 13.sp, modifier = Modifier.width(110.dp).clickable {
+                        val tracks = bounds.filterValues { it.start <= bottom && it.endInclusive >= top }.keys
+                        editor.copyKeys(layer.id, tracks, time(left), time(right))
+                        menu = false
+                    }.padding(horizontal = 14.dp, vertical = 10.dp))
+                    Text("Paste", color = if (editor.canPasteKeys) KColors.Text else KColors.Dim, fontSize = 13.sp,
+                        modifier = Modifier.width(110.dp).clickable(enabled = editor.canPasteKeys) {
+                            editor.pasteKeys(layer.id, time(left))
+                            menu = false
+                            anchor = null
+                            corner = null
+                        }.padding(horizontal = 14.dp, vertical = 10.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyTrackBounds(
+    bounds: MutableMap<KeyTrack, ClosedFloatingPointRange<Float>>, track: KeyTrack, content: @Composable () -> Unit
+) {
+    DisposableEffect(track) { onDispose { bounds.remove(track) } }
+    Box(Modifier.onGloballyPositioned { bounds[track] = it.positionInParent().y..(it.positionInParent().y + it.size.height) }) { content() }
+}
 private val PlayheadBlue = Color(0xFF1E4FC2)
 
 @Composable
@@ -760,28 +853,38 @@ private fun LayerRow(
                     contentAlignment = Alignment.Center
                 ) { KIcon(IconKind.HANDLE, KColors.Muted, Modifier.size(15.dp)) }
         }
-        if (selected && hasLayerKeyframes) {
+        if (selected && layer.type != LayerType.AUDIO) KeyframeArea(editor, layer, pps, hScroll, leftW, leadingPad) { bounds ->
             if (hasPositionKeyframes) {
-                KeyframeTrackRow(editor, layer, positionPropId, layer.p(positionPropId).keys,
-                    pps, hScroll, contentW, leftW, leadingPad, "Position")
+                KeyTrackBounds(bounds, KeyTrack(listOf(PropId.POS_X, PropId.POS_Y, PropId.POS_Z))) {
+                    KeyframeTrackRow(editor, layer, positionPropId, layer.p(positionPropId).keys,
+                        pps, hScroll, contentW, leftW, leadingPad, "Position")
+                }
             }
             if (hasLinkedScaleKeyframes) {
-                KeyframeTrackRow(editor, layer, scalePropId, layer.p(scalePropId).keys,
-                    pps, hScroll, contentW, leftW, leadingPad, "Scale")
+                KeyTrackBounds(bounds, KeyTrack(listOf(PropId.SCALE_X, PropId.SCALE_Y))) {
+                    KeyframeTrackRow(editor, layer, scalePropId, layer.p(scalePropId).keys,
+                        pps, hScroll, contentW, leftW, leadingPad, "Scale")
+                }
             }
             if (hasRotationKeyframes) {
-                KeyframeTrackRow(editor, layer, rotationPropId, layer.p(rotationPropId).keys,
-                    pps, hScroll, contentW, leftW, leadingPad, "Rotation")
+                KeyTrackBounds(bounds, KeyTrack(rotationAxes)) {
+                    KeyframeTrackRow(editor, layer, rotationPropId, layer.p(rotationPropId).keys,
+                        pps, hScroll, contentW, leftW, leadingPad, "Rotation")
+                }
             }
             visibleKeyframeProps.sortedBy { it.key.ordinal }
                 .forEach { (propId, prop) ->
-                    KeyframeTrackRow(editor, layer, propId, prop.keys, pps, hScroll, contentW, leftW, leadingPad)
+                    KeyTrackBounds(bounds, KeyTrack(listOf(propId))) {
+                        KeyframeTrackRow(editor, layer, propId, prop.keys, pps, hScroll, contentW, leftW, leadingPad)
+                    }
                 }
             effectKeyframeTracks.forEach { (effect, parameter, keys) ->
-                EffectKeyframeTrackRow(
-                    editor, layer, effect, parameter, keys,
-                    pps, hScroll, contentW, leftW, leadingPad
-                )
+                KeyTrackBounds(bounds, KeyTrack(emptyList(), effect.id, parameter)) {
+                    EffectKeyframeTrackRow(
+                        editor, layer, effect, parameter, keys,
+                        pps, hScroll, contentW, leftW, leadingPad
+                    )
+                }
             }
         }
         val parentName = layer.parentId?.let { id -> (editor.rows + editor.rows.flatMap { it.precompLayers }).firstOrNull { it.id == id }?.name }

@@ -13,7 +13,7 @@ data class CompSettings(
         name = name.trim().ifEmpty { "Comp 1" },
         width = width.coerceIn(MIN_SIZE, MAX_SIZE),
         height = height.coerceIn(MIN_SIZE, MAX_SIZE),
-        fps = fps.coerceAtLeast(1),
+        fps = fps.coerceIn(1, 120),
         duration = if (duration.isFinite()) duration.coerceAtLeast(0.1f) else 5f,
         background = background or 0xFF000000L,
         shutterAngle = if (shutterAngle.isFinite()) shutterAngle.coerceAtLeast(0f) else 180f
@@ -25,7 +25,7 @@ data class CompSettings(
         const val MIN_SIZE = 16
         const val MAX_SIZE = 4096
         const val MAX_DURATION = 3f * 60f * 60f
-        val FPS = listOf(12, 15, 24, 25, 30, 48, 50, 60, 90, 120, 144, 240)
+        val FPS = listOf(12, 15, 24, 25, 30, 48, 50, 60, 90, 120)
         val PRESETS = listOf(
             Preset("HD 1080 16:9", 1920, 1080, 30),
             Preset("HD 1080 9:16", 1080, 1920, 30),

@@ -211,7 +211,7 @@ internal fun defaultExportSettings(editor: EditorState): ExportSettings {
     val wanted = comp.height.coerceAtMost(1080)
     val height = heights.filter { it <= wanted }.maxOrNull() ?: heights.minOrNull() ?: 720
     val (w, h) = ExportSettings.sizeFor(comp.width, comp.height, height)
-    val fps = comp.fps.coerceIn(1, 240)
+    val fps = comp.fps.coerceIn(1, 120)
     return ExportSettings(width = w, height = h, fps = fps, start = 0f, end = editor.duration, fileName = editor.projectName)
 }
 

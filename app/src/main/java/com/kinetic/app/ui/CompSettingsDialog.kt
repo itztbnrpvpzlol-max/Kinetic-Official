@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,99 +73,97 @@ fun CompSettingsDialog(
     var name by remember { mutableStateOf(initial.name) }
     var w by remember { mutableStateOf(initial.width.toString()) }
     var h by remember { mutableStateOf(initial.height.toString()) }
-    var fps by remember { mutableIntStateOf(initial.fps) }
-    var dur by remember { mutableStateOf(trimFloat(initial.duration)) }
+    var fps by remember { mutableIntStateOf(initial.fps.coerceIn(1, 120)) }
     var shutterAngle by remember { mutableStateOf(trimFloat(initial.shutterAngle)) }
     var bg by remember { mutableStateOf(initial.background) }
     var hex by remember { mutableStateOf(hexOf(initial.background)) }
-    var lock by remember { mutableStateOf(false) }
-    var ratio by remember { mutableStateOf(initial.width.toFloat() / initial.height.coerceAtLeast(1)) }
+    var advanced by remember { mutableStateOf(false) }
 
     val wi = w.toIntOrNull() ?: 0
     val hi = h.toIntOrNull() ?: 0
-    val durValue = dur.toFloatOrNull()
-    val shutterAngleValue = shutterAngle.toFloatOrNull()
-    val shape = RoundedCornerShape(14.dp)
+    val short = minOf(wi, hi)
+    val shape = RoundedCornerShape(22.dp)
+    val ratios = listOf(16 to 9, 9 to 16, 1 to 1, 4 to 5)
+    fun size(a: Int, b: Int, side: Int) {
+        w = (if (a >= b) (side.toFloat() * a / b).roundToInt() else side).toString()
+        h = (if (a >= b) side else (side.toFloat() * b / a).roundToInt()).toString()
+    }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
-            Modifier.padding(14.dp).widthIn(max = 460.dp).fillMaxWidth().heightIn(max = 640.dp)
-                .clip(shape).background(KColors.Surface).border(1.dp, KColors.Line, shape)
+            Modifier.padding(14.dp).widthIn(max = 420.dp).fillMaxWidth().heightIn(max = 640.dp)
+                .clip(shape).background(KColors.Surface).border(1.dp, KColors.Line, shape).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(title, color = KColors.Text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(KColors.Line))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = KColors.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.size(30.dp).clip(RoundedCornerShape(15.dp)).background(KColors.Surface2).clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) { KIcon(IconKind.CLOSE, KColors.Muted, Modifier.size(15.dp)) }
+            }
             Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(16.dp),
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                FieldRow("Name") {
-                    DialogField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), KeyboardType.Text)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Preset", color = KColors.Muted, fontSize = 12.sp)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CompSettings.PRESETS.forEach { p ->
-                            Chip(p.label, p.width == wi && p.height == hi && p.fps == fps) {
-                                w = p.width.toString(); h = p.height.toString(); fps = p.fps
-                                ratio = p.width.toFloat() / p.height
+                DialogField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), KeyboardType.Text)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ratios.forEach { (a, b) ->
+                        val on = wi > 0 && hi > 0 && kotlin.math.abs(wi.toFloat() / hi - a.toFloat() / b) < 0.01f
+                        val card = RoundedCornerShape(14.dp)
+                        Column(
+                            Modifier.weight(1f).height(72.dp).clip(card)
+                                .background(if (on) KColors.Accent.copy(alpha = 0.18f) else KColors.Surface2)
+                                .border(1.dp, if (on) KColors.Accent else KColors.Line, card)
+                                .clickable { size(a, b, if (short > 0) short else 1080) },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            val big = 30.dp
+                            Box(Modifier.height(32.dp), contentAlignment = Alignment.Center) {
+                                Box(
+                                    Modifier.size(if (a >= b) big else big * (a.toFloat() / b), if (b >= a) big else big * (b.toFloat() / a))
+                                        .border(2.dp, if (on) KColors.Accent else KColors.Muted, RoundedCornerShape(4.dp))
+                                )
                             }
+                            Text("$a:$b", color = if (on) KColors.Text else KColors.Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                         }
                     }
                 }
-                FieldRow("Width") {
-                    DialogField(w, { s ->
-                        w = s.filter { it.isDigit() }.take(4)
-                        val v = w.toIntOrNull()
-                        if (lock && v != null && v > 0) h = (v / ratio).roundToInt().coerceAtLeast(1).toString()
-                    }, Modifier.width(110.dp), KeyboardType.Number)
-                    Text("px", color = KColors.Dim, fontSize = 12.sp)
+                Segments("Quality", listOf(720 to "720p", 1080 to "1080p", 1440 to "2K", 2160 to "4K"), short) { side ->
+                    if (wi > 0 && hi > 0) {
+                        val scale = side.toFloat() / short
+                        w = (wi * scale).roundToInt().toString()
+                        h = (hi * scale).roundToInt().toString()
+                    } else size(16, 9, side)
                 }
-                FieldRow("Height") {
-                    DialogField(h, { s ->
-                        h = s.filter { it.isDigit() }.take(4)
-                        val v = h.toIntOrNull()
-                        if (lock && v != null && v > 0) w = (v * ratio).roundToInt().coerceAtLeast(1).toString()
-                    }, Modifier.width(110.dp), KeyboardType.Number)
-                    Text("px", color = KColors.Dim, fontSize = 12.sp)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Chip("Lock aspect ratio", lock) {
-                        lock = !lock
-                        if (lock && wi > 0 && hi > 0) ratio = wi.toFloat() / hi
-                    }
-                    Text(ratioText(wi, hi), color = KColors.Muted, fontSize = 12.sp)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Frame rate", color = KColors.Muted, fontSize = 12.sp)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CompSettings.FPS.forEach { f -> Chip("$f fps", f == fps) { fps = f } }
+                Segments("Frame rate", listOf(24, 25, 30, 48, 60, 90, 120).map { it to "$it" }, fps) { fps = it }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CompSettings.BACKGROUNDS.forEach { c ->
+                        Box(
+                            Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).background(Color(c))
+                                .border(if (c == bg) 2.dp else 1.dp, if (c == bg) KColors.Accent else KColors.Line, RoundedCornerShape(14.dp))
+                                .clickable { bg = c; hex = hexOf(c) }
+                        )
                     }
                 }
-                FieldRow("Duration") {
-                    DialogField(dur, { s -> dur = s.filter { it.isDigit() || it == '.' }.take(8) }, Modifier.width(110.dp), KeyboardType.Decimal)
-                    KIcon(IconKind.CLOCK, KColors.Dim, Modifier.size(16.dp))
-                    Text(
-                        "sec" + (durValue?.let { "  ·  ${(it * fps).roundToInt()} frames" } ?: ""),
-                        color = KColors.Dim, fontSize = 12.sp
-                    )
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { advanced = !advanced }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Custom size and more", color = KColors.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text("$wi × $hi", color = KColors.Dim, fontSize = 12.sp, modifier = Modifier.padding(end = 6.dp))
+                    KIcon(if (advanced) IconKind.CHEVRON_UP else IconKind.CHEVRON_DOWN, KColors.Muted, Modifier.size(16.dp))
                 }
-                FieldRow("Shutter angle") {
-                    DialogField(shutterAngle, { s ->
-                        shutterAngle = s.filter { it.isDigit() || it == '.' }.take(6)
-                    }, Modifier.width(110.dp), KeyboardType.Decimal)
-                    Text("°  (0–360)", color = KColors.Dim, fontSize = 12.sp)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Background color", color = KColors.Muted, fontSize = 12.sp)
+                if (advanced) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CompSettings.BACKGROUNDS.forEach { c ->
-                            val sw = RoundedCornerShape(7.dp)
-                            Box(
-                                Modifier.size(30.dp).clip(sw).background(Color(c))
-                                    .border(if (c == bg) 2.dp else 1.dp, if (c == bg) KColors.Accent else KColors.Line, sw)
-                                    .clickable { bg = c; hex = hexOf(c) }
-                            )
-                        }
+                        DialogField(w, { s -> w = s.filter { it.isDigit() }.take(4) }, Modifier.weight(1f), KeyboardType.Number)
+                        Text("×", color = KColors.Dim, fontSize = 14.sp)
+                        DialogField(h, { s -> h = s.filter { it.isDigit() }.take(4) }, Modifier.weight(1f), KeyboardType.Number)
+                    }
+                    FieldRow("Shutter") {
+                        DialogField(shutterAngle, { s -> shutterAngle = s.filter { it.isDigit() || it == '.' }.take(6) }, Modifier.width(110.dp), KeyboardType.Decimal)
+                        Text("°", color = KColors.Dim, fontSize = 12.sp)
                     }
                     FieldRow("Hex") {
                         DialogField(hex, { s ->
@@ -174,25 +173,38 @@ fun CompSettingsDialog(
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(KColors.Line))
-            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                Text("Cancel", color = KColors.Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onDismiss).padding(horizontal = 14.dp, vertical = 10.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(confirmLabel, color = KColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
-                        onConfirm(
-                            CompSettings(
-                                name = name,
-                                width = w.toIntOrNull() ?: initial.width,
-                                height = h.toIntOrNull() ?: initial.height,
-                                fps = fps,
-                                duration = durValue ?: initial.duration,
-                                background = bg,
-                                shutterAngle = shutterAngleValue ?: initial.shutterAngle
-                            ).sanitized()
-                        )
-                    }.padding(horizontal = 14.dp, vertical = 10.dp))
+            Box(
+                Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(14.dp)).background(KColors.Accent).clickable {
+                    onConfirm(
+                        CompSettings(
+                            name = name,
+                            width = w.toIntOrNull() ?: initial.width,
+                            height = h.toIntOrNull() ?: initial.height,
+                            fps = fps,
+                            duration = initial.duration,
+                            background = bg,
+                            shutterAngle = shutterAngle.toFloatOrNull() ?: initial.shutterAngle
+                        ).sanitized()
+                    )
+                },
+                contentAlignment = Alignment.Center
+            ) { Text(confirmLabel, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+@Composable
+private fun Segments(label: String, options: List<Pair<Int, String>>, selected: Int, onPick: (Int) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = KColors.Muted, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(KColors.Surface2).padding(3.dp)) {
+            options.forEach { (value, text) ->
+                Box(
+                    Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (value == selected) KColors.Accent else Color.Transparent)
+                        .clickable { onPick(value) },
+                    contentAlignment = Alignment.Center
+                ) { Text(text, color = if (value == selected) Color.White else KColors.Muted, fontSize = 12.sp) }
             }
         }
     }

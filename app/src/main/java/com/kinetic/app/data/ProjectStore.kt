@@ -121,7 +121,7 @@ class ProjectStore(context: Context) {
     fun importCloudPackage(input: InputStream): Int = importBackup(input)
 
     data class ProjectInfo(val id: String, val name: String, val updatedAt: Long, val layerCount: Int)
-    data class LoadedProject(val id: String, val name: String, val duration: Float, val resolution: Int, val time: Float, val layers: List<Layer>, val comp: CompSettings? = null, val beatMarkers: List<Float> = emptyList(), val beatNames: Map<Float, String> = emptyMap())
+    data class LoadedProject(val id: String, val name: String, val duration: Float, val resolution: Int, val time: Float, val layers: List<Layer>, val comp: CompSettings? = null, val beatMarkers: List<Float> = emptyList(), val beatNames: Map<Float, String> = emptyMap(), val beatColors: Map<Float, Long> = emptyMap())
 
     fun list(): List<ProjectInfo> = root.listFiles { f -> f.isFile && f.extension == "kinetic" }
         ?.mapNotNull { file ->
@@ -153,6 +153,7 @@ class ProjectStore(context: Context) {
             .put("time", editor.time.toDouble())
             .put("beatMarkers", JSONArray().also { markers -> editor.beatMarkers.forEach { markers.put(it.toDouble()) } })
             .put("beatNames", JSONArray().also { names -> editor.beatNames.forEach { (t, name) -> names.put(JSONObject().put("t", t.toDouble()).put("name", name)) } })
+            .put("beatColors", JSONArray().also { colors -> editor.beatColors.forEach { (t, color) -> colors.put(JSONObject().put("t", t.toDouble()).put("color", color)) } })
             .put("layers", layers)
         val target = File(root, "${editor.projectId}.kinetic")
         // Unique temp files prevent overlapping autosaves from clobbering each other.
@@ -194,8 +195,13 @@ class ProjectStore(context: Context) {
                 names.optJSONObject(index)?.let { it.optDouble("t").toFloat() to it.optString("name") }
             }.toMap()
         }
+        val beatColors = (json.optJSONArray("beatColors") ?: JSONArray()).let { colors ->
+            (0 until colors.length()).mapNotNull { index ->
+                colors.optJSONObject(index)?.let { it.optDouble("t").toFloat() to it.optLong("color") }
+            }.toMap()
+        }
         LoadedProject(json.optString("id", id), savedName, savedDuration,
-            json.optInt("resolution", 1), json.optDouble("time", 0.0).toFloat(), layers, comp, beatMarkers, beatNames)
+            json.optInt("resolution", 1), json.optDouble("time", 0.0).toFloat(), layers, comp, beatMarkers, beatNames, beatColors)
     } catch (_: Exception) { null }
 
     fun delete(id: String) { if (validProjectId(id)) File(root, "$id.kinetic").delete() }

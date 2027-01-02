@@ -14,6 +14,10 @@ import kotlin.math.roundToInt
 
 data class TimelineTab(val path: List<String>, val name: String)
 
+data class KeyTrack(val props: List<PropId>, val effect: String? = null, val parameter: String? = null)
+
+private data class CopiedKeys(val prop: PropId?, val effect: EffectInstance?, val parameter: String?, val keys: List<Keyframe>)
+
 private data class TimelineFrame(val precompId: String, val parentLayers: List<Layer>)
 
 data class GraphTarget(
@@ -136,6 +140,62 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         private set
     var beatNames by mutableStateOf<Map<Float, String>>(emptyMap())
         private set
+    var beatColors by mutableStateOf<Map<Float, Long>>(emptyMap())
+        private set
+    private var keyClipboard by mutableStateOf<List<CopiedKeys>>(emptyList())
+    val canPasteKeys: Boolean get() = keyClipboard.isNotEmpty()
+    fun copyKeys(layerId: String, tracks: Collection<KeyTrack>, from: Float, to: Float): Int {
+        val layer = layers.firstOrNull { it.id == layerId } ?: return 0
+        val range = (from - frame / 2f)..(to + frame / 2f)
+        val picked = mutableListOf<CopiedKeys>()
+        tracks.forEach { track ->
+            if (track.effect == null) track.props.forEach { prop ->
+                val keys = layer.p(prop).keys.filter { it.t in range }
+                if (keys.isNotEmpty()) picked.add(CopiedKeys(prop, null, null, keys))
+            } else {
+                val effect = layer.effectStack.firstOrNull { it.id == track.effect } ?: return@forEach
+                val parameter = track.parameter ?: return@forEach
+                val keys = effect.parameterKeys[parameter].orEmpty().filter { it.t in range }
+                if (keys.isNotEmpty()) picked.add(CopiedKeys(null, effect, parameter, keys))
+            }
+        }
+        if (picked.isEmpty()) return 0
+        val first = picked.minOf { copied -> copied.keys.minOf { it.t } }
+        keyClipboard = picked.map { copied -> copied.copy(keys = copied.keys.map { it.copy(t = it.t - first) }) }
+        return picked.sumOf { it.keys.size }
+    }
+    fun pasteKeys(layerId: String, at: Float) {
+        if (keyClipboard.isEmpty()) return
+        val start = (at / frame).roundToInt() * frame
+        updateLayer(layerId) { layer ->
+            var props = layer.props
+            var stack = layer.effectStack
+            fun merge(old: List<Keyframe>, added: List<Keyframe>): List<Keyframe> =
+                (old.filterNot { key -> added.any { abs(it.t - key.t) <= frame / 2f } } + added).sortedBy { it.t }
+            keyClipboard.forEach { copied ->
+                val added = copied.keys.map { it.copy(t = start + it.t) }
+                    .filter { it.t >= layer.start - frame / 2f && it.t <= layer.end + frame / 2f }
+                if (added.isEmpty()) return@forEach
+                val prop = copied.prop
+                val source = copied.effect
+                if (prop != null) {
+                    val current = props[prop] ?: layer.p(prop)
+                    props = props + (prop to current.copy(keys = merge(current.keys, added)))
+                } else if (source != null && copied.parameter != null) {
+                    var target = stack.firstOrNull { it.effectId == source.effectId }
+                    if (target == null && effectFitsLayer(source.effectId, layer.type)) {
+                        target = source.copy(id = UUID.randomUUID().toString(), parameterKeys = emptyMap())
+                        stack = stack + target
+                    }
+                    val found = target ?: return@forEach
+                    stack = stack.map {
+                        if (it.id == found.id) it.copy(parameterKeys = it.parameterKeys + (copied.parameter to merge(it.parameterKeys[copied.parameter].orEmpty(), added))) else it
+                    }
+                }
+            }
+            layer.copy(props = props, effectStack = stack)
+        }
+    }
     var selectedId by mutableStateOf<String?>(null)
     var selectedProp by mutableStateOf<PropId?>(null)
     var selectedKey by mutableIntStateOf(-1)
@@ -172,7 +232,8 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         savedTime: Float = 0f,
         savedComp: CompSettings? = null,
         savedBeatMarkers: List<Float> = emptyList(),
-        savedBeatNames: Map<Float, String> = emptyMap()
+        savedBeatNames: Map<Float, String> = emptyMap(),
+        savedBeatColors: Map<Float, Long> = emptyMap()
     ) {
         if (savedComp != null) {
             val c = savedComp.sanitized()
@@ -188,6 +249,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         layers = savedLayers.map(::syncPositionKeyframes).map(::syncRotationKeyframes)
         beatMarkers = savedBeatMarkers.filter { it.isFinite() && it >= 0f }.distinct().sorted()
         beatNames = savedBeatNames.filterKeys { it in beatMarkers }
+        beatColors = savedBeatColors.filterKeys { it in beatMarkers }
         selectedId = null; selectedProp = null; selectedKey = -1
         selectedEffectId = null; selectedEffectParameter = null; selectedEffectKey = -1
         undoStack.clear(); redoStack.clear(); sync()
@@ -636,11 +698,13 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         beatMarkers = if (existing >= 0) beatMarkers.filterIndexed { index, _ -> index != existing }
             else (beatMarkers + marker).distinct().sorted()
         beatNames = beatNames.filterKeys { it in beatMarkers }
+        beatColors = beatColors.filterKeys { it in beatMarkers }
         return marker
     }
 
-    fun renameBeatMarker(marker: Float, name: String) {
+    fun renameBeatMarker(marker: Float, name: String, color: Long) {
         if (marker !in beatMarkers) return
+        beatColors = beatColors + (marker to color)
         val clean = name.trim().take(24)
         beatNames = if (clean.isEmpty()) beatNames - marker else beatNames + (marker to clean)
     }
@@ -698,115 +762,6 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         }
         val layer = base.copy(shapeKind = shapeName, vectorPoints = points, props = base.props + pointProps)
         addLayer(layer)
-    }
-
-    fun addVectorLayer(): String {
-        val layer = newLayer(LayerType.SHAPE, nextName("Shape"), time, remaining(), COMP_W, COMP_H, color = 0xFFFFFFFF.toInt())
-            .copy(shapeKind = "Vector", vectorClosed = false)
-        addLayer(layer)
-        return layer.id
-    }
-
-    fun addVectorPoint(layerId: String, x: Float, y: Float, smooth: Boolean) {
-        updateLayer(layerId, push = true) { layer ->
-            val index = layer.vectorPoints.size
-            val cx = x
-            val cy = y
-            var props = layer.props
-            PropId.vectorPoint(index, 'X')?.let { props = props + (it to Prop(cx)) }
-            PropId.vectorPoint(index, 'Y')?.let { props = props + (it to Prop(cy)) }
-            val flags = layer.vectorSmooth.toMutableList()
-            while (flags.size < index) flags.add(false)
-            flags.add(smooth)
-            layer.copy(vectorPoints = layer.vectorPoints + VectorPoint(cx, cy), vectorSmooth = flags, props = props)
-        }
-    }
-
-    fun moveVectorPoint(layerId: String, index: Int, x: Float, y: Float, push: Boolean) {
-        val t = keyTime(layerId)
-        val eps = frame / 2f
-        updateLayer(layerId, push = push) { layer ->
-            if (index !in layer.vectorPoints.indices) layer else {
-                val old = layer.vectorPoints[index]
-                val nx = x
-                val ny = y
-                var props = layer.props
-                val xi = PropId.vectorPoint(index, 'X')
-                val yi = PropId.vectorPoint(index, 'Y')
-                if (xi != null) props = props + (xi to (props[xi] ?: Prop(old.x)).withValueAt(t, nx, eps))
-                if (yi != null) props = props + (yi to (props[yi] ?: Prop(old.y)).withValueAt(t, ny, eps))
-                val bx = xi?.let { props[it]?.base } ?: nx
-                val by = yi?.let { props[it]?.base } ?: ny
-                layer.copy(props = props, vectorPoints = layer.vectorPoints.toMutableList().also { it[index] = VectorPoint(bx, by) })
-            }
-        }
-    }
-
-    fun removeVectorPoint(layerId: String, index: Int) {
-        updateLayer(layerId, push = true) { layer ->
-            if (index !in layer.vectorPoints.indices) layer else {
-                val shifted = LinkedHashMap<PropId, Prop>()
-                layer.props.forEach { (id, prop) ->
-                    if (!id.isVectorPoint) shifted[id] = prop
-                    else if (id.vectorPointIndex < index) shifted[id] = prop
-                    else if (id.vectorPointIndex > index) PropId.vectorPoint(id.vectorPointIndex - 1, id.vectorPointAxis)?.let { shifted[it] = prop }
-                }
-                val flags = layer.vectorSmooth.toMutableList()
-                if (index < flags.size) flags.removeAt(index)
-                layer.copy(
-                    vectorPoints = layer.vectorPoints.toMutableList().also { it.removeAt(index) },
-                    vectorSmooth = flags, props = shifted
-                )
-            }
-        }
-    }
-
-    fun setVectorSmooth(layerId: String, index: Int, smooth: Boolean) {
-        updateLayer(layerId, push = true) { layer ->
-            if (index !in layer.vectorPoints.indices) layer else {
-                val flags = layer.vectorSmooth.toMutableList()
-                while (flags.size < layer.vectorPoints.size) flags.add(false)
-                flags[index] = smooth
-                layer.copy(vectorSmooth = flags)
-            }
-        }
-    }
-
-    fun setVectorClosed(layerId: String, closed: Boolean) {
-        updateLayer(layerId, push = true) { it.copy(vectorClosed = closed) }
-    }
-
-    fun updateShapePoint(layerId: String, index: Int, x: Float? = null, y: Float? = null) {
-        if (x != null) selectProp(PropId.vectorPoint(index, 'X'))
-        if (y != null) selectProp(PropId.vectorPoint(index, 'Y'))
-        val t = keyTime(layerId)
-        val eps = frame / 2f
-        updateLayer(layerId, push = false) { layer ->
-            val currentPoints = layer.vectorPoints.ifEmpty {
-                listOf(VectorPoint(0f, 0f), VectorPoint(1f, 0f), VectorPoint(1f, 1f), VectorPoint(0f, 1f))
-            }
-            if (layer.type != LayerType.SHAPE || index !in currentPoints.indices) layer
-            else {
-                val old = currentPoints[index]
-                var nextProps = layer.props
-                x?.let { value ->
-                    val id = PropId.vectorPoint(index, 'X')
-                    if (id != null) nextProps = nextProps + (id to (nextProps[id] ?: Prop(old.x)).withValueAt(t, value, eps))
-                }
-                y?.let { value ->
-                    val id = PropId.vectorPoint(index, 'Y')
-                    if (id != null) nextProps = nextProps + (id to (nextProps[id] ?: Prop(old.y)).withValueAt(t, value, eps))
-                }
-                val baseX = PropId.vectorPoint(index, 'X')?.let { nextProps[it]?.base } ?: old.x
-                val baseY = PropId.vectorPoint(index, 'Y')?.let { nextProps[it]?.base } ?: old.y
-                layer.copy(
-                    props = nextProps,
-                    vectorPoints = currentPoints.toMutableList().also { points ->
-                        points[index] = VectorPoint(baseX, baseY)
-                    }
-                )
-            }
-        }
     }
 
     fun updateMasks(layerId: String, push: Boolean = true, f: (List<LayerMask>) -> List<LayerMask>) {

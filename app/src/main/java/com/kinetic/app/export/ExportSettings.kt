@@ -57,7 +57,7 @@ data class ExportSettings(
 
     companion object {
         val heightPresets = listOf(360, 480, 540, 720, 1080, 1440, 2160)
-        val frameRates = listOf(12, 15, 24, 25, 30, 48, 50, 60, 90, 120, 144, 240)
+        val frameRates = listOf(12, 15, 24, 25, 30, 48, 50, 60, 90, 120)
         val audioBitrates = listOf(96_000, 128_000, 192_000, 256_000, 320_000)
         const val MAX_MBPS = 200
         val keyframeIntervals = listOf(1, 2, 5, 10)
