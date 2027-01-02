@@ -398,8 +398,46 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
 
 
     fun updateLayer(id: String, push: Boolean = true, f: (Layer) -> Layer) {
-        val fn: (List<Layer>) -> List<Layer> = { ls -> ls.map { if (it.id == id) f(it) else it } }
+        val fn: (List<Layer>) -> List<Layer> = { ls ->
+            val old = ls.firstOrNull { it.id == id }
+            if (old == null) ls else {
+                val next = remapped(old, f(old))
+                val speedChanged = old.p(PropId.SPEED) != next.p(PropId.SPEED)
+                ls.map {
+                    if (it.id == id) next
+                    else if (speedChanged && it.linkedLayerId == id) it.copy(duration = next.duration, props = it.props + (PropId.SPEED to next.p(PropId.SPEED)))
+                    else it
+                }
+            }
+        }
         if (push) commit(fn) else live(fn)
+    }
+
+    private fun remapped(old: Layer, next: Layer): Layer {
+        if (next.type != LayerType.VIDEO && next.type != LayerType.AUDIO && next.type != LayerType.PRECOMP) return next
+        val before = old.p(PropId.SPEED)
+        val after = next.p(PropId.SPEED)
+        if (before == after || (before.keys.isEmpty() && after.keys.isEmpty()) || next.duration != old.duration) return next
+        val span = if (old.remapSpan > 0f && abs(old.remapDuration - old.duration) < frame / 2f) old.remapSpan
+        else old.sourceElapsedAt(old.end)
+        if (!span.isFinite() || span <= 0f) return next
+        var local = 0f
+        var played = 0f
+        var speed = next.speedAt(next.start)
+        var length = old.duration
+        while (local < 600f) {
+            val ahead = next.speedAt(next.start + local + frame)
+            val gain = (speed + ahead) * 0.5f * frame
+            if (played + gain >= span) {
+                length = local + frame * ((span - played) / gain).coerceIn(0f, 1f)
+                break
+            }
+            played += gain
+            local += frame
+            speed = ahead
+        }
+        length = length.coerceAtLeast(frame)
+        return next.copy(duration = length, remapSpan = span, remapDuration = length)
     }
 
     fun setLayerLabel(id: String, color: Int) {
@@ -1451,18 +1489,10 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             val target = value.takeIf { it.isFinite() }?.coerceAtLeast(0.000001f) ?: return
             val speedProp = owner.p(PropId.SPEED)
             if (speedProp.keys.isNotEmpty()) {
-                // Animated time-remap edits are keyframe value edits, not global
-                // layer retimes. Preserve every other speed key exactly as authored.
-                val editTime = keyTime(owner)
                 val eps = frame / 2f
+                val editTime = if (speedProp.keys.any { abs(it.t - time) <= eps }) time else keyTime(owner)
                 updateLayer(owner.id, push = false) { current ->
-                    val updated = current.p(PropId.SPEED).withValueAt(editTime, target, eps)
-                    val nextLayer = current.copy(props = current.props + (PropId.SPEED to updated))
-                    if (current.reverse) {
-                        val originalHighSource = current.srcOffset + current.sourceElapsedAt(current.end)
-                        val retimedSourceSpan = nextLayer.sourceElapsedAt(nextLayer.end)
-                        nextLayer.copy(srcOffset = (originalHighSource - retimedSourceSpan).coerceAtLeast(0f))
-                    } else nextLayer
+                    current.copy(props = current.props + (PropId.SPEED to current.p(PropId.SPEED).withValueAt(editTime, target, eps)))
                 }
             } else {
                 // A non-animated speed change remains a whole-layer retime.
@@ -1585,84 +1615,12 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
 
     private fun replaceSpeedKey(layerId: String, index: Int, key: Keyframe, push: Boolean) {
         val selectedLayer = layers.firstOrNull { it.id == layerId } ?: return
-        val owner = selectedLayer.linkedLayerId?.let { sourceId ->
-            layers.firstOrNull { it.id == sourceId }
-        } ?: selectedLayer
-        val keys = selectedLayer.p(PropId.SPEED).keys
-        if (index !in keys.indices) return
-        val editedSpeed = selectedLayer.p(PropId.SPEED).copy(
-            keys = keys.toMutableList().also { it[index] = key }.sortedBy { it.t }
-        )
-        val ownerEdited = owner.copy(props = owner.props + (PropId.SPEED to editedSpeed))
-        val oldSourceSpan = owner.sourceElapsedAt(owner.end)
-        val newSourceSpan = ownerEdited.sourceElapsedAt(owner.end)
-        if (!oldSourceSpan.isFinite() || !newSourceSpan.isFinite() ||
-            oldSourceSpan <= 0f || newSourceSpan <= 0f
-        ) return
-        val requestedTimeScale = oldSourceSpan / newSourceSpan
-        val byId = layers.associateBy { it.id }
-        val relatedIds = layers.filter { candidate ->
-            candidate.id == owner.id ||
-                isDescendantOf(candidate, owner.id, byId) ||
-                isDescendantOf(owner, candidate.id, byId)
-        }.mapTo(mutableSetOf()) { it.id }
-        layers.filter { candidate -> candidate.linkedLayerId?.let(relatedIds::contains) == true }
-            .forEach { relatedIds += it.id }
-        val minTimeScale = layers.filter { it.id in relatedIds }
-            .maxOfOrNull { frame / it.duration.coerceAtLeast(frame) } ?: 0.01f
-        val timeScale = requestedTimeScale.coerceAtLeast(minTimeScale)
-        if (!timeScale.isFinite() || timeScale <= 0f) return
-
-        val anchor = owner.start
-        fun mapTime(value: Float): Float = anchor + (value - anchor) * timeScale
-        val remappedSpeed = editedSpeed.copy(keys = editedSpeed.keys.map { it.copy(t = mapTime(it.t)) }.sortedBy { it.t })
-        live { currentLayers ->
-            currentLayers.map { current ->
-                if (current.id !in relatedIds) current else {
-                    val isSpeedOwner = current.id == owner.id || current.linkedLayerId == owner.id
-                    val nextProps = current.props.mapValues { (propId, prop) ->
-                        val isSpeed = propId == PropId.SPEED
-                        val isTextTiming = propId.name.endsWith("_DELAY") || propId.name.endsWith("_DURATION")
-                        when {
-                            isSpeed && isSpeedOwner -> remappedSpeed
-                            else -> prop.copy(
-                                base = when {
-                                    isSpeed -> prop.base / timeScale
-                                    isTextTiming -> prop.base * timeScale
-                                    else -> prop.base
-                                },
-                                keys = prop.keys.map { item ->
-                                    item.copy(
-                                        t = mapTime(item.t),
-                                        v = when {
-                                            isSpeed -> item.v / timeScale
-                                            isTextTiming -> item.v * timeScale
-                                            else -> item.v
-                                        }
-                                    )
-                                }.sortedBy { it.t }
-                            )
-                        }
-                    }
-                    val nextEffects = current.effectStack.map { effect ->
-                        effect.copy(parameterKeys = effect.parameterKeys.mapValues { (_, effectKeys) ->
-                            effectKeys.map { item -> item.copy(t = mapTime(item.t)) }.sortedBy { it.t }
-                        })
-                    }
-                    val nextStart = mapTime(current.start).coerceAtLeast(0f)
-                    val nextEnd = mapTime(current.end).coerceAtLeast(nextStart + frame)
-                    current.copy(
-                        start = nextStart,
-                        duration = (nextEnd - nextStart).coerceAtLeast(frame),
-                        speed = current.speed / timeScale,
-                        props = nextProps,
-                        effectStack = nextEffects
-                    )
-                }
-            }
-        }
-        if (time in owner.start..owner.end) time = mapTime(time).coerceAtLeast(0f)
-        selectedKey = remappedSpeed.keys.indexOfFirst { kotlin.math.abs(it.t - mapTime(key.t)) <= frame / 2f }
+        val owner = selectedLayer.linkedLayerId?.let { sourceId -> layers.firstOrNull { it.id == sourceId } } ?: selectedLayer
+        val speed = selectedLayer.p(PropId.SPEED)
+        if (index !in speed.keys.indices) return
+        val edited = speed.copy(keys = speed.keys.toMutableList().also { it[index] = key }.sortedBy { it.t })
+        updateLayer(owner.id, push) { it.copy(props = it.props + (PropId.SPEED to edited)) }
+        selectedKey = edited.keys.indexOf(key)
     }
 
     fun replaceKey(layerId: String, id: PropId, index: Int, key: Keyframe, push: Boolean) {
