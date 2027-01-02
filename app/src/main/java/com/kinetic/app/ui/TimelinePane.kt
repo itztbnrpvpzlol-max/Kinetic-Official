@@ -532,7 +532,7 @@ private fun Modifier.railSelection(
             val clipLeft = rail + leadingPad.value.toPx() + (layer.start * pps.value).dp.toPx()
             val clipRight = clipLeft + maxOf(layer.duration * pps.value, 6f).dp.toPx()
             val onClip = !sidePanel && down.position.x >= clipLeft && down.position.x <= clipRight
-            if (!sidePanel && !onClip && anchor == editor.selectedId && editor.multiSelected.isEmpty() && editor.canPasteKeys) return@awaitEachGesture
+            if (!sidePanel && !onClip && anchor == editor.selectedId && editor.multiSelected.isEmpty() && (editor.canPasteKeys || layer.props.values.any { it.keys.isNotEmpty() } || layer.effectStack.any { effect -> effect.parameterKeys.values.any { it.isNotEmpty() } })) return@awaitEachGesture
             val before = editor.multiSelected
             var released: PointerInputChange? = null
             val moved = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
