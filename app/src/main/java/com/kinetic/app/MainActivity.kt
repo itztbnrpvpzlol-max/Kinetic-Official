@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.kinetic.app.ui.CrashReport.install(this)
         TextEngine.installBrandTypeface(this)
         com.kinetic.app.engine.RotoEngine.attach(this)
         imagecache.init(this)
@@ -84,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             KineticTheme {
+                com.kinetic.app.ui.CrashReportDialog()
                 val deviceDensity = LocalDensity.current
                 CompositionLocalProvider(
                     LocalDensity provides Density(
