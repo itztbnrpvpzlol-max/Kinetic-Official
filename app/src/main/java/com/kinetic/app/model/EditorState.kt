@@ -764,6 +764,39 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         addLayer(layer)
     }
 
+    fun updateShapePoint(layerId: String, index: Int, x: Float? = null, y: Float? = null) {
+        if (x != null) selectProp(PropId.vectorPoint(index, 'X'))
+        if (y != null) selectProp(PropId.vectorPoint(index, 'Y'))
+        val t = keyTime(layerId)
+        val eps = frame / 2f
+        updateLayer(layerId, push = false) { layer ->
+            val currentPoints = layer.vectorPoints.ifEmpty {
+                listOf(VectorPoint(0f, 0f), VectorPoint(1f, 0f), VectorPoint(1f, 1f), VectorPoint(0f, 1f))
+            }
+            if (layer.type != LayerType.SHAPE || index !in currentPoints.indices) layer
+            else {
+                val old = currentPoints[index]
+                var nextProps = layer.props
+                x?.let { value ->
+                    val id = PropId.vectorPoint(index, 'X')
+                    if (id != null) nextProps = nextProps + (id to (nextProps[id] ?: Prop(old.x)).withValueAt(t, value, eps))
+                }
+                y?.let { value ->
+                    val id = PropId.vectorPoint(index, 'Y')
+                    if (id != null) nextProps = nextProps + (id to (nextProps[id] ?: Prop(old.y)).withValueAt(t, value, eps))
+                }
+                val baseX = PropId.vectorPoint(index, 'X')?.let { nextProps[it]?.base } ?: old.x
+                val baseY = PropId.vectorPoint(index, 'Y')?.let { nextProps[it]?.base } ?: old.y
+                layer.copy(
+                    props = nextProps,
+                    vectorPoints = currentPoints.toMutableList().also { points ->
+                        points[index] = VectorPoint(baseX, baseY)
+                    }
+                )
+            }
+        }
+    }
+
     fun updateMasks(layerId: String, push: Boolean = true, f: (List<LayerMask>) -> List<LayerMask>) {
         updateLayer(layerId, push = push) { layer ->
             val next = f(layer.masks)
