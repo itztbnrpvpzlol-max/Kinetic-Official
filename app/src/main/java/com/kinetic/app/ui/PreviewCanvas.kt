@@ -189,7 +189,8 @@ fun CpuPreviewCanvas(
                 val sourceTime = if (layer.type == LayerType.VIDEO) {
                     layer.sourceTimeAt(timelineTime, 1f / sampleFps)
                 } else 0f
-                val bucket = if (layer.type == LayerType.VIDEO) {
+                val smooth = layer.smooth && layer.type == LayerType.VIDEO
+                val bucket = if (smooth) (sourceTime * 240f).toInt() else if (layer.type == LayerType.VIDEO) {
                     (sourceTime * sampleFps.toFloat()).toInt()
                 } else 0
                 val frameEdge = if (
@@ -208,7 +209,17 @@ fun CpuPreviewCanvas(
                 }
                 lastRequests[layer.id] = requestKey
 
-                val frame = if (layer.type == LayerType.VIDEO) {
+                val frame = if (smooth) {
+                    val uri = Uri.parse(rawUri)
+                    val step = com.kinetic.app.engine.opticalflow.frameUs(ctx, uri) / 1_000_000f
+                    val index = (sourceTime / step).toInt()
+                    val rate = kotlin.math.ceil(1f / step).toInt()
+                    val edge = minOf(frameEdge, 640)
+                    val first = SmartFrameCache.fetch(ctx, uri, (index + 0.1f) * step, rate, edge, playing, !playing)
+                    val second = SmartFrameCache.fetch(ctx, uri, (index + 1.1f) * step, rate, edge, playing, !playing)
+                    if (first == null || second == null) first
+                    else com.kinetic.app.engine.opticalflow.blend("$rawUri#$index", first, second, sourceTime / step - index) ?: first
+                } else if (layer.type == LayerType.VIDEO) {
                     SmartFrameCache.fetch(ctx, Uri.parse(rawUri), sourceTime, sampleFps, frameEdge, playing, !playing)
                 } else MediaLoader.bitmapFor(
                     ctx,
@@ -226,7 +237,7 @@ fun CpuPreviewCanvas(
                 val currentSourceTime = if (layer.type == LayerType.VIDEO) {
                     layer.sourceTimeAt(currentTime, 1f / sampleFps)
                 } else 0f
-                val currentBucket = if (layer.type == LayerType.VIDEO) {
+                val currentBucket = if (smooth) (currentSourceTime * 240f).toInt() else if (layer.type == LayerType.VIDEO) {
                     (currentSourceTime * sampleFps.toFloat()).toInt()
                 } else 0
                 val currentEdge = if (
@@ -244,7 +255,7 @@ fun CpuPreviewCanvas(
                 // One-bucket tolerance avoids rejecting every frame on slower devices.
                 val stillActive = layer.visible && layer.activeAt(currentTime)
                 val requestStillRelevant = currentBucket >= bucket &&
-                    currentBucket - bucket <= 1
+                    currentBucket - bucket <= (if (smooth) 120 else 1)
                 if (frame == null) {
                     // A transient retriever miss must not permanently suppress this bucket.
                     retryAfterNs[layer.id] = System.nanoTime() + 80_000_000L

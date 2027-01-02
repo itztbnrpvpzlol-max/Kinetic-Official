@@ -54,7 +54,7 @@ internal object GlExportPath {
         return visual.all { l ->
             (l.type == LayerType.VIDEO || l.type == LayerType.IMAGE || l.type == LayerType.TEXT || l.type == LayerType.SHAPE) &&
                 (l.uri != null || l.type == LayerType.TEXT || l.type == LayerType.SHAPE) &&
-                !l.is3D && !l.motionBlur && l.effectStack.isEmpty() &&
+                !l.is3D && !l.motionBlur &&
                 !(l.maskClips && l.maskPath != null) && l.blendMode == "Normal" && "Grayscale" !in l.effects
         }
     }
@@ -595,6 +595,10 @@ internal class GlFrameComposer(
         val sourceSeconds = (layer.sourceElapsedAt(time) + layer.srcOffset).coerceAtLeast(0f)
         val targetUs = (sourceSeconds * 1_000_000f).toLong()
         val decoder = videos.getOrPut(layer.id) { acquire(uri, targetUs) }
+        if (layer.smooth && !layer.reverse) {
+            drawSmooth(layer, time, decoder, Uri.parse(uri), targetUs)
+            return
+        }
         if (decoder.needsSeek(targetUs)) decoder.seek(targetUs)
         if (!decoder.advance(targetUs)) return
         val scale = min(layer.width / decoder.displayWidth, layer.height / decoder.displayHeight)
@@ -609,12 +613,53 @@ internal class GlFrameComposer(
             }
             return
         }
-        val k = min(1f, targetEdge(layer).toFloat() / max(decoder.displayWidth, decoder.displayHeight))
-        val captured = renderer.captureVideo(
+        val captured = capture(layer, decoder)
+        drawProcessed(layer, time, captured, RectF(left, top, left + w, top + h), stack, true, cacheResult = false)
+    }
+
+    private class FramePair(val index: Long, val first: Bitmap, val second: Bitmap)
+
+    private val pairs = HashMap<String, FramePair>()
+
+    private fun capture(layer: Layer, decoder: SurfaceVideoDecoder): Bitmap {
+        val longest = max(decoder.displayWidth, decoder.displayHeight)
+        var k = min(1f, targetEdge(layer).toFloat() / longest)
+        val scale = com.kinetic.app.data.ExportQuality.effectScale
+        if (scale < 1f && longest * k > 640f) k *= scale
+        return renderer.captureVideo(
             decoder.textureId, decoder.texMatrix,
             (decoder.displayWidth * k).toInt().coerceAtLeast(2), (decoder.displayHeight * k).toInt().coerceAtLeast(2)
         )
-        drawProcessed(layer, time, captured, RectF(left, top, left + w, top + h), stack, true, cacheResult = false)
+    }
+
+    private fun drawSmooth(layer: Layer, time: Float, decoder: SurfaceVideoDecoder, uri: Uri, sourceUs: Long) {
+        val step = com.kinetic.app.engine.opticalflow.frameUs(context, uri)
+        val index = sourceUs / step
+        var pair = pairs[layer.id]
+        if (pair == null || pair.index != index) {
+            fun grab(at: Long): Bitmap? {
+                if (decoder.needsSeek(at)) decoder.seek(at)
+                return if (decoder.advance(at)) capture(layer, decoder) else null
+            }
+            val old = pair
+            val first = if (old != null && old.index == index - 1) old.second else grab(index * step) ?: return
+            val second = grab((index + 1) * step) ?: first
+            if (old != null) {
+                if (old.first !== first && old.first !== second) old.first.recycle()
+                if (old.second !== first && old.second !== second) old.second.recycle()
+            }
+            pair = FramePair(index, first, second)
+            pairs[layer.id] = pair
+        }
+        val phase = (sourceUs - index * step).toFloat() / step
+        val frame = com.kinetic.app.engine.opticalflow.blend("$uri#${layer.id}#$index", pair.first, pair.second, phase)
+            ?: pair.first.copy(Bitmap.Config.ARGB_8888, false)
+        val scale = min(layer.width / decoder.displayWidth, layer.height / decoder.displayHeight)
+        val w = decoder.displayWidth * scale
+        val h = decoder.displayHeight * scale
+        val left = (layer.width - w) / 2f
+        val top = (layer.height - h) / 2f
+        drawProcessed(layer, time, frame, RectF(left, top, left + w, top + h), effectStack(layer), true, cacheResult = false)
     }
 
     private fun drawImage(layer: Layer, time: Float) {
@@ -651,7 +696,7 @@ internal class GlFrameComposer(
         stack: List<com.kinetic.app.model.EffectInstance>, ownsSource: Boolean, cacheResult: Boolean = true
     ) {
         val effected = if (stack.isEmpty()) null else EffectStackRunner.processBitmapGrown(
-            source, stack, time, time - layer.start, fps.toFloat(), layer.width, layer.height, MAX_EFFECT_PIXELS, cacheResult = cacheResult
+            source, stack, time, time - layer.start, fps.toFloat(), layer.width, layer.height, MAX_EFFECT_PIXELS, cacheResult = cacheResult, historyScope = layer.id
         )
         val bitmap = effected?.bitmap ?: source
         val rect = if (effected != null) {

@@ -290,7 +290,7 @@ class ProjectStore(context: Context) {
                         .put("parameterKeys", parameterKeys).put("texts", texts))
                 }
             })
-            .put("speed", l.p(PropId.SPEED).base.toDouble()).put("reverse", l.reverse).put("volume", l.p(PropId.VOLUME).base.toDouble())
+            .put("speed", l.p(PropId.SPEED).base.toDouble()).put("reverse", l.reverse).put("smooth", l.smooth).put("volume", l.p(PropId.VOLUME).base.toDouble())
             .put("maskEnabled", l.maskEnabled).put("blendMode", l.blendMode)
             .put("shapeKind", l.shapeKind)
             .put("particleSettings", l.particleSettings?.let { particle ->
@@ -432,6 +432,7 @@ class ProjectStore(context: Context) {
             },
             speed = j.optDouble("speed", 1.0).toFloat().coerceAtLeast(0.000001f),
             reverse = j.optBoolean("reverse", false),
+            smooth = j.optBoolean("smooth", false),
             volume = j.optDouble("volume", 1.0).toFloat().coerceAtLeast(0f),
             label = j.optInt("label", 0),
             maskEnabled = j.optBoolean("maskEnabled", false), blendMode = j.optString("blendMode", "Normal"),

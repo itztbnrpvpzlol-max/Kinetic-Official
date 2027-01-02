@@ -61,7 +61,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 internal fun canUseDirectSurfaceVideo(layer: Layer): Boolean {
     if (layer.type != com.kinetic.app.model.LayerType.VIDEO ||
-        layer.parentId != null || layer.maskEnabled || layer.blendMode != "Normal" ||
+        layer.smooth || layer.parentId != null || layer.maskEnabled || layer.blendMode != "Normal" ||
         layer.effects.isNotEmpty() || EffectStackRunner.hasPictureEffects(layer.effectStack)
     ) return false
 

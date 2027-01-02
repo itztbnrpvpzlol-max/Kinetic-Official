@@ -555,6 +555,7 @@ data class Layer(
     val speed: Float = 1f,
     /** Video-only reverse playback, rendered from timestamped source frames. */
     val reverse: Boolean = false,
+    val smooth: Boolean = false,
     val remapSpan: Float = 0f,
     val remapDuration: Float = 0f,
     val volume: Float = 1f,

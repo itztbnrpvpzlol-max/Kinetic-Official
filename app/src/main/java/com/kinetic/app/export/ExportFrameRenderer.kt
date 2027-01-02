@@ -305,8 +305,9 @@ internal class ExportFrameRenderer(
             }
             LayerType.VIDEO -> {
                 val uri = layer.uri ?: return null
-                val bmp = videoFrame(layer, Uri.parse(uri), time, target) ?: return null
-                Piece(bmp, fit(bmp, layer), recycle = false)
+                val between = if (layer.smooth && !layer.reverse) smoothFrame(layer, Uri.parse(uri), time, target) else null
+                val bmp = between ?: videoFrame(layer, Uri.parse(uri), time, target) ?: return null
+                Piece(bmp, fit(bmp, layer), recycle = between != null)
             }
             else -> null
         }
@@ -330,6 +331,34 @@ internal class ExportFrameRenderer(
         val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
     }.getOrNull()
+
+    private class Pair2(val index: Long, val first: Bitmap, val second: Bitmap)
+
+    private val pairs = HashMap<String, Pair2>()
+
+    private fun smoothFrame(layer: Layer, uri: Uri, time: Float, targetEdge: Int): Bitmap? {
+        val step = com.kinetic.app.engine.opticalflow.frameUs(context, uri)
+        val sourceUs = (layer.sourceTimeAt(time, 1f / fps) * 1_000_000f).toLong()
+        val index = sourceUs / step
+        var pair = pairs[layer.id]
+        if (pair == null || pair.index != index) {
+            val decoder = decoders.getOrPut(layer.id) { SequentialVideoFrameDecoder() }
+            val identity = "export:$uri"
+            if (decoder.shouldUseRetrieverFallback(identity)) return null
+            fun grab(at: Long): Bitmap? = decoder.decodeFrameShared(context, uri, identity, at, targetEdge)?.copy(Bitmap.Config.ARGB_8888, false)
+            val old = pair
+            val first = if (old != null && old.index == index - 1) old.second else grab(index * step + step / 10) ?: return null
+            val second = grab((index + 1) * step + step / 10) ?: first
+            if (old != null) {
+                if (old.first !== first && old.first !== second) old.first.recycle()
+                if (old.second !== first && old.second !== second) old.second.recycle()
+            }
+            pair = Pair2(index, first, second)
+            pairs[layer.id] = pair
+        }
+        val phase = (sourceUs - index * step).toFloat() / step
+        return com.kinetic.app.engine.opticalflow.blend("$uri#${layer.id}#$index", pair.first, pair.second, phase)
+    }
 
     private fun videoFrame(layer: Layer, uri: Uri, time: Float, targetEdge: Int): Bitmap? {
         val sourceTime = layer.sourceTimeAt(time, 1f / fps)
