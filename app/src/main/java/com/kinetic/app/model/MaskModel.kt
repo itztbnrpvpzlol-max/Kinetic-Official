@@ -12,8 +12,6 @@ data class MaskVertex(
     val curved: Boolean get() = inX != 0f || inY != 0f || outX != 0f || outY != 0f
 }
 
-data class MaskShapeKey(val t: Float, val points: List<MaskVertex>, val ease: Int = 0)
-
 data class MaskStroke(
     val points: List<VectorPoint>,
     val width: Float = 0.045f,
@@ -40,8 +38,8 @@ data class LayerMask(
     val id: String = UUID.randomUUID().toString(),
     val name: String = "Mask 1",
     val locked: Boolean = false,
-    val shapeKeys: List<MaskShapeKey> = emptyList(),
-    val tracks: Map<String, Prop> = emptyMap(),
+    val slot: Int = 0,
+    val shapes: List<List<MaskVertex>> = emptyList(),
     val searchRadius: Float = 15f,
     val motionThreshold: Float = 10f,
     val motionDamping: Float = 20f,
@@ -54,95 +52,86 @@ data class LayerMask(
     val isRoto: Boolean get() = kind == "Roto Brush"
 
     fun base(channel: String): Float = when (channel) {
-        "opacity" -> opacity
-        "featherX" -> featherX
-        "featherY" -> featherY
-        else -> expansion
+        "OPACITY" -> opacity
+        "FEATHERX" -> featherX
+        "FEATHERY" -> featherY
+        "EXPANSION" -> expansion
+        else -> 0f
     }
-
-    fun valueAt(channel: String, t: Float): Float = tracks[channel]?.valueAt(t) ?: base(channel)
-
-    fun pointsAt(t: Float): List<MaskVertex> {
-        if (shapeKeys.isEmpty()) return points
-        if (t <= shapeKeys.first().t) return shapeKeys.first().points
-        if (t >= shapeKeys.last().t) return shapeKeys.last().points
-        var i = 0
-        while (i < shapeKeys.size - 2 && shapeKeys[i + 1].t <= t) i++
-        val a = shapeKeys[i]
-        val b = shapeKeys[i + 1]
-        if (a.ease == 2 || a.points.size != b.points.size) return a.points
-        var u = (t - a.t) / maxOf(b.t - a.t, 0.000001f)
-        if (a.ease == 1) u = u * u * (3f - 2f * u)
-        fun l(p: Float, q: Float) = p + (q - p) * u
-        return a.points.indices.map {
-            val p = a.points[it]
-            val q = b.points[it]
-            MaskVertex(l(p.x, q.x), l(p.y, q.y), l(p.inX, q.inX), l(p.inY, q.inY), l(p.outX, q.outX), l(p.outY, q.outY))
-        }
-    }
-
-    fun resolved(t: Float): LayerMask = copy(
-        points = pointsAt(t), opacity = valueAt("opacity", t), featherX = valueAt("featherX", t),
-        featherY = valueAt("featherY", t), expansion = valueAt("expansion", t)
-    )
-
-    fun withValue(channel: String, t: Float, v: Float, eps: Float): LayerMask {
-        val track = tracks[channel]
-        if (track != null && track.keys.isNotEmpty()) return copy(tracks = tracks + (channel to track.withValueAt(t, v, eps)))
-        return when (channel) {
-            "opacity" -> copy(opacity = v)
-            "featherX" -> copy(featherX = v)
-            "featherY" -> copy(featherY = v)
-            else -> copy(expansion = v)
-        }
-    }
-
-    fun hasKey(channel: String, t: Float, eps: Float): Boolean =
-        tracks[channel]?.keys?.any { kotlin.math.abs(it.t - t) <= eps } == true
-
-    fun toggleKey(channel: String, t: Float, eps: Float): LayerMask {
-        val current = valueAt(channel, t)
-        val track = tracks[channel] ?: Prop(current)
-        return if (hasKey(channel, t, eps)) {
-            val left = track.keys.filterNot { kotlin.math.abs(it.t - t) <= eps }
-            val next = withBase(channel, current)
-            if (left.isEmpty()) next.copy(tracks = tracks - channel)
-            else next.copy(tracks = tracks + (channel to track.copy(keys = left)))
-        } else copy(tracks = tracks + (channel to track.copy(keys = (track.keys + Keyframe(t, current)).sortedBy { it.t })))
-    }
-
-    private fun withBase(channel: String, v: Float): LayerMask = when (channel) {
-        "opacity" -> copy(opacity = v)
-        "featherX" -> copy(featherX = v)
-        "featherY" -> copy(featherY = v)
-        else -> copy(expansion = v)
-    }
-
-    fun withPoints(next: List<MaskVertex>, t: Float, eps: Float): LayerMask {
-        if (shapeKeys.isEmpty()) return copy(points = next)
-        val i = shapeKeys.indexOfFirst { kotlin.math.abs(it.t - t) <= eps }
-        val keys = if (i >= 0) shapeKeys.toMutableList().also { it[i] = it[i].copy(points = next) }
-        else (shapeKeys + MaskShapeKey(t, next)).sortedBy { it.t }
-        return copy(points = next, shapeKeys = keys)
-    }
-
-    fun mapTopology(t: Float, f: (List<MaskVertex>) -> List<MaskVertex>): LayerMask =
-        copy(points = f(pointsAt(t)), shapeKeys = shapeKeys.map { it.copy(points = f(it.points)) })
-
-    fun hasPathKey(t: Float, eps: Float): Boolean = shapeKeys.any { kotlin.math.abs(it.t - t) <= eps }
-
-    fun togglePathKey(t: Float, eps: Float): LayerMask {
-        val current = pointsAt(t)
-        return if (hasPathKey(t, eps)) copy(points = current, shapeKeys = shapeKeys.filterNot { kotlin.math.abs(it.t - t) <= eps })
-        else copy(points = current, shapeKeys = (shapeKeys + MaskShapeKey(t, current)).sortedBy { it.t })
-    }
-
-    fun cyclePathEase(t: Float, eps: Float): LayerMask = copy(shapeKeys = shapeKeys.map {
-        if (kotlin.math.abs(it.t - t) <= eps) it.copy(ease = (it.ease + 1) % 3) else it
-    })
-
-    fun keyTimes(): List<Float> = (shapeKeys.map { it.t } + tracks.values.flatMap { p -> p.keys.map { it.t } }).distinct().sorted()
 }
+
+val MASK_CHANNELS = listOf("PATH", "OPACITY", "FEATHERX", "FEATHERY", "EXPANSION")
+
+fun Layer.maskDefault(id: PropId): Float? =
+    if (id.maskSlot < 0) null else masks.firstOrNull { it.slot == id.maskSlot }?.base(id.maskChannel) ?: 0f
+
+private fun Layer.pathKeys(m: LayerMask): List<Keyframe> = PropId.mask(m.slot, "PATH")?.let { props[it]?.keys }.orEmpty()
+
+fun Layer.maskValue(m: LayerMask, channel: String, t: Float): Float =
+    PropId.mask(m.slot, channel)?.let { props[it]?.valueAt(t) } ?: m.base(channel)
+
+fun Layer.maskPoints(m: LayerMask, t: Float): List<MaskVertex> {
+    val keys = pathKeys(m)
+    if (keys.isEmpty() || m.shapes.isEmpty()) return m.points
+    fun shape(v: Float) = m.shapes[v.toInt().coerceIn(0, m.shapes.lastIndex)]
+    if (t <= keys.first().t) return shape(keys.first().v)
+    if (t >= keys.last().t) return shape(keys.last().v)
+    var i = 0
+    while (i < keys.size - 2 && keys[i + 1].t <= t) i++
+    val a = keys[i]
+    val b = keys[i + 1]
+    val from = shape(a.v)
+    val to = shape(b.v)
+    if (from.size != to.size || a.v == b.v) return from
+    val u = (p(PropId.mask(m.slot, "PATH")!!).valueAt(t) - a.v) / (b.v - a.v)
+    fun l(x: Float, y: Float) = x + (y - x) * u
+    return from.indices.map {
+        val x = from[it]
+        val y = to[it]
+        MaskVertex(l(x.x, y.x), l(x.y, y.y), l(x.inX, y.inX), l(x.inY, y.inY), l(x.outX, y.outX), l(x.outY, y.outY))
+    }
+}
+
+fun Layer.resolvedMask(m: LayerMask, t: Float): LayerMask = m.copy(
+    points = maskPoints(m, t), opacity = maskValue(m, "OPACITY", t), featherX = maskValue(m, "FEATHERX", t),
+    featherY = maskValue(m, "FEATHERY", t), expansion = maskValue(m, "EXPANSION", t)
+)
+
+fun Layer.withMask(m: LayerMask): Layer = copy(maskEnabled = true, masks = masks.map { if (it.id == m.id) m else it })
+
+fun Layer.hasPathKey(m: LayerMask, t: Float, eps: Float): Boolean = pathKeys(m).any { kotlin.math.abs(it.t - t) <= eps }
+
+private fun Layer.addPathKey(m: LayerMask, shape: List<MaskVertex>, t: Float): Layer {
+    val id = PropId.mask(m.slot, "PATH") ?: return withMask(m.copy(points = shape))
+    val prop = props[id] ?: Prop(0f)
+    val index = m.shapes.size
+    val keys = (prop.keys + Keyframe(t, index.toFloat())).sortedBy { it.t }
+    return withMask(m.copy(points = shape, shapes = m.shapes + listOf(shape))).let { it.copy(props = it.props + (id to prop.copy(keys = keys))) }
+}
+
+fun Layer.withMaskPoints(m: LayerMask, next: List<MaskVertex>, t: Float, eps: Float): Layer {
+    val keys = pathKeys(m)
+    if (keys.isEmpty()) return withMask(m.copy(points = next))
+    val key = keys.firstOrNull { kotlin.math.abs(it.t - t) <= eps } ?: return addPathKey(m, next, t)
+    val index = key.v.toInt()
+    if (index !in m.shapes.indices) return this
+    return withMask(m.copy(points = next, shapes = m.shapes.toMutableList().also { it[index] = next }))
+}
+
+fun Layer.toggleMaskPathKey(m: LayerMask, t: Float, eps: Float): Layer {
+    val id = PropId.mask(m.slot, "PATH") ?: return this
+    val current = maskPoints(m, t)
+    if (!hasPathKey(m, t, eps)) return addPathKey(m, current, t)
+    val prop = props[id] ?: return this
+    val left = prop.keys.filterNot { kotlin.math.abs(it.t - t) <= eps }
+    val next = withMask(m.copy(points = current))
+    return next.copy(props = if (left.isEmpty()) next.props - id else next.props + (id to prop.copy(keys = left)))
+}
+
+fun Layer.mapMaskTopology(m: LayerMask, t: Float, f: (List<MaskVertex>) -> List<MaskVertex>): Layer =
+    withMask(m.copy(points = f(maskPoints(m, t)), shapes = m.shapes.map(f)))
+
+fun Layer.maskProps(slot: Int): List<PropId> = MASK_CHANNELS.mapNotNull { PropId.mask(slot, it) }
 
 private const val KAPPA = 0.5522848f
 

@@ -591,7 +591,7 @@ fun CpuPreviewCanvas(
                     else -> Unit
                 }
                 if (activeMask != null) {
-                    MaskRenderer.apply(nc, l, time)
+                    MaskRenderer.apply(nc, l, time, skip = MaskUi.bypass)
                     nc.restore()
                 }
                 paint.xfermode = null

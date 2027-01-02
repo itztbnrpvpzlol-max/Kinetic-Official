@@ -220,6 +220,166 @@ enum class PropId(
     MASK_FEATHER("Mask Feather", 0.08f),
     MASK_EXPANSION("Mask Expansion", 0.08f),
     MASK_BRUSH_SIZE("Mask Brush Size", 0.015f),
+    M0_PATH("Mask 1 · Path", 0.01f),
+    M0_OPACITY("Mask 1 · Opacity", 0.12f),
+    M0_FEATHERX("Mask 1 · Feather X", 0.08f),
+    M0_FEATHERY("Mask 1 · Feather Y", 0.08f),
+    M0_EXPANSION("Mask 1 · Expansion", 0.08f),
+    M1_PATH("Mask 2 · Path", 0.01f),
+    M1_OPACITY("Mask 2 · Opacity", 0.12f),
+    M1_FEATHERX("Mask 2 · Feather X", 0.08f),
+    M1_FEATHERY("Mask 2 · Feather Y", 0.08f),
+    M1_EXPANSION("Mask 2 · Expansion", 0.08f),
+    M2_PATH("Mask 3 · Path", 0.01f),
+    M2_OPACITY("Mask 3 · Opacity", 0.12f),
+    M2_FEATHERX("Mask 3 · Feather X", 0.08f),
+    M2_FEATHERY("Mask 3 · Feather Y", 0.08f),
+    M2_EXPANSION("Mask 3 · Expansion", 0.08f),
+    M3_PATH("Mask 4 · Path", 0.01f),
+    M3_OPACITY("Mask 4 · Opacity", 0.12f),
+    M3_FEATHERX("Mask 4 · Feather X", 0.08f),
+    M3_FEATHERY("Mask 4 · Feather Y", 0.08f),
+    M3_EXPANSION("Mask 4 · Expansion", 0.08f),
+    M4_PATH("Mask 5 · Path", 0.01f),
+    M4_OPACITY("Mask 5 · Opacity", 0.12f),
+    M4_FEATHERX("Mask 5 · Feather X", 0.08f),
+    M4_FEATHERY("Mask 5 · Feather Y", 0.08f),
+    M4_EXPANSION("Mask 5 · Expansion", 0.08f),
+    M5_PATH("Mask 6 · Path", 0.01f),
+    M5_OPACITY("Mask 6 · Opacity", 0.12f),
+    M5_FEATHERX("Mask 6 · Feather X", 0.08f),
+    M5_FEATHERY("Mask 6 · Feather Y", 0.08f),
+    M5_EXPANSION("Mask 6 · Expansion", 0.08f),
+    M6_PATH("Mask 7 · Path", 0.01f),
+    M6_OPACITY("Mask 7 · Opacity", 0.12f),
+    M6_FEATHERX("Mask 7 · Feather X", 0.08f),
+    M6_FEATHERY("Mask 7 · Feather Y", 0.08f),
+    M6_EXPANSION("Mask 7 · Expansion", 0.08f),
+    M7_PATH("Mask 8 · Path", 0.01f),
+    M7_OPACITY("Mask 8 · Opacity", 0.12f),
+    M7_FEATHERX("Mask 8 · Feather X", 0.08f),
+    M7_FEATHERY("Mask 8 · Feather Y", 0.08f),
+    M7_EXPANSION("Mask 8 · Expansion", 0.08f),
+    M8_PATH("Mask 9 · Path", 0.01f),
+    M8_OPACITY("Mask 9 · Opacity", 0.12f),
+    M8_FEATHERX("Mask 9 · Feather X", 0.08f),
+    M8_FEATHERY("Mask 9 · Feather Y", 0.08f),
+    M8_EXPANSION("Mask 9 · Expansion", 0.08f),
+    M9_PATH("Mask 10 · Path", 0.01f),
+    M9_OPACITY("Mask 10 · Opacity", 0.12f),
+    M9_FEATHERX("Mask 10 · Feather X", 0.08f),
+    M9_FEATHERY("Mask 10 · Feather Y", 0.08f),
+    M9_EXPANSION("Mask 10 · Expansion", 0.08f),
+    M10_PATH("Mask 11 · Path", 0.01f),
+    M10_OPACITY("Mask 11 · Opacity", 0.12f),
+    M10_FEATHERX("Mask 11 · Feather X", 0.08f),
+    M10_FEATHERY("Mask 11 · Feather Y", 0.08f),
+    M10_EXPANSION("Mask 11 · Expansion", 0.08f),
+    M11_PATH("Mask 12 · Path", 0.01f),
+    M11_OPACITY("Mask 12 · Opacity", 0.12f),
+    M11_FEATHERX("Mask 12 · Feather X", 0.08f),
+    M11_FEATHERY("Mask 12 · Feather Y", 0.08f),
+    M11_EXPANSION("Mask 12 · Expansion", 0.08f),
+    M12_PATH("Mask 13 · Path", 0.01f),
+    M12_OPACITY("Mask 13 · Opacity", 0.12f),
+    M12_FEATHERX("Mask 13 · Feather X", 0.08f),
+    M12_FEATHERY("Mask 13 · Feather Y", 0.08f),
+    M12_EXPANSION("Mask 13 · Expansion", 0.08f),
+    M13_PATH("Mask 14 · Path", 0.01f),
+    M13_OPACITY("Mask 14 · Opacity", 0.12f),
+    M13_FEATHERX("Mask 14 · Feather X", 0.08f),
+    M13_FEATHERY("Mask 14 · Feather Y", 0.08f),
+    M13_EXPANSION("Mask 14 · Expansion", 0.08f),
+    M14_PATH("Mask 15 · Path", 0.01f),
+    M14_OPACITY("Mask 15 · Opacity", 0.12f),
+    M14_FEATHERX("Mask 15 · Feather X", 0.08f),
+    M14_FEATHERY("Mask 15 · Feather Y", 0.08f),
+    M14_EXPANSION("Mask 15 · Expansion", 0.08f),
+    M15_PATH("Mask 16 · Path", 0.01f),
+    M15_OPACITY("Mask 16 · Opacity", 0.12f),
+    M15_FEATHERX("Mask 16 · Feather X", 0.08f),
+    M15_FEATHERY("Mask 16 · Feather Y", 0.08f),
+    M15_EXPANSION("Mask 16 · Expansion", 0.08f),
+    M16_PATH("Mask 17 · Path", 0.01f),
+    M16_OPACITY("Mask 17 · Opacity", 0.12f),
+    M16_FEATHERX("Mask 17 · Feather X", 0.08f),
+    M16_FEATHERY("Mask 17 · Feather Y", 0.08f),
+    M16_EXPANSION("Mask 17 · Expansion", 0.08f),
+    M17_PATH("Mask 18 · Path", 0.01f),
+    M17_OPACITY("Mask 18 · Opacity", 0.12f),
+    M17_FEATHERX("Mask 18 · Feather X", 0.08f),
+    M17_FEATHERY("Mask 18 · Feather Y", 0.08f),
+    M17_EXPANSION("Mask 18 · Expansion", 0.08f),
+    M18_PATH("Mask 19 · Path", 0.01f),
+    M18_OPACITY("Mask 19 · Opacity", 0.12f),
+    M18_FEATHERX("Mask 19 · Feather X", 0.08f),
+    M18_FEATHERY("Mask 19 · Feather Y", 0.08f),
+    M18_EXPANSION("Mask 19 · Expansion", 0.08f),
+    M19_PATH("Mask 20 · Path", 0.01f),
+    M19_OPACITY("Mask 20 · Opacity", 0.12f),
+    M19_FEATHERX("Mask 20 · Feather X", 0.08f),
+    M19_FEATHERY("Mask 20 · Feather Y", 0.08f),
+    M19_EXPANSION("Mask 20 · Expansion", 0.08f),
+    M20_PATH("Mask 21 · Path", 0.01f),
+    M20_OPACITY("Mask 21 · Opacity", 0.12f),
+    M20_FEATHERX("Mask 21 · Feather X", 0.08f),
+    M20_FEATHERY("Mask 21 · Feather Y", 0.08f),
+    M20_EXPANSION("Mask 21 · Expansion", 0.08f),
+    M21_PATH("Mask 22 · Path", 0.01f),
+    M21_OPACITY("Mask 22 · Opacity", 0.12f),
+    M21_FEATHERX("Mask 22 · Feather X", 0.08f),
+    M21_FEATHERY("Mask 22 · Feather Y", 0.08f),
+    M21_EXPANSION("Mask 22 · Expansion", 0.08f),
+    M22_PATH("Mask 23 · Path", 0.01f),
+    M22_OPACITY("Mask 23 · Opacity", 0.12f),
+    M22_FEATHERX("Mask 23 · Feather X", 0.08f),
+    M22_FEATHERY("Mask 23 · Feather Y", 0.08f),
+    M22_EXPANSION("Mask 23 · Expansion", 0.08f),
+    M23_PATH("Mask 24 · Path", 0.01f),
+    M23_OPACITY("Mask 24 · Opacity", 0.12f),
+    M23_FEATHERX("Mask 24 · Feather X", 0.08f),
+    M23_FEATHERY("Mask 24 · Feather Y", 0.08f),
+    M23_EXPANSION("Mask 24 · Expansion", 0.08f),
+    M24_PATH("Mask 25 · Path", 0.01f),
+    M24_OPACITY("Mask 25 · Opacity", 0.12f),
+    M24_FEATHERX("Mask 25 · Feather X", 0.08f),
+    M24_FEATHERY("Mask 25 · Feather Y", 0.08f),
+    M24_EXPANSION("Mask 25 · Expansion", 0.08f),
+    M25_PATH("Mask 26 · Path", 0.01f),
+    M25_OPACITY("Mask 26 · Opacity", 0.12f),
+    M25_FEATHERX("Mask 26 · Feather X", 0.08f),
+    M25_FEATHERY("Mask 26 · Feather Y", 0.08f),
+    M25_EXPANSION("Mask 26 · Expansion", 0.08f),
+    M26_PATH("Mask 27 · Path", 0.01f),
+    M26_OPACITY("Mask 27 · Opacity", 0.12f),
+    M26_FEATHERX("Mask 27 · Feather X", 0.08f),
+    M26_FEATHERY("Mask 27 · Feather Y", 0.08f),
+    M26_EXPANSION("Mask 27 · Expansion", 0.08f),
+    M27_PATH("Mask 28 · Path", 0.01f),
+    M27_OPACITY("Mask 28 · Opacity", 0.12f),
+    M27_FEATHERX("Mask 28 · Feather X", 0.08f),
+    M27_FEATHERY("Mask 28 · Feather Y", 0.08f),
+    M27_EXPANSION("Mask 28 · Expansion", 0.08f),
+    M28_PATH("Mask 29 · Path", 0.01f),
+    M28_OPACITY("Mask 29 · Opacity", 0.12f),
+    M28_FEATHERX("Mask 29 · Feather X", 0.08f),
+    M28_FEATHERY("Mask 29 · Feather Y", 0.08f),
+    M28_EXPANSION("Mask 29 · Expansion", 0.08f),
+    M29_PATH("Mask 30 · Path", 0.01f),
+    M29_OPACITY("Mask 30 · Opacity", 0.12f),
+    M29_FEATHERX("Mask 30 · Feather X", 0.08f),
+    M29_FEATHERY("Mask 30 · Feather Y", 0.08f),
+    M29_EXPANSION("Mask 30 · Expansion", 0.08f),
+    M30_PATH("Mask 31 · Path", 0.01f),
+    M30_OPACITY("Mask 31 · Opacity", 0.12f),
+    M30_FEATHERX("Mask 31 · Feather X", 0.08f),
+    M30_FEATHERY("Mask 31 · Feather Y", 0.08f),
+    M30_EXPANSION("Mask 31 · Expansion", 0.08f),
+    M31_PATH("Mask 32 · Path", 0.01f),
+    M31_OPACITY("Mask 32 · Opacity", 0.12f),
+    M31_FEATHERX("Mask 32 · Feather X", 0.08f),
+    M31_FEATHERY("Mask 32 · Feather Y", 0.08f),
+    M31_EXPANSION("Mask 32 · Expansion", 0.08f),
     VECTOR_P1_X("Point 1 X", 0.0005f, 0, 'X'),
     VECTOR_P1_Y("Point 1 Y", 0.0005f, 0, 'Y'),
     VECTOR_P2_X("Point 2 X", 0.0005f, 1, 'X'),
@@ -325,14 +485,20 @@ enum class PropId(
         private val vectorPointIds by lazy {
             values().filter { it.isVectorPoint }.associateBy { it.vectorPointIndex to it.vectorPointAxis }
         }
+        private val maskIds by lazy {
+            values().filter { it.maskSlot >= 0 }.associateBy { it.name }
+        }
+        fun mask(slot: Int, channel: String): PropId? = maskIds["M${slot}_${channel}"]
         fun vectorPoint(index: Int, axis: Char): PropId? =
             vectorPointIds[index to axis.uppercaseChar()]
     }
 
     val isVectorPoint: Boolean get() = vectorPointIndex >= 0
+    val maskSlot: Int get() = if (name.length > 2 && name[0] == 'M' && name[1].isDigit()) name.substring(1, name.indexOf('_')).toInt() else -1
+    val maskChannel: String get() = name.substring(name.indexOf('_') + 1)
     val isParticleProp: Boolean get() = name.startsWith("PARTICLE_")
 
-    fun format(v: Float): String = taFormat(this, v) ?: when (this) {
+    fun format(v: Float): String = if (maskSlot >= 0) fmt("%.1f", v) else taFormat(this, v) ?: when (this) {
         ANCHOR_X, ANCHOR_Y, POS_X, POS_Y, POS_Z, CAM_ZOOM, CAM_POI_X, CAM_POI_Y, CAM_POI_Z, CAM_FOCUS, CAM_APERTURE -> fmt("%.1f px", v)
         CAM_BLUR -> fmt("%.0f%%", v)
         PARTICLE_POS_X, PARTICLE_POS_Y, PARTICLE_POS_Z,
@@ -572,7 +738,6 @@ data class Layer(
 ) {
     val end: Float get() = start + duration
     val maskPath: LayerMask? get() = masks.firstOrNull()
-    fun maskTime(t: Float): Float = t - start + srcOffset
     val particles: ParticleSettings get() = particleSettings ?: ParticleSettings()
     fun p(id: PropId): Prop = props[id] ?: Prop(
         when (id) {
@@ -616,10 +781,10 @@ data class Layer(
             PropId.PARTICLE_TAIL_TAPER -> 0f
             PropId.PARTICLE_TAIL_OPACITY -> 100f
             PropId.PARTICLE_RANDOM_SEED -> 0f
-            else -> taDefault(id) ?: if (id.isVectorPoint) 0.5f else 0f
+            else -> maskDefault(id) ?: taDefault(id) ?: if (id.isVectorPoint) 0.5f else 0f
         }
     )
-    fun maskAt(t: Float): LayerMask? = maskPath?.resolved(maskTime(t))
+    fun maskAt(t: Float): LayerMask? = maskPath?.let { resolvedMask(it, t) }
     fun vectorPointsAt(t: Float): List<VectorPoint> = vectorPoints.mapIndexed { index, point ->
         val x = PropId.vectorPoint(index, 'X')?.let { props[it]?.valueAt(t) } ?: point.x
         val y = PropId.vectorPoint(index, 'Y')?.let { props[it]?.valueAt(t) } ?: point.y

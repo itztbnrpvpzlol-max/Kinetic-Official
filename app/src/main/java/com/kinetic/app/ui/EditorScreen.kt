@@ -477,7 +477,7 @@ fun EditorScreen(editor: EditorState, onExit: () -> Unit, onOpenSettings: () -> 
                 contentAlignment = Alignment.BottomCenter
             ) {
             Column(Modifier.fillMaxWidth().onSizeChanged { overlayH = it.height }, horizontalAlignment = Alignment.CenterHorizontally) {
-            if (activeLayer != null) AlightCutBar(editor, activeLayer, showSplit = !(showToolPanel && dockTool == "Speed"))
+            if (activeLayer != null && !(showToolPanel && dockTool == "Masking")) AlightCutBar(editor, activeLayer, showSplit = !(showToolPanel && dockTool == "Speed"))
             if (activeLayer != null) {
                 if (!compactHeight && (showPropertiesPanel || showToolPanel)) {
                     // Every dock tool shares the Properties panel shell and workspace footprint.
@@ -858,6 +858,10 @@ private fun ToolEditPanel(
     onOpenMasking: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (tool == "Masking") {
+        MaskingPanel(editor, layer, maskTool, onMaskToolChange, rotoForeground, onRotoForegroundChange, onClose, modifier)
+        return
+    }
     val displayTime = rememberEditorDisplayTime(editor)
     var showGraph by remember(tool, layer.id) { mutableStateOf(false) }
     val isTextTool = tool == "Edit" || tool == "Animate"
@@ -1025,9 +1029,6 @@ private fun ToolPanelControls(tool: String, editor: EditorState, layer: Layer, d
                         }
                     }
                 }
-            }
-            "Masking" -> {
-                MaskingPanel(editor, layer, maskTool, onMaskToolChange, rotoForeground, onRotoForegroundChange)
             }
             "Effects" -> {
                 EffectControlsPanel(editor, layer, onOpenEffects)

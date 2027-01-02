@@ -311,7 +311,7 @@ class ProjectStore(context: Context) {
 
     private fun layerFromJson(j: JSONObject): Layer {
         val propsJson = j.optJSONObject("props") ?: JSONObject()
-        val props = PropId.values().associateWith { id ->
+        val props = PropId.values().filter { it.maskSlot < 0 || propsJson.has(it.name) }.associateWith { id ->
             val p = propsJson.optJSONObject(id.name) ?: JSONObject().put("base", when (id) {
                 PropId.ANCHOR_X, PropId.ANCHOR_Y -> 0.0
                 PropId.POS_X -> 960.0; PropId.POS_Y -> 540.0
@@ -386,7 +386,7 @@ class ProjectStore(context: Context) {
             scaleLinked = j.optBoolean("scaleLinked", false), text = j.optString("text", "Text"),
             textStyle = com.kinetic.app.model.textStyleFromJson(j.optJSONObject("textStyle")),
             textAnimators = com.kinetic.app.model.textAnimatorsFromJson(j.optJSONArray("textAnimators")),
-            color = j.optInt("color", 0xFF8D8BA3.toInt()), particleSettings = particleSettings, props = props,
+            color = j.optInt("color", 0xFF8D8BA3.toInt()), particleSettings = particleSettings, props = props + masks.second,
             effects = (j.optJSONArray("effects") ?: JSONArray()).let { a -> (0 until a.length()).map { a.optString(it) } },
             effectStack = (j.optJSONArray("effectStack") ?: JSONArray()).let { array ->
                 (0 until array.length()).mapNotNull { index ->
@@ -440,7 +440,7 @@ class ProjectStore(context: Context) {
             vectorPoints = (j.optJSONArray("vectorPoints") ?: JSONArray()).let { points -> (0 until points.length()).mapNotNull { index -> points.optJSONObject(index)?.let { point -> VectorPoint(point.optDouble("x", 0.5).toFloat(), point.optDouble("y", 0.5).toFloat()) } } },
             vectorSmooth = (j.optJSONArray("vectorSmooth") ?: JSONArray()).let { a -> (0 until a.length()).map { a.optBoolean(it, false) } },
             vectorClosed = j.optBoolean("vectorClosed", true),
-            masks = masks,
+            masks = masks.first,
             precompLayers = (j.optJSONArray("precompLayers") ?: JSONArray()).let { children ->
                 (0 until children.length()).mapNotNull { index ->
                     children.optJSONObject(index)?.let { child -> runCatching { layerFromJson(child) }.getOrNull() }

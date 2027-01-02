@@ -855,9 +855,28 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         }
     }
 
-    fun addMask(layerId: String, mask: LayerMask): String {
-        updateMasks(layerId) { list -> list + mask.copy(name = "Mask ${list.size + 1}") }
+    fun addMask(layerId: String, mask: LayerMask, source: Int = -1): String {
+        updateLayer(layerId) { layer ->
+            val used = layer.masks.map { it.slot }.toSet()
+            var slot = 0
+            while (slot in used) slot++
+            var props = layer.props - layer.maskProps(slot).toSet()
+            if (source >= 0) MASK_CHANNELS.forEach { channel ->
+                val from = PropId.mask(source, channel)?.let { layer.props[it] }
+                val to = PropId.mask(slot, channel)
+                if (from != null && to != null) props = props + (to to from)
+            }
+            layer.copy(maskEnabled = true, props = props, masks = layer.masks + mask.copy(slot = slot, name = "Mask ${slot + 1}"))
+        }
         return mask.id
+    }
+
+    fun removeMask(layerId: String, maskId: String) {
+        updateLayer(layerId) { layer ->
+            val mask = layer.masks.firstOrNull { it.id == maskId } ?: return@updateLayer layer
+            val left = layer.masks.filterNot { it.id == maskId }
+            layer.copy(maskEnabled = left.isNotEmpty(), masks = left, props = layer.props - layer.maskProps(mask.slot).toSet())
+        }
     }
 
     fun addMedia(type: LayerType, name: String, uri: String, w: Int, h: Int, length: Float?) {

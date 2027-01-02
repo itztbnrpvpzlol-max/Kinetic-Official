@@ -3,7 +3,6 @@ package com.kinetic.app.data
 import com.kinetic.app.model.Keyframe
 import com.kinetic.app.model.KeyType
 import com.kinetic.app.model.LayerMask
-import com.kinetic.app.model.MaskShapeKey
 import com.kinetic.app.model.MaskStroke
 import com.kinetic.app.model.MaskVertex
 import com.kinetic.app.model.Prop
@@ -26,10 +25,8 @@ internal object MaskStore {
     private fun key(k: Keyframe) = JSONObject().put("t", k.t.toDouble()).put("v", k.v.toDouble()).put("type", k.type.name)
 
     fun write(masks: List<LayerMask>): JSONArray = array(masks.map { m ->
-        val tracks = JSONObject()
-        m.tracks.forEach { (name, p) -> tracks.put(name, JSONObject().put("base", p.base.toDouble()).put("keys", array(p.keys.map { key(it) }))) }
         JSONObject().put("id", m.id).put("name", m.name).put("kind", m.kind).put("closed", m.closed).put("inverted", m.inverted)
-            .put("mode", m.mode).put("locked", m.locked).put("opacity", m.opacity.toDouble())
+            .put("mode", m.mode).put("locked", m.locked).put("slot", m.slot).put("opacity", m.opacity.toDouble())
             .put("featherX", m.featherX.toDouble()).put("featherY", m.featherY.toDouble()).put("featherLinked", m.featherLinked)
             .put("expansion", m.expansion.toDouble()).put("brushSize", m.brushSize.toDouble())
             .put("searchRadius", m.searchRadius.toDouble()).put("motionThreshold", m.motionThreshold.toDouble())
@@ -37,8 +34,7 @@ internal object MaskStore {
             .put("contrast", m.contrast.toDouble()).put("refineRadius", m.refineRadius.toDouble())
             .put("best", m.best).put("rotoVersion", m.rotoVersion)
             .put("points", array(m.points.map { vertex(it) }))
-            .put("shapeKeys", array(m.shapeKeys.map { k -> JSONObject().put("t", k.t.toDouble()).put("ease", k.ease).put("points", array(k.points.map { vertex(it) })) }))
-            .put("tracks", tracks)
+            .put("shapes", array(m.shapes.map { s -> array(s.map { vertex(it) }) }))
             .put("strokes", array(m.strokes.map { s ->
                 JSONObject().put("width", s.width.toDouble()).put("foreground", s.foreground).put("frame", s.frame).put("refine", s.refine)
                     .put("points", array(s.points.map { JSONObject().put("x", it.x.toDouble()).put("y", it.y.toDouble()) }))
@@ -46,18 +42,9 @@ internal object MaskStore {
     })
 
     private fun read(m: JSONObject, index: Int): LayerMask {
-        val tracks = LinkedHashMap<String, Prop>()
-        m.optJSONObject("tracks")?.let { t ->
-            t.keys().forEach { name ->
-                val p = t.optJSONObject(name) ?: return@forEach
-                val keys = objects(p.optJSONArray("keys")).map { k ->
-                    Keyframe(k.f("t"), k.f("v"), runCatching { KeyType.valueOf(k.optString("type")) }.getOrDefault(KeyType.LINEAR))
-                }
-                tracks[name] = Prop(p.f("base"), keys)
-            }
-        }
         val feather = m.f("feather")
         val d = LayerMask()
+        val shapes = m.optJSONArray("shapes")
         return LayerMask(
             kind = m.optString("kind", "Pen"), points = vertices(m.optJSONArray("points")),
             closed = m.optBoolean("closed"), inverted = m.optBoolean("inverted"), mode = m.optString("mode", "Add"),
@@ -68,40 +55,53 @@ internal object MaskStore {
                     s.f("width", 0.045f), s.optBoolean("foreground", true), s.optInt("frame"), s.optBoolean("refine"))
             },
             id = m.optString("id").ifBlank { d.id }, name = m.optString("name").ifBlank { "Mask ${index + 1}" },
-            locked = m.optBoolean("locked"),
-            shapeKeys = objects(m.optJSONArray("shapeKeys")).map { MaskShapeKey(it.f("t"), vertices(it.optJSONArray("points")), it.optInt("ease")) },
-            tracks = tracks, searchRadius = m.f("searchRadius", 15f), motionThreshold = m.f("motionThreshold", 10f),
+            locked = m.optBoolean("locked"), slot = m.optInt("slot", index),
+            shapes = if (shapes == null) emptyList() else (0 until shapes.length()).map { vertices(shapes.optJSONArray(it)) },
+            searchRadius = m.f("searchRadius", 15f), motionThreshold = m.f("motionThreshold", 10f),
             motionDamping = m.f("motionDamping", 20f), shiftEdge = m.f("shiftEdge"), contrast = m.f("contrast"),
             refineRadius = m.f("refineRadius"), best = m.optBoolean("best"), rotoVersion = m.optInt("rotoVersion")
         )
     }
 
-    fun read(layer: JSONObject): List<LayerMask> {
-        layer.optJSONArray("masks")?.let { a -> return objects(a).mapIndexed { i, m -> read(m, i) } }
-        val old = layer.optJSONObject("maskPath") ?: return emptyList()
+    private fun keys(p: JSONObject, shift: Float) = objects(p.optJSONArray("keys")).map { k ->
+        Keyframe(k.f("t") + shift, k.f("v"), runCatching { KeyType.valueOf(k.optString("type")) }.getOrDefault(KeyType.LINEAR))
+    }
+
+    fun read(layer: JSONObject): Pair<List<LayerMask>, Map<PropId, Prop>> {
+        val props = LinkedHashMap<PropId, Prop>()
+        val shift = layer.f("start") - layer.f("srcOffset")
+        layer.optJSONArray("masks")?.let { a ->
+            val masks = objects(a).mapIndexed { i, json ->
+                var mask = read(json, i)
+                json.optJSONObject("tracks")?.let { tracks ->
+                    tracks.keys().forEach { name ->
+                        val p = tracks.optJSONObject(name)
+                        val id = PropId.mask(mask.slot, name.uppercase())
+                        if (p != null && id != null) props[id] = Prop(p.f("base"), keys(p, shift))
+                    }
+                }
+                val old = objects(json.optJSONArray("shapeKeys"))
+                val path = PropId.mask(mask.slot, "PATH")
+                if (old.isNotEmpty() && path != null) {
+                    mask = mask.copy(shapes = old.map { vertices(it.optJSONArray("points")) })
+                    props[path] = Prop(0f, old.mapIndexed { n, k -> Keyframe(k.f("t") + shift, n.toFloat()) })
+                }
+                mask
+            }
+            return masks to props
+        }
+        val old = layer.optJSONObject("maskPath") ?: return emptyList<LayerMask>() to props
         var mask = read(old, 0)
         if (mask.kind == "Pen" || mask.kind == "Ellipse") {
             val raw = mask.points
             mask = mask.copy(points = raw.indices.map { smoothVertex(raw, it, mask.closed) })
         }
-        val props = layer.optJSONObject("props")
-        val start = layer.f("start")
-        val offset = layer.f("srcOffset")
-        listOf(PropId.MASK_OPACITY to listOf("opacity"), PropId.MASK_FEATHER to listOf("featherX", "featherY"), PropId.MASK_EXPANSION to listOf("expansion"))
-            .forEach { (id, channels) ->
-                val p = props?.optJSONObject(id.name) ?: return@forEach
-                val base = p.f("base")
-                val keys = objects(p.optJSONArray("keys")).map { Keyframe(it.f("t") - start + offset, it.f("v")) }
-                channels.forEach { c ->
-                    mask = mask.copy(tracks = if (keys.isEmpty()) mask.tracks else mask.tracks + (c to Prop(base, keys)))
-                    mask = when (c) {
-                        "opacity" -> mask.copy(opacity = base)
-                        "featherX" -> mask.copy(featherX = base)
-                        "featherY" -> mask.copy(featherY = base)
-                        else -> mask.copy(expansion = base)
-                    }
-                }
+        val saved = layer.optJSONObject("props")
+        listOf(PropId.MASK_OPACITY to listOf("OPACITY"), PropId.MASK_FEATHER to listOf("FEATHERX", "FEATHERY"), PropId.MASK_EXPANSION to listOf("EXPANSION"))
+            .forEach { (old, channels) ->
+                val p = saved?.optJSONObject(old.name) ?: return@forEach
+                channels.forEach { c -> PropId.mask(0, c)?.let { props[it] = Prop(p.f("base"), keys(p, 0f)) } }
             }
-        return listOf(mask)
+        return listOf(mask) to props
     }
 }

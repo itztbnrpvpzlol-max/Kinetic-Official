@@ -33,6 +33,17 @@ object RotoEngine {
 
     fun hasMatte(mask: String, frame: Int): Boolean = file(mask, frame, "png")?.exists() == true
 
+    fun frames(mask: String): Set<Int> = root?.let { r ->
+        File(r, mask).list()?.filter { it.endsWith(".png") }?.mapNotNull { it.removeSuffix(".png").toIntOrNull() }?.toSet()
+    } ?: emptySet()
+
+    @Synchronized
+    fun drop(mask: String, frame: Int) {
+        file(mask, frame, "png")?.delete()
+        file(mask, frame, "seg")?.delete()
+        cache.remove("$mask/$frame")
+    }
+
     @Synchronized
     fun matte(mask: String, frame: Int): Bitmap? {
         val key = "$mask/$frame"

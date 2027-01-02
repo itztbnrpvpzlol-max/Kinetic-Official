@@ -14,6 +14,7 @@ import com.kinetic.app.model.Layer
 import com.kinetic.app.model.LayerMask
 import com.kinetic.app.model.LayerType
 import com.kinetic.app.model.MaskVertex
+import com.kinetic.app.model.resolvedMask
 import com.kinetic.app.model.sourceTimeAt
 import kotlin.math.abs
 import kotlin.math.max
@@ -47,8 +48,8 @@ internal object MaskRenderer {
     private fun usable(m: LayerMask, frame: Int): Boolean = m.mode != "None" &&
         (legacy(m) || if (m.isRoto) RotoEngine.hasMatte(m.id, frame) else m.points.size >= 3 && m.closed)
 
-    fun apply(canvas: Canvas, layer: Layer, time: Float, maxEdge: Int = 1024) {
-        val bitmap = matte(layer, time, maxEdge) ?: return
+    fun apply(canvas: Canvas, layer: Layer, time: Float, maxEdge: Int = 1024, skip: String? = null) {
+        val bitmap = matte(layer, time, maxEdge, skip) ?: return
         val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
         val save = canvas.save()
         canvas.clipRect(-layer.width * 4f, -layer.height * 4f, layer.width * 5f, layer.height * 5f)
@@ -59,11 +60,10 @@ internal object MaskRenderer {
     }
 
     @Synchronized
-    fun matte(layer: Layer, time: Float, maxEdge: Int): Bitmap? {
+    fun matte(layer: Layer, time: Float, maxEdge: Int, skip: String?): Bitmap? {
         if (layer.width < 1f || layer.height < 1f) return null
-        val local = layer.maskTime(time)
         val frame = if (layer.type == LayerType.VIDEO) RotoEngine.frameOf(layer.sourceTimeAt(time)) else 0
-        val masks = layer.masks.map { it.resolved(local) }.filter { usable(it, frame) }
+        val masks = layer.masks.filter { it.id != skip }.map { layer.resolvedMask(it, time) }.filter { usable(it, frame) }
         if (masks.isEmpty()) return null
         val fit = min(1f, maxEdge / max(layer.width, layer.height))
         val w = max(1, (layer.width * fit).toInt())
