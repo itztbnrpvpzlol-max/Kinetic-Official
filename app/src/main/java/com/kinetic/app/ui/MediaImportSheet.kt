@@ -232,11 +232,7 @@ fun MediaImportSheet(
                             scope.launch {
                                 try {
                                     onImport(item, trim.start, trim.endInclusive)
-                                    if (ClipPrefs.autoClose) onDismiss() else {
-                                        player.pause()
-                                        playingAudio = null
-                                        selected = null
-                                    }
+                                    onDismiss()
                                 } finally { isImporting = false }
                             }
                         }
