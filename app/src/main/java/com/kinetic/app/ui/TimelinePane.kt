@@ -117,6 +117,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.sample
 import kotlin.random.Random
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.runtime.DisposableEffect
 import com.kinetic.app.model.KeyTrack
@@ -164,6 +166,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     var paneH by remember { mutableIntStateOf(0) }
     var paneRootY by remember { mutableFloatStateOf(0f) }
     var renamingBeat by remember { mutableStateOf<Float?>(null) }
+    val overlay = remember { TimelineOverlay() }
     var leftWidth by remember { mutableFloatStateOf(108f) }
     // Never let the layer column cover the transport center; the playhead must remain visible there.
     val maxLeftWidth = (paneW / dens / 2f - 28f).coerceAtLeast(108f).coerceAtMost(320f)
@@ -223,7 +226,33 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .onSizeChanged { paneW = it.width; paneH = it.height }
-            .onGloballyPositioned { paneRootY = it.positionInRoot().y }
+            .onGloballyPositioned { paneRootY = it.positionInRoot().y; overlay.root = it.positionInRoot() }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    overlay.link = null
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val link = overlay.link
+                        val change = event.changes.firstOrNull()
+                        if (link != null && change != null) {
+                            change.consume()
+                            link.at = change.position
+                            if (!change.pressed) {
+                                val target = parentTarget(editor, overlay, link)
+                                val own = overlay.rows[link.childId]
+                                if (target != null) editor.setParent(link.childId, target)
+                                else if (own != null && link.at.y in own && link.at.x - link.start.x > 24.dp.toPx() &&
+                                    editor.layers.firstOrNull { it.id == link.childId }?.parentId != null
+                                ) editor.setParent(link.childId, null)
+                                overlay.link = null
+                            }
+                        }
+                        if (event.changes.none { it.pressed }) break
+                    }
+                    overlay.link = null
+                }
+            }
             .pointerInput(Unit) { detectPinch { z -> pps = (pps * z).coerceIn(18f, 400f) } }
     ) {
         // One horizontal scroll container owns the ruler, every layer row,
@@ -279,7 +308,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                     listOf(top to false) + if (top.type == LayerType.PRECOMP && top.id in editor.expanded) top.precompLayers.map { it to true } else emptyList()
                 }
                 items(entries, key = { it.first.id }) { (layer, child) ->
-                    LayerRow(editor, layer, child, pps, hScroll, contentW, leftW, leadingPad, paneW, paneH, paneRootY, leftPx, layerListState, Modifier.animateItemPlacement(animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)))
+                    LayerRow(editor, layer, child, pps, hScroll, contentW, leftW, leadingPad, paneW, paneH, paneRootY, leftPx, layerListState, overlay, Modifier.animateItemPlacement(animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)))
                 }
                 item(key = "timeline-empty-scroll-space") {
                     Row(Modifier.fillMaxWidth().height(28.dp)) {
@@ -378,6 +407,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                     }
                 }
         )
+        TimelineOverlayLayer(editor, overlay, layerListState, paneW, paneH)
     }
     renamingBeat?.let { marker ->
         BeatNameDialog(editor.beatNames[marker].orEmpty(), editor.beatColors[marker] ?: BeatColors.first(), onDismiss = { renamingBeat = null }) { name, color ->
@@ -601,32 +631,21 @@ private fun beatColor(editor: EditorState, marker: Float): Color = editor.beatCo
 @Composable
 private fun KeyframeArea(
     editor: EditorState, layer: Layer, active: Boolean, pps: Float, hScroll: ScrollState, leftW: Dp, leadingPad: Dp,
-    paneWidthPx: Int, content: @Composable (MutableMap<KeyTrack, ClosedFloatingPointRange<Float>>) -> Unit
+    paneWidthPx: Int, overlay: TimelineOverlay, content: @Composable (MutableMap<KeyTrack, ClosedFloatingPointRange<Float>>) -> Unit
 ) {
     val bounds = remember(layer.id) { mutableMapOf<KeyTrack, ClosedFloatingPointRange<Float>>() }
-    var anchor by remember(layer.id, active) { mutableStateOf<Offset?>(null) }
-    var corner by remember(layer.id, active) { mutableStateOf<Offset?>(null) }
-    var menu by remember(layer.id, active) { mutableStateOf(false) }
+    var origin by remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
     val zero = with(density) { (leftW + leadingPad).toPx() }
     val rail = with(density) { leftW.toPx() }
     val second = pps * density.density
     val clip by rememberUpdatedState(layer.start to layer.duration)
-    fun time(x: Float) = ((x - zero) / second).coerceAtLeast(0f)
+    DisposableEffect(layer.id, active) { onDispose { if (overlay.keys?.layerId == layer.id) overlay.keys = null } }
     val gesture = if (!active) Modifier else Modifier.pointerInput(layer.id, zero, second, paneWidthPx) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val at = down.position
-            val a = anchor
-            val b = corner
-            if (a != null && b != null) {
-                val x = maxOf(a.x, b.x)
-                val y = minOf(a.y, b.y)
-                val button = 30.dp.toPx()
-                if (at.x in x..(x + button) && at.y in y..(y + button)) return@awaitEachGesture
-                anchor = null
-                corner = null
-            }
+            overlay.keys = null
             val screen = at.x - hScroll.value
             if (screen <= rail || screen >= paneWidthPx - 26.dp.toPx()) return@awaitEachGesture
             val left = zero + clip.first * second
@@ -634,49 +653,128 @@ private fun KeyframeArea(
             if (at.y < ROW_H.toPx() && at.x in left..right) return@awaitEachGesture
             awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
             editor.playing = false
-            menu = false
-            anchor = at
-            corner = at
+            val box = KeyBox(layer.id, bounds, { x -> ((x - zero) / second).coerceAtLeast(0f) }, at)
+            box.origin = origin
+            overlay.keys = box
             while (true) {
                 val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
                 change.consume()
                 if (!change.pressed) break
-                corner = change.position
+                box.corner = change.position
             }
         }
     }
-    Box(Modifier.fillMaxWidth().then(gesture)) {
+    Box(Modifier.fillMaxWidth().onGloballyPositioned {
+        origin = it.positionInRoot() - overlay.root
+        overlay.keys?.takeIf { box -> box.layerId == layer.id }?.origin = origin
+    }.then(gesture)) {
         Column(Modifier.fillMaxWidth()) { content(bounds) }
-        val a = anchor
-        val b = corner
-        if (a != null && b != null) {
-            val left = minOf(a.x, b.x)
-            val right = maxOf(a.x, b.x)
-            val top = minOf(a.y, b.y)
-            val bottom = maxOf(a.y, b.y)
-            Canvas(Modifier.matchParentSize()) {
-                drawRect(KColors.Accent.copy(alpha = 0.18f), Offset(left, top), Size(right - left, bottom - top))
-                drawRect(KColors.Accent, Offset(left, top), Size(right - left, bottom - top), style = Stroke(1.dp.toPx()))
-            }
-            Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(right.toInt(), top.toInt()) }) {
-                Box(
-                    Modifier.size(26.dp).clip(RoundedCornerShape(13.dp)).background(KColors.Accent).clickable { menu = true },
-                    contentAlignment = Alignment.Center
-                ) { Text("⋮", color = Color.White, fontSize = 15.sp) }
-                androidx.compose.material3.DropdownMenu(menu, { menu = false }, Modifier.background(KColors.Surface2)) {
-                    Text("Copy", color = KColors.Text, fontSize = 13.sp, modifier = Modifier.width(110.dp).clickable {
-                        val tracks = bounds.filterValues { it.start <= bottom && it.endInclusive >= top }.keys
-                        editor.copyKeys(layer.id, tracks, time(left), time(right))
-                        menu = false
-                    }.padding(horizontal = 14.dp, vertical = 10.dp))
-                    Text("Paste", color = if (editor.canPasteKeys) KColors.Text else KColors.Dim, fontSize = 13.sp,
-                        modifier = Modifier.width(110.dp).clickable(enabled = editor.canPasteKeys) {
-                            editor.pasteKeys(layer.id, time(left))
-                            menu = false
-                            anchor = null
-                            corner = null
-                        }.padding(horizontal = 14.dp, vertical = 10.dp))
+    }
+}
+
+private class KeyBox(
+    val layerId: String, val bounds: Map<KeyTrack, ClosedFloatingPointRange<Float>>, val time: (Float) -> Float, val anchor: Offset
+) {
+    var corner by mutableStateOf(anchor)
+    var origin by mutableStateOf(Offset.Zero)
+    var menu by mutableStateOf(false)
+}
+
+private class ParentLink(val childId: String, val start: Offset) {
+    var at by mutableStateOf(start)
+}
+
+private class TimelineOverlay {
+    var root = Offset.Zero
+    var keys by mutableStateOf<KeyBox?>(null)
+    var link by mutableStateOf<ParentLink?>(null)
+    val rows = mutableMapOf<String, ClosedFloatingPointRange<Float>>()
+}
+
+private fun parentTarget(editor: EditorState, overlay: TimelineOverlay, link: ParentLink): String? {
+    val byId = editor.layers.associateBy { it.id }
+    return editor.layers.firstOrNull { other ->
+        val range = overlay.rows[other.id]
+        other.id != link.childId && range != null && link.at.y in range && !isDescendantOf(other, link.childId, byId)
+    }?.id
+}
+
+@Composable
+private fun TimelineOverlayLayer(
+    editor: EditorState, overlay: TimelineOverlay, listState: androidx.compose.foundation.lazy.LazyListState, paneW: Int, paneH: Int
+) {
+    val density = LocalDensity.current
+    val link = overlay.link
+    LaunchedEffect(link) {
+        if (link == null) return@LaunchedEffect
+        val edge = with(density) { 52.dp.toPx() }
+        val step = with(density) { 5.dp.toPx() }
+        while (true) {
+            withFrameNanos { }
+            if (link.at.y < edge) listState.dispatchRawDelta(-step)
+            else if (link.at.y > paneH - edge) listState.dispatchRawDelta(step)
+        }
+    }
+    Box(Modifier.fillMaxSize().zIndex(20f)) {
+        if (link != null) {
+            val target = parentTarget(editor, overlay, link)
+            Canvas(Modifier.fillMaxSize()) {
+                target?.let { overlay.rows[it] }?.let { range ->
+                    val area = Size(size.width, range.endInclusive - range.start)
+                    drawRect(KColors.Accent.copy(alpha = 0.3f), Offset(0f, range.start), area)
+                    drawRect(KColors.Accent, Offset(0f, range.start), area, style = Stroke(2.dp.toPx()))
                 }
+                drawLine(KColors.Accent, link.start, link.at, 2.dp.toPx(), StrokeCap.Round)
+                drawCircle(KColors.Accent, 7.dp.toPx(), link.at)
+            }
+            editor.layers.firstOrNull { it.id == target }?.let { layer ->
+                Text(
+                    layer.name, color = Color.White, fontSize = 11.sp, maxLines = 1,
+                    modifier = Modifier.offset {
+                        androidx.compose.ui.unit.IntOffset(
+                            link.at.x.toInt().coerceIn(0, (paneW - 160.dp.roundToPx()).coerceAtLeast(0)),
+                            (link.at.y - 38.dp.toPx()).toInt().coerceAtLeast(0)
+                        )
+                    }.widthIn(max = 160.dp).clip(RoundedCornerShape(8.dp)).background(KColors.Accent).padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+        }
+        val box = overlay.keys ?: return@Box
+        val a = box.origin + box.anchor
+        val b = box.origin + box.corner
+        val left = minOf(a.x, b.x)
+        val right = maxOf(a.x, b.x)
+        val top = minOf(a.y, b.y)
+        val bottom = maxOf(a.y, b.y)
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(KColors.Accent.copy(alpha = 0.18f), Offset(left, top), Size(right - left, bottom - top))
+            drawRect(KColors.Accent, Offset(left, top), Size(right - left, bottom - top), style = Stroke(1.dp.toPx()))
+        }
+        Box(Modifier.offset {
+            val button = 30.dp.roundToPx()
+            androidx.compose.ui.unit.IntOffset(
+                right.toInt().coerceIn(0, (paneW - button).coerceAtLeast(0)),
+                top.toInt().coerceIn(0, (paneH - button).coerceAtLeast(0))
+            )
+        }) {
+            Box(
+                Modifier.size(28.dp).clip(RoundedCornerShape(14.dp)).background(KColors.Accent).clickable { box.menu = true },
+                contentAlignment = Alignment.Center
+            ) { Text("⋮", color = Color.White, fontSize = 15.sp) }
+            androidx.compose.material3.DropdownMenu(box.menu, { box.menu = false }, Modifier.background(KColors.Surface2)) {
+                Text("Copy", color = KColors.Text, fontSize = 13.sp, modifier = Modifier.width(110.dp).clickable {
+                    val y0 = minOf(box.anchor.y, box.corner.y)
+                    val y1 = maxOf(box.anchor.y, box.corner.y)
+                    val tracks = box.bounds.filterValues { it.start <= y1 && it.endInclusive >= y0 }.keys
+                    editor.copyKeys(box.layerId, tracks, box.time(minOf(box.anchor.x, box.corner.x)), box.time(maxOf(box.anchor.x, box.corner.x)))
+                    box.menu = false
+                }.padding(horizontal = 14.dp, vertical = 10.dp))
+                Text("Paste", color = if (editor.canPasteKeys) KColors.Text else KColors.Dim, fontSize = 13.sp,
+                    modifier = Modifier.width(110.dp).clickable(enabled = editor.canPasteKeys) {
+                        editor.pasteKeys(box.layerId, box.time(minOf(box.anchor.x, box.corner.x)))
+                        box.menu = false
+                        overlay.keys = null
+                    }.padding(horizontal = 14.dp, vertical = 10.dp))
             }
         }
     }
@@ -695,7 +793,7 @@ private val PlayheadBlue = Color(0xFF1E4FC2)
 private fun LayerRow(
     editor: EditorState, layer: Layer, child: Boolean, pps: Float, hScroll: ScrollState, contentW: Dp, leftW: Dp, leadingPad: Dp,
     paneWidthPx: Int, paneHeightPx: Int, paneRootY: Float, leftColumnPx: Float,
-    listState: androidx.compose.foundation.lazy.LazyListState, modifier: Modifier = Modifier
+    listState: androidx.compose.foundation.lazy.LazyListState, overlay: TimelineOverlay, modifier: Modifier = Modifier
 ) {
     val selected = editor.selectedId == layer.id
     val highlighted = selected || layer.id in editor.multiSelected
@@ -727,18 +825,20 @@ private fun LayerRow(
         visibleKeyframeProps.isNotEmpty() || effectKeyframeTracks.isNotEmpty()
     val dens = LocalDensity.current.density
     var acc by remember { mutableFloatStateOf(0f) }
-    var parentDrag by remember { mutableFloatStateOf(0f) }
-    var parentDragX by remember { mutableFloatStateOf(0f) }
-    var isParentDragging by remember { mutableStateOf(false) }
     var handleRootY by remember { mutableFloatStateOf(0f) }
     val paneHeightPxForDrag = paneRootY + paneHeightPx
     val reorderScope = rememberCoroutineScope()
+    var linkOrigin by remember { mutableStateOf(Offset.Zero) }
+    DisposableEffect(layer.id) { onDispose { overlay.rows.remove(layer.id) } }
     Column(modifier.zIndex(if (selected) 1f else 0f).fillMaxWidth()) {
         KeyframeArea(
             editor, layer, selected && (hasLayerKeyframes || editor.canPasteKeys),
-            pps, hScroll, leftW, leadingPad, paneWidthPx
+            pps, hScroll, leftW, leadingPad, paneWidthPx, overlay
         ) { bounds ->
-        Box(Modifier.fillMaxWidth().height(ROW_H)) {
+        Box(Modifier.fillMaxWidth().height(ROW_H).onGloballyPositioned {
+            val top = it.positionInRoot().y - overlay.root.y
+            overlay.rows[layer.id] = top..(top + it.size.height)
+        }) {
         Row(
             Modifier
                 .fillMaxSize()
@@ -775,40 +875,21 @@ private fun LayerRow(
                     )
                 }
                 Box(
-                    Modifier.size(22.dp).pointerInput(layer.id) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = { editor.focusOn(layer.id); parentDrag = 0f; parentDragX = 0f; isParentDragging = true },
-                            onDragEnd = {
-                                if (layer.parentId != null && parentDragX > 24f * dens) {
-                                    // Swipe the parent connector to the right to detach this layer.
-                                    editor.setParent(layer.id, null)
-                                } else {
-                                    val from = editor.layers.indexOfFirst { it.id == layer.id }
-                                    val step = ROW_H.toPx()
-                                    val targetIndex = (from + (parentDrag / step).roundToInt()).coerceIn(editor.layers.indices)
-                                    val target = editor.layers.getOrNull(targetIndex)
-                                    val byId = editor.layers.associateBy { it.id }
-                                    if (target != null && target.id != layer.id && !isDescendantOf(target, layer.id, byId)) {
-                                        editor.setParent(layer.id, target.id)
-                                    }
-                                }
-                                isParentDragging = false; parentDrag = 0f; parentDragX = 0f
-                            },
-                            onDragCancel = { isParentDragging = false; parentDrag = 0f; parentDragX = 0f }
-                        ) { change, drag ->
-                            change.consume()
-                            parentDrag += drag.y
-                            parentDragX += drag.x
-                        }
-                    },
+                    Modifier.size(22.dp)
+                        .onGloballyPositioned { linkOrigin = it.positionInRoot() - overlay.root + Offset(it.size.width / 2f, it.size.height / 2f) }
+                        .pointerInput(layer.id) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                                editor.focusOn(layer.id)
+                                editor.playing = false
+                                overlay.keys = null
+                                overlay.link = ParentLink(layer.id, linkOrigin)
+                            }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     KIcon(IconKind.PARENT, if (layer.parentId != null) KColors.Accent else KColors.Dim, Modifier.size(15.dp))
-                    if (isParentDragging) Canvas(Modifier.fillMaxSize()) {
-                        val x = size.width / 2f
-                        drawLine(KColors.Accent, Offset(x, size.height / 2f), Offset(x, size.height / 2f + parentDrag), 2.dp.toPx())
-                        drawCircle(KColors.Accent, 4.dp.toPx(), Offset(x, size.height / 2f + parentDrag))
-                    }
                 }
                 Box(
                     Modifier.size(20.dp).clip(RoundedCornerShape(5.dp))
