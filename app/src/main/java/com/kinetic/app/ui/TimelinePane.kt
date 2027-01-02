@@ -853,7 +853,7 @@ private fun LayerRow(
                     contentAlignment = Alignment.Center
                 ) { KIcon(IconKind.HANDLE, KColors.Muted, Modifier.size(15.dp)) }
         }
-        if (selected && layer.type != LayerType.AUDIO) KeyframeArea(editor, layer, pps, hScroll, leftW, leadingPad) { bounds ->
+        if (selected) KeyframeArea(editor, layer, pps, hScroll, leftW, leadingPad) { bounds ->
             if (hasPositionKeyframes) {
                 KeyTrackBounds(bounds, KeyTrack(listOf(PropId.POS_X, PropId.POS_Y, PropId.POS_Z))) {
                     KeyframeTrackRow(editor, layer, positionPropId, layer.p(positionPropId).keys,
