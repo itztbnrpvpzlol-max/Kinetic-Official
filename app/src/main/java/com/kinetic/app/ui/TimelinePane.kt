@@ -118,7 +118,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.sample
 import kotlin.random.Random
 
-private val ROW_H = 40.dp
+private val ROW_H = 30.dp
 
 fun clipColor(t: LayerType): Color = when (t) {
     LayerType.TEXT -> Color(0xFF9C4A4A)
@@ -160,12 +160,12 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     var paneH by remember { mutableIntStateOf(0) }
     var paneRootY by remember { mutableFloatStateOf(0f) }
     var renamingBeat by remember { mutableStateOf<Float?>(null) }
-    var leftWidth by remember { mutableFloatStateOf(160f) }
+    var leftWidth by remember { mutableFloatStateOf(108f) }
     // Never let the layer column cover the transport center; the playhead must remain visible there.
-    val maxLeftWidth = (paneW / dens / 2f - 28f).coerceAtLeast(152f).coerceAtMost(320f)
+    val maxLeftWidth = (paneW / dens / 2f - 28f).coerceAtLeast(108f).coerceAtMost(320f)
     var railCollapsed by remember { mutableStateOf(false) }
-    val expandedLeftW = leftWidth.coerceIn(152f, maxLeftWidth).dp
-    val leftW by animateDpAsState(if (railCollapsed) 40.dp else expandedLeftW, tween(200), label = "rail")
+    val expandedLeftW = leftWidth.coerceIn(108f, maxLeftWidth).dp
+    val leftW by animateDpAsState(if (railCollapsed) 34.dp else expandedLeftW, tween(200), label = "rail")
     val leftPx = with(density) { leftW.toPx() }
     // The track viewport starts immediately after the resizable layer-controls column.
     // Time zero is anchored at that edge; the playhead follows the actual timeline time.
@@ -227,7 +227,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
         // by the scroll offset, so only the timeline canvas moves underneath it.
         Column(Modifier.fillMaxSize().horizontalScroll(hScroll)) {
             Column(Modifier.width(leftW + contentW).fillMaxHeight()) {
-                Row(Modifier.fillMaxWidth().height(30.dp)) {
+                Row(Modifier.fillMaxWidth().height(28.dp)) {
                     Box(
                         Modifier.width(leftW).fillMaxHeight()
                             .graphicsLayer { translationX = hScroll.value.toFloat() }
@@ -257,11 +257,11 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                 Modifier.weight(1f).fillMaxWidth()
                     .railSelection(editor, layerListState, hScroll, railWidth, rememberUpdatedState(pps), rememberUpdatedState(leadingPad), rememberUpdatedState(paneW)),
                 state = layerListState,
-                contentPadding = PaddingValues(bottom = 84.dp),
+                contentPadding = PaddingValues(bottom = 4.dp),
                 // Stable item keys let Compose retain only the visible layer rows.
                 // Large projects no longer compose every layer and every property row.
             ) {
-                if (editor.layers.isEmpty()) {
+                if (editor.rows.isEmpty()) {
                     item(key = "empty-timeline") {
                         Box(Modifier.fillMaxWidth().padding(top = 28.dp, start = 24.dp, end = 24.dp), contentAlignment = Alignment.Center) {
                             Text(
@@ -271,11 +271,14 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
                         }
                     }
                 }
-                items(editor.layers, key = { it.id }) { layer ->
-                    LayerRow(editor, layer, pps, hScroll, contentW, leftW, leadingPad, paneW, paneH, paneRootY, leftPx, layerListState, Modifier.animateItemPlacement(animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)))
+                val entries = editor.rows.flatMap { top ->
+                    listOf(top to false) + if (top.type == LayerType.PRECOMP && top.id in editor.expanded) top.precompLayers.map { it to true } else emptyList()
+                }
+                items(entries, key = { it.first.id }) { (layer, child) ->
+                    LayerRow(editor, layer, child, pps, hScroll, contentW, leftW, leadingPad, paneW, paneH, paneRootY, leftPx, layerListState, Modifier.animateItemPlacement(animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f)))
                 }
                 item(key = "timeline-empty-scroll-space") {
-                    Row(Modifier.fillMaxWidth().height(72.dp)) {
+                    Row(Modifier.fillMaxWidth().height(28.dp)) {
                         Spacer(
                             Modifier.width(leftW).fillMaxHeight()
                                 .graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f)
@@ -306,7 +309,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
             clipRect(left = leftPx) {
             val x = size.width / 2f
             val originX = leftPx + leadingPadPx
-            val trackTop = 30.dp.toPx()
+            val trackTop = 28.dp.toPx()
             val mix = if (hitTime != null) 1f else pulse.value
             val flashed = lastHit
             val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
@@ -482,7 +485,7 @@ private fun Ruler(editor: EditorState, pps: Float, contentW: Dp, leadingPad: Dp,
         }
     }
 }
-private val RailMinW = 140.dp
+private val RailMinW = 100.dp
 
 @Composable
 private fun Modifier.railSelection(
@@ -498,19 +501,19 @@ private fun Modifier.railSelection(
     return pointerInput(editor) {
         fun layerAt(y: Float): String? {
             val item = list.layoutInfo.visibleItemsInfo.firstOrNull { y >= it.offset && y < it.offset + it.size }
-            return (item?.key as? String)?.takeIf { key -> editor.layers.any { it.id == key } }
+            return (item?.key as? String)?.takeIf { key -> editor.rows.any { it.id == key } }
         }
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val x = down.position.x - hScroll.value
             val rail = railWidth.value.toPx()
-            if (x < 0f || x > paneWidth.value - 32.dp.toPx()) return@awaitEachGesture
+            if (x < 0f || x > paneWidth.value - 26.dp.toPx()) return@awaitEachGesture
             val sidePanel = x <= rail
             if (sidePanel && railWidth.value >= RailMinW && x < RailMinW.toPx()) return@awaitEachGesture
             val item = list.layoutInfo.visibleItemsInfo.firstOrNull { down.position.y >= it.offset && down.position.y < it.offset + it.size }
             if (item == null || down.position.y >= item.offset + ROW_H.toPx()) return@awaitEachGesture
             val anchor = layerAt(down.position.y) ?: return@awaitEachGesture
-            val layer = editor.layers.firstOrNull { it.id == anchor } ?: return@awaitEachGesture
+            val layer = editor.rows.firstOrNull { it.id == anchor } ?: return@awaitEachGesture
             val clipLeft = rail + leadingPad.value.toPx() + (layer.start * pps.value).dp.toPx()
             val clipRight = clipLeft + maxOf(layer.duration * pps.value, 6f).dp.toPx()
             val onClip = !sidePanel && down.position.x >= clipLeft && down.position.x <= clipRight
@@ -554,7 +557,7 @@ private fun Modifier.railSelection(
             // Starting on a selected layer makes the swipe remove instead of add.
             val removing = anchor in before
             fun apply(to: String) {
-                val ids = editor.layers.map { it.id }
+                val ids = editor.rows.map { it.id }
                 val a = ids.indexOf(anchor)
                 val b = ids.indexOf(to)
                 if (a < 0 || b < 0) return
@@ -580,7 +583,7 @@ private val PlayheadBlue = Color(0xFF1E4FC2)
 
 @Composable
 private fun LayerRow(
-    editor: EditorState, layer: Layer, pps: Float, hScroll: ScrollState, contentW: Dp, leftW: Dp, leadingPad: Dp,
+    editor: EditorState, layer: Layer, child: Boolean, pps: Float, hScroll: ScrollState, contentW: Dp, leftW: Dp, leadingPad: Dp,
     paneWidthPx: Int, paneHeightPx: Int, paneRootY: Float, leftColumnPx: Float,
     listState: androidx.compose.foundation.lazy.LazyListState, modifier: Modifier = Modifier
 ) {
@@ -634,27 +637,40 @@ private fun LayerRow(
                     .background(if (highlighted) KColors.RowSel else KColors.Row),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(
+                    Modifier.width(18.dp).fillMaxHeight().then(
+                        if (layer.type == LayerType.PRECOMP && !child) Modifier.clickable { editor.toggleExpanded(layer.id) } else Modifier
+                    ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (child) Box(Modifier.width(2.dp).fillMaxHeight().background(clipColor(LayerType.PRECOMP)))
+                    else if (layer.type == LayerType.PRECOMP) KIcon(
+                        if (layer.id in editor.expanded) IconKind.CHEVRON_DOWN else IconKind.NEXT,
+                        KColors.Text, Modifier.size(15.dp)
+                    )
+                }
                 if (leftW >= RailMinW) {
                 Box(
-                    Modifier.size(28.dp).clickable { editor.toggleVisible(layer.id) },
+                    Modifier.size(22.dp).clickable { editor.focusOn(layer.id); editor.toggleVisible(layer.id) },
                     contentAlignment = Alignment.Center
                 ) {
                     KIcon(
                         if (layer.visible) IconKind.EYE else IconKind.EYE_OFF,
-                        if (layer.visible) KColors.ClipText else KColors.Dim
+                        if (layer.visible) KColors.ClipText else KColors.Dim,
+                        Modifier.size(15.dp)
                     )
                 }
                 Box(
-                    Modifier.size(32.dp).pointerInput(layer.id) {
+                    Modifier.size(22.dp).pointerInput(layer.id) {
                         detectDragGesturesAfterLongPress(
-                            onDragStart = { parentDrag = 0f; parentDragX = 0f; isParentDragging = true },
+                            onDragStart = { editor.focusOn(layer.id); parentDrag = 0f; parentDragX = 0f; isParentDragging = true },
                             onDragEnd = {
                                 if (layer.parentId != null && parentDragX > 24f * dens) {
                                     // Swipe the parent connector to the right to detach this layer.
                                     editor.setParent(layer.id, null)
                                 } else {
                                     val from = editor.layers.indexOfFirst { it.id == layer.id }
-                                    val step = 40f * dens
+                                    val step = ROW_H.toPx()
                                     val targetIndex = (from + (parentDrag / step).roundToInt()).coerceIn(editor.layers.indices)
                                     val target = editor.layers.getOrNull(targetIndex)
                                     val byId = editor.layers.associateBy { it.id }
@@ -673,7 +689,7 @@ private fun LayerRow(
                     },
                     contentAlignment = Alignment.Center
                 ) {
-                    KIcon(IconKind.PARENT, if (layer.parentId != null) KColors.Accent else KColors.Dim)
+                    KIcon(IconKind.PARENT, if (layer.parentId != null) KColors.Accent else KColors.Dim, Modifier.size(15.dp))
                     if (isParentDragging) Canvas(Modifier.fillMaxSize()) {
                         val x = size.width / 2f
                         drawLine(KColors.Accent, Offset(x, size.height / 2f), Offset(x, size.height / 2f + parentDrag), 2.dp.toPx())
@@ -681,20 +697,20 @@ private fun LayerRow(
                     }
                 }
                 Box(
-                    Modifier.size(24.dp).clip(RoundedCornerShape(5.dp))
+                    Modifier.size(20.dp).clip(RoundedCornerShape(5.dp))
                         .background(if (layer.motionBlur) KColors.Accent else Color.Transparent)
-                        .clickable { editor.toggleMotionBlur(layer.id) },
+                        .clickable { editor.focusOn(layer.id); editor.toggleMotionBlur(layer.id) },
                     contentAlignment = Alignment.Center
                 ) {
-                    KIcon(IconKind.MOTION_BLUR, if (layer.motionBlur) Color.White else KColors.Dim, Modifier.size(18.dp))
+                    KIcon(IconKind.MOTION_BLUR, if (layer.motionBlur) Color.White else KColors.Dim, Modifier.size(14.dp))
                 }
                 Box(
-                    Modifier.size(28.dp).clip(RoundedCornerShape(6.dp))
+                    Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
                         .background(if (layer.is3D) KColors.Accent else Color.Transparent)
-                        .clickable { editor.toggleLayer3D(layer.id) },
+                        .clickable { editor.focusOn(layer.id); editor.toggleLayer3D(layer.id) },
                     contentAlignment = Alignment.Center
                 ) {
-                    KIcon(IconKind.THREE_D, if (layer.is3D) Color.White else KColors.Dim, Modifier.size(16.dp))
+                    KIcon(IconKind.THREE_D, if (layer.is3D) Color.White else KColors.Dim, Modifier.size(13.dp))
                 }
                 }
             }
@@ -708,13 +724,12 @@ private fun LayerRow(
             }
         }
                 Box(
-                    Modifier.offset { androidx.compose.ui.unit.IntOffset(hScroll.value + paneWidthPx - 30.dp.roundToPx(), 0) }
-                    .width(30.dp).fillMaxHeight().zIndex(2f)
-                    .background(if (highlighted) KColors.RowSel else KColors.Row)
+                    Modifier.offset { androidx.compose.ui.unit.IntOffset(hScroll.value + paneWidthPx - 24.dp.roundToPx(), 0) }
+                    .width(24.dp).fillMaxHeight().zIndex(2f)
                     .onGloballyPositioned { handleRootY = it.positionInRoot().y }
                         .pointerInput(layer.id, paneWidthPx) {
                             detectDragGestures(
-                                onDragStart = { acc = 0f; editor.beginEdit() },
+                                onDragStart = { acc = 0f; editor.focusOn(layer.id); editor.beginEdit() },
                                 onDragEnd = { acc = 0f },
                                 onDragCancel = { acc = 0f }
                             ) { change, d ->
@@ -743,7 +758,7 @@ private fun LayerRow(
                             }
                         },
                     contentAlignment = Alignment.Center
-                ) { KIcon(IconKind.HANDLE, KColors.Dim) }
+                ) { KIcon(IconKind.HANDLE, KColors.Muted, Modifier.size(15.dp)) }
         }
         if (selected && hasLayerKeyframes) {
             if (hasPositionKeyframes) {
@@ -769,9 +784,9 @@ private fun LayerRow(
                 )
             }
         }
-        val parentName = layer.parentId?.let { id -> editor.layers.firstOrNull { it.id == id }?.name }
+        val parentName = layer.parentId?.let { id -> (editor.rows + editor.rows.flatMap { it.precompLayers }).firstOrNull { it.id == id }?.name }
         if (parentName != null) {
-            Row(Modifier.fillMaxWidth().height(20.dp).background(KColors.Row), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(15.dp).background(KColors.Row), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(leftW).graphicsLayer { translationX = hScroll.value.toFloat() }.zIndex(1f))
                 Text("╰── Parent: $parentName", color = KColors.Accent, fontSize = 10.sp, modifier = Modifier.padding(start = 14.dp))
             }
@@ -797,7 +812,7 @@ private fun KeyframeTrackRow(
     var dragPreviewIndex by remember(layer.id, propId) { mutableIntStateOf(-1) }
     var dragPreviewTime by remember(layer.id, propId) { mutableFloatStateOf(0f) }
     Row(
-        Modifier.fillMaxWidth().height(28.dp).background(KColors.Bg),
+        Modifier.fillMaxWidth().height(22.dp).background(KColors.Bg),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -907,7 +922,7 @@ private fun EffectKeyframeTrackRow(
     var dragPreviewIndex by remember(layer.id, effect.id, parameter) { mutableIntStateOf(-1) }
     var dragPreviewTime by remember(layer.id, effect.id, parameter) { mutableFloatStateOf(0f) }
     Row(
-        Modifier.fillMaxWidth().height(28.dp).background(KColors.Bg),
+        Modifier.fillMaxWidth().height(22.dp).background(KColors.Bg),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

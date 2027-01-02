@@ -33,7 +33,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     /** Duration is always measured against the root composition, including while editing a nested pre-comp. */
     val duration: Float get() {
         // Read the open layers first so Compose re-measures when a pre-comp is entered or left.
-        val open = layers
+        val open = openLayers
         val frame = timelineFrames.lastOrNull()
             ?: return maxOf(projectLayers.maxOfOrNull { it.end } ?: 0f, 0.001f)
         // Inside a pre-comp: stop at its last clip, or where the parent cuts the pre-comp off.
@@ -41,8 +41,38 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         val content = open.maxOfOrNull { it.end } ?: container?.end ?: 0f
         return maxOf(minOf(content, container?.end ?: content), 0.001f)
     }
-    var layers by mutableStateOf<List<Layer>>(emptyList())
+    private var openLayers by mutableStateOf<List<Layer>>(emptyList())
+    private var focus by mutableStateOf<String?>(null)
+    var layers: List<Layer>
+        get() {
+            val open = openLayers
+            val id = focus ?: return open
+            return open.firstOrNull { it.id == id && it.type == LayerType.PRECOMP }?.precompLayers ?: open
+        }
+        private set(value) {
+            val id = focus
+            openLayers = if (id == null || openLayers.none { it.id == id && it.type == LayerType.PRECOMP }) value
+            else openLayers.map { if (it.id == id) it.copy(precompLayers = value) else it }
+        }
+    val rows: List<Layer> get() = openLayers
+    var expanded by mutableStateOf<Set<String>>(emptySet())
         private set
+    fun toggleExpanded(id: String) {
+        if (id in expanded) {
+            if (focus == id) select(null)
+            expanded = expanded - id
+        } else expanded = expanded + id
+    }
+    fun focusOn(id: String) {
+        val owner = ownerOf(id)
+        if (owner != focus) {
+            clearSelection()
+            focus = owner
+        }
+    }
+    private fun ownerOf(id: String): String? =
+        if (openLayers.any { it.id == id }) null
+        else openLayers.firstOrNull { comp -> comp.precompLayers.any { it.id == id } }?.id
     private val timelineFrames = mutableListOf<TimelineFrame>()
     var timelinePath by mutableStateOf<List<String>>(emptyList())
         private set
@@ -59,7 +89,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     private var cachedPreviewHash = 0
 
     private fun refreshDerived() {
-        val cur = layers
+        val cur = openLayers
         val depth = timelineFrames.size
         val parent = timelineFrames.lastOrNull()?.parentLayers
         if (cur === derivedLayers && depth == derivedDepth && parent === derivedParent) return
@@ -154,6 +184,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         time = savedTime.coerceIn(0f, maxOf(savedLayers.maxOfOrNull { it.end } ?: 0f, 0.001f))
         timelineFrames.clear()
         timelinePath = emptyList()
+        focus = null
         layers = savedLayers.map(::syncPositionKeyframes).map(::syncRotationKeyframes)
         beatMarkers = savedBeatMarkers.filter { it.isFinite() && it >= 0f }.distinct().sorted()
         beatNames = savedBeatNames.filterKeys { it in beatMarkers }
@@ -164,7 +195,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
 
     // ---------- history ----------
     fun beginEdit() {
-        undoStack.addLast(layers)
+        undoStack.addLast(openLayers)
         if (undoStack.size > 100) undoStack.removeFirst()
         redoStack.clear()
         sync()
@@ -177,21 +208,22 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
 
     fun undo() {
         if (undoStack.isEmpty()) return
-        redoStack.addLast(layers)
-        layers = undoStack.removeLast()
+        redoStack.addLast(openLayers)
+        openLayers = undoStack.removeLast()
         fixSelection()
         sync()
     }
 
     fun redo() {
         if (redoStack.isEmpty()) return
-        undoStack.addLast(layers)
-        layers = redoStack.removeLast()
+        undoStack.addLast(openLayers)
+        openLayers = redoStack.removeLast()
         fixSelection()
         sync()
     }
 
     private fun fixSelection() {
+        if (openLayers.none { it.id == focus }) focus = null
         if (selectedId != null && layers.none { it.id == selectedId }) clearSelection()
         multiSelected = multiSelected.filterTo(HashSet()) { id -> layers.any { it.id == id } }
         val effectStillExists = selectedEffectId?.let { effectId ->
@@ -206,6 +238,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
 
     private fun clearSelection() {
         multiSelected = emptySet()
+        focus = null
         selectedId = null; selectedProp = null; selectedKey = -1
         selectedEffectId = null; selectedEffectParameter = null; selectedEffectKey = -1
     }
@@ -376,6 +409,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     fun enterPrecomp(id: String): Boolean {
+        focus = null
         val target = layers.firstOrNull { it.id == id && it.type == LayerType.PRECOMP } ?: return false
         timelineFrames.add(TimelineFrame(id, layers))
         layers = target.precompLayers
@@ -387,6 +421,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     }
 
     fun exitPrecomp(): Boolean {
+        focus = null
         val frame = timelineFrames.removeLastOrNull() ?: return false
         layers = frame.parentLayers.map { layer ->
             if (layer.id == frame.precompId) layer.copy(precompLayers = layers) else layer
@@ -417,7 +452,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
 
     /** Runs several edits that undo as a single step. */
     private fun asOneEdit(edit: () -> Unit) {
-        val before = layers
+        val before = openLayers
         edit()
         val first = undoStack.indexOfFirst { it === before }
         if (first >= 0) while (undoStack.size > first + 1) undoStack.removeLast()
@@ -441,6 +476,8 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     fun precomposeMany(): Boolean {
         val ids = multiSelected
         if (layers.none { it.id in ids }) return false
+        val comps = layers.filter { it.id in ids && it.type == LayerType.PRECOMP }
+        if (comps.size == 1 && ids.size > 1) return addToPrecomp(comps.first().id, ids - comps.first().id)
         asOneEdit {
             // Links that would cross the new pre-comp boundary are baked into the layer first.
             layers.filter { layer ->
@@ -462,6 +499,31 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             }
             select(precomp.id)
         }
+        multiSelected = emptySet()
+        return true
+    }
+
+    private fun addToPrecomp(compId: String, ids: Set<String>): Boolean {
+        asOneEdit {
+            layers.filter { layer ->
+                val parent = layer.parentId
+                parent != null && (layer.id in ids) != (parent in ids)
+            }.forEach { setParent(it.id, null) }
+            val at = layers.indexOfFirst { it.id == compId }
+            val comp = layers[at]
+            val above = layers.take(at).filter { it.id in ids }
+            val below = layers.drop(at + 1).filter { it.id in ids }
+            val moved = above + below
+            val start = minOf(comp.start, moved.minOf { it.start })
+            val end = maxOf(comp.end, moved.maxOf { it.end })
+            commit { current ->
+                current.filterNot { it.id in ids }.map {
+                    if (it.id == compId) it.copy(start = start, duration = end - start, precompLayers = above + comp.precompLayers + below) else it
+                }
+            }
+            select(compId)
+        }
+        expanded = expanded + compId
         multiSelected = emptySet()
         return true
     }
@@ -516,6 +578,8 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
     // ---------- selection / time ----------
     fun select(id: String?) {
         multiSelected = emptySet()
+        if (id == null) focus = null
+        else ownerOf(id).let { owner -> if (owner != null || openLayers.any { it.id == id }) focus = owner }
         selectedId = id; selectedProp = null; selectedKey = -1
         selectedEffectId = null; selectedEffectParameter = null; selectedEffectKey = -1
     }

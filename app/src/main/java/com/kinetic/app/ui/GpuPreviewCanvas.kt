@@ -485,7 +485,7 @@ private fun GpuCompositionPreviewCanvas(
     }
     val effectSampleFps = minOf(adaptiveEffectFps, layerLoadFps)
     val textureContext = androidx.compose.ui.platform.LocalContext.current
-    com.kinetic.app.engine.TextureLayers.publish(textureContext, editor.layers, compositionFps.toInt())
+    com.kinetic.app.engine.TextureLayers.publish(textureContext, editor.rows, compositionFps.toInt())
     val latestTimelineTime = androidx.compose.runtime.rememberUpdatedState(editor.time)
     val latestTextureIds = androidx.compose.runtime.rememberUpdatedState(textureVideoIds)
     val latestPlaying = androidx.compose.runtime.rememberUpdatedState(editor.playing)
