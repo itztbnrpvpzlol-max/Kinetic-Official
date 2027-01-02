@@ -246,7 +246,14 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         timelineFrames.clear()
         timelinePath = emptyList()
         focus = null
-        layers = savedLayers.map(::syncPositionKeyframes).map(::syncRotationKeyframes)
+        layers = savedLayers.map { layer ->
+            val speed = layer.p(PropId.SPEED)
+            if (speed.keys.isNotEmpty() || speed.base >= 0.1f) layer else layer.copy(
+                start = if (layer.start.isFinite() && layer.start < 36000f) layer.start else 0f,
+                duration = (layer.duration * speed.base.coerceAtLeast(0f) / 0.1f).let { if (it.isFinite()) it.coerceIn(frame, 600f) else 5f },
+                props = layer.props + (PropId.SPEED to speed.copy(base = 0.1f))
+            )
+        }.map(::syncPositionKeyframes).map(::syncRotationKeyframes)
         beatMarkers = savedBeatMarkers.filter { it.isFinite() && it >= 0f }.distinct().sorted()
         beatNames = savedBeatNames.filterKeys { it in beatMarkers }
         beatColors = savedBeatColors.filterKeys { it in beatMarkers }
@@ -1378,7 +1385,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
         val owner = selectedLayer.linkedLayerId?.let { sourceId ->
             layers.firstOrNull { it.id == sourceId }
         } ?: selectedLayer
-        val targetSpeed = requestedSpeed.takeIf { it.isFinite() }?.coerceAtLeast(0.000001f) ?: return
+        val targetSpeed = requestedSpeed.takeIf { it.isFinite() }?.coerceIn(0.1f, 100f) ?: return
         val oldSpeed = owner.speedAt(time)
         val requestedFactor = targetSpeed / oldSpeed
         if (!requestedFactor.isFinite() || requestedFactor <= 0f ||
@@ -1486,7 +1493,7 @@ class EditorState(val settings: AppSettings, val projectId: String = UUID.random
             val owner = selectedLayer.linkedLayerId?.let { sourceId ->
                 layers.firstOrNull { it.id == sourceId }
             } ?: selectedLayer
-            val target = value.takeIf { it.isFinite() }?.coerceAtLeast(0.000001f) ?: return
+            val target = value.takeIf { it.isFinite() }?.coerceIn(0f, 100f) ?: return
             val speedProp = owner.p(PropId.SPEED)
             if (speedProp.keys.isNotEmpty()) {
                 val eps = frame / 2f

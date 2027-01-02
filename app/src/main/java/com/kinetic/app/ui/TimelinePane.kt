@@ -183,7 +183,7 @@ fun TimelinePane(editor: EditorState, modifier: Modifier = Modifier) {
     val leadingPad = (leadingPadPx / dens).dp
     // Scrolling stops exactly where the playhead reaches the end of the timeline.
     val endScrollPx = (leftPx + leadingPadPx + editor.duration * pps * dens - paneW / 2f).coerceAtLeast(0f)
-    val contentW = viewportW + (endScrollPx / dens).dp
+    val contentW = (viewportW + (endScrollPx / dens).dp).coerceAtMost((240000f / dens).dp)
 
     // Center the playhead under the preview transport's play control.
     // During playback, sample auto-scroll at the composition frame cadence.
@@ -1283,7 +1283,7 @@ private fun Clip(editor: EditorState, layer: Layer, pps: Float, selected: Boolea
     Box(
         Modifier
              .offset(x = leadingPad + (previewStart * pps).dp)
-            .width(max(previewDuration * pps, 6f).dp)
+            .width(max(previewDuration * pps, 6f).coerceAtMost(240000f / dens).dp)
             .fillMaxHeight()
             .padding(vertical = 3.dp)
             .alpha(if (layer.visible) 1f else 0.4f)
