@@ -117,6 +117,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.sample
 import kotlin.random.Random
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.runtime.DisposableEffect
 import com.kinetic.app.model.KeyTrack
 import androidx.compose.ui.layout.positionInParent
@@ -531,6 +532,7 @@ private fun Modifier.railSelection(
             val clipLeft = rail + leadingPad.value.toPx() + (layer.start * pps.value).dp.toPx()
             val clipRight = clipLeft + maxOf(layer.duration * pps.value, 6f).dp.toPx()
             val onClip = !sidePanel && down.position.x >= clipLeft && down.position.x <= clipRight
+            if (!sidePanel && !onClip && anchor == editor.selectedId && editor.multiSelected.isEmpty() && editor.canPasteKeys) return@awaitEachGesture
             val before = editor.multiSelected
             var released: PointerInputChange? = null
             val moved = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
@@ -598,38 +600,53 @@ private fun beatColor(editor: EditorState, marker: Float): Color = editor.beatCo
 
 @Composable
 private fun KeyframeArea(
-    editor: EditorState, layer: Layer, pps: Float, hScroll: ScrollState, leftW: Dp, leadingPad: Dp,
-    content: @Composable (MutableMap<KeyTrack, ClosedFloatingPointRange<Float>>) -> Unit
+    editor: EditorState, layer: Layer, active: Boolean, pps: Float, hScroll: ScrollState, leftW: Dp, leadingPad: Dp,
+    paneWidthPx: Int, content: @Composable (MutableMap<KeyTrack, ClosedFloatingPointRange<Float>>) -> Unit
 ) {
     val bounds = remember(layer.id) { mutableMapOf<KeyTrack, ClosedFloatingPointRange<Float>>() }
-    var anchor by remember(layer.id) { mutableStateOf<Offset?>(null) }
-    var corner by remember(layer.id) { mutableStateOf<Offset?>(null) }
-    var menu by remember(layer.id) { mutableStateOf(false) }
+    var anchor by remember(layer.id, active) { mutableStateOf<Offset?>(null) }
+    var corner by remember(layer.id, active) { mutableStateOf<Offset?>(null) }
+    var menu by remember(layer.id, active) { mutableStateOf(false) }
     val density = LocalDensity.current
     val zero = with(density) { (leftW + leadingPad).toPx() }
+    val rail = with(density) { leftW.toPx() }
     val second = pps * density.density
+    val clip by rememberUpdatedState(layer.start to layer.duration)
     fun time(x: Float) = ((x - zero) / second).coerceAtLeast(0f)
-    Box(
-        Modifier.fillMaxWidth()
-            .pointerInput(layer.id, zero, second) {
-                detectDragGesturesAfterLongPress(
-                    onDragStart = { anchor = it; corner = it; menu = false; editor.playing = false }
-                ) { change, _ ->
-                    change.consume()
-                    corner = change.position
-                }
+    val gesture = if (!active) Modifier else Modifier.pointerInput(layer.id, zero, second, paneWidthPx) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val at = down.position
+            val a = anchor
+            val b = corner
+            if (a != null && b != null) {
+                val x = maxOf(a.x, b.x)
+                val y = minOf(a.y, b.y)
+                val button = 30.dp.toPx()
+                if (at.x in x..(x + button) && at.y in y..(y + button)) return@awaitEachGesture
+                anchor = null
+                corner = null
             }
-            .pointerInput(layer.id) { detectTapGestures { anchor = null; corner = null; menu = false } }
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            content(bounds)
-            Box(Modifier.fillMaxWidth().height(26.dp).background(KColors.Bg), contentAlignment = Alignment.CenterStart) {
-                Text(
-                    "Hold and drag to select keys", color = KColors.Dim, fontSize = 9.sp, maxLines = 1,
-                    modifier = Modifier.graphicsLayer { translationX = hScroll.value.toFloat() }.padding(start = 8.dp)
-                )
+            val screen = at.x - hScroll.value
+            if (screen <= rail || screen >= paneWidthPx - 26.dp.toPx()) return@awaitEachGesture
+            val left = zero + clip.first * second
+            val right = left + maxOf(clip.second * pps, 6f).dp.toPx()
+            if (at.y < ROW_H.toPx() && at.x in left..right) return@awaitEachGesture
+            awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+            editor.playing = false
+            menu = false
+            anchor = at
+            corner = at
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                change.consume()
+                if (!change.pressed) break
+                corner = change.position
             }
         }
+    }
+    Box(Modifier.fillMaxWidth().then(gesture)) {
+        Column(Modifier.fillMaxWidth()) { content(bounds) }
         val a = anchor
         val b = corner
         if (a != null && b != null) {
@@ -716,7 +733,11 @@ private fun LayerRow(
     var handleRootY by remember { mutableFloatStateOf(0f) }
     val paneHeightPxForDrag = paneRootY + paneHeightPx
     val reorderScope = rememberCoroutineScope()
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.zIndex(if (selected) 1f else 0f).fillMaxWidth()) {
+        KeyframeArea(
+            editor, layer, selected && (hasLayerKeyframes || editor.canPasteKeys),
+            pps, hScroll, leftW, leadingPad, paneWidthPx
+        ) { bounds ->
         Box(Modifier.fillMaxWidth().height(ROW_H)) {
         Row(
             Modifier
@@ -853,7 +874,7 @@ private fun LayerRow(
                     contentAlignment = Alignment.Center
                 ) { KIcon(IconKind.HANDLE, KColors.Muted, Modifier.size(15.dp)) }
         }
-        if (selected) KeyframeArea(editor, layer, pps, hScroll, leftW, leadingPad) { bounds ->
+        if (selected && hasLayerKeyframes) {
             if (hasPositionKeyframes) {
                 KeyTrackBounds(bounds, KeyTrack(listOf(PropId.POS_X, PropId.POS_Y, PropId.POS_Z))) {
                     KeyframeTrackRow(editor, layer, positionPropId, layer.p(positionPropId).keys,
@@ -886,6 +907,7 @@ private fun LayerRow(
                     )
                 }
             }
+        }
         }
         val parentName = layer.parentId?.let { id -> (editor.rows + editor.rows.flatMap { it.precompLayers }).firstOrNull { it.id == id }?.name }
         if (parentName != null) {
